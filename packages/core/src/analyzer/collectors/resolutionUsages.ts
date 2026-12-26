@@ -37,9 +37,8 @@ export interface ResolutionUsage {
 }
 
 /**
- * How a token is written where it is registered or used: by its class, or by `useInterface<T>()`. For a class with type parameters
- * both are one token id, and a built container still tells them apart: the class by its constructor, the interface token by its
- * key. A resolve, or a factory dependency, written the way no registration is, throws at run time.
+ * How a token is written where it is registered or used: by its class, or by `useInterface<T>()`. Both are one token id of two
+ * keys, the constructor and the interface key: the built container answers the other one too, when it can name the class.
  */
 export type TokenSpelling = 'class' | 'interface';
 

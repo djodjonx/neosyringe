@@ -5,18 +5,19 @@ import { ClassImports } from '../shared/classImports';
 import { literalTokenList } from '../shared/literalTokenList';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { isIn, isKind } from '../shared/nodeKinds';
-import { createClassReferences, declarationNodes } from '../shared/plainFacts';
+import { createClassReferences, declarationNodes, type ConfigGraph } from '../shared/plainFacts';
+import { propertyExpressionOf, takenExpressionsOf } from '../shared/registrationGraph';
 import { child, children } from '../shared/syntaxReads';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import { detachedResolutionKind, mayResolveTokens, resolutionKind } from './resolutionUsages';
 
-/** A class a resolve of the program names by the class, and the file that does. */
+/** A class a resolve or a factory dependency of the program names by the class, and the file that does. */
 interface NamedClass {
   symbol: SymbolRef;
   usedIn: SourceFileRef;
 }
 
-/** The classes the program writes as tokens: by `useInterface<C>()` anywhere, and by the class in a resolve. */
+/** The classes the program writes as tokens: by `useInterface<C>()` anywhere, and by the class in a resolve or a factory dependency. */
 interface ProgramSpellings {
   interfaces: Set<TokenId>;
   classes: Map<TokenId, NamedClass>;
@@ -83,13 +84,18 @@ function collect(view: ProgramView, tokens: TokenResolverService): ProgramSpelli
   for (const file of view.projectFiles?.() ?? view.sourceFiles()) {
     if (syntax.hasFact(file, 'isDeclarationFile') || syntax.fileNameOf(file).includes('/node_modules/')) continue;
     const text = syntax.textOf(view.rootOf(file));
-    // `resolve` alone: a function taken off a context is called under its own name, or under a new one.
-    if (!text.includes('useInterface') && !text.includes('resolve')) continue;
+    // `resolve` alone: a function taken off a context is called under its own name, or under a new one. `dependencies`: a factory
+    // names a class there that no other line of its file may name.
+    if (!['useInterface', 'resolve', 'dependencies'].some((word) => text.includes(word))) continue;
     const visit = (node: NodeRef): void => {
       if (isKind(syntax, node, 'CallExpression')) {
         attempt(() => {
           if (resolveNeoMarkerOf(syntax, semantics, node) === 'useInterface') interfaceSpelling(node);
           else for (const expression of tokensOfCall(view, node)) classSpelling(expression, file);
+        });
+      } else if (isKind(syntax, node, 'ObjectLiteralExpression') && propertyExpressionOf(syntax, node, 'dependencies')) {
+        attempt(() => {
+          for (const expression of takenExpressionsOf(syntax, node)) classSpelling(expression, file);
         });
       }
       syntax.forEachChild(node, visit);
@@ -108,11 +114,14 @@ function isAmbient(syntax: Syntax, declaration: NodeRef): boolean {
   return false;
 }
 
+/** Where a container is written: its file, and where its statement starts. */
+export type ContainerPlace = Pick<DependencyGraph<unknown>, 'sourceFileName' | 'variableStatementStart'>;
+
 /**
  * Where `declaration` is bound for the container of `graph`, in its file: before it, after it (`late`: not initialized yet when
  * the container is built), or not at all.
  */
-function placeOf(syntax: Syntax, declaration: NodeRef, graph: DependencyGraph<unknown>): 'before' | 'late' | undefined {
+function placeOf(syntax: Syntax, declaration: NodeRef, graph: ContainerPlace): 'before' | 'late' | undefined {
   const at = graph.variableStatementStart;
   if (at === undefined || syntax.fileNameOf(syntax.sourceFileOf(declaration)) !== graph.sourceFileName) return undefined;
   const holder = syntax.parentOf(declaration);
@@ -124,31 +133,41 @@ function placeOf(syntax: Syntax, declaration: NodeRef, graph: DependencyGraph<un
   return syntax.spanOf(declaration).start < at ? 'before' : 'late';
 }
 
-/**
- * Says, on each graph, which of its tokens the program also writes in the other spelling. A class no code of the container's
- * file can name (ambient, or not exported) is left out: its resolve stays a missing token, and the build stays green.
- */
-export function createOtherSpellings(view: ProgramView, root: string): <G extends DependencyGraph<unknown>>(graph: G) => G {
+/** What the program writes in the other spelling of a token, read from every file once. */
+export interface OtherSpellings {
+  /**
+   * Says, on `graph`, which of its tokens the program also writes in the other spelling. A class no code of the container's
+   * file can name (ambient, or not exported) is left out.
+   */
+  mark<G extends DependencyGraph<unknown>>(graph: G): G;
+  /**
+   * Whether the container of `config` can name the class the program writes `tokenId` with. A class it cannot name is not
+   * answered beside its interface key: the check refuses it.
+   */
+  canName(tokenId: TokenId, config: ConfigGraph): boolean;
+}
+
+export function createOtherSpellings(view: ProgramView, root: string, placeOfContainer: (config: ConfigGraph) => ContainerPlace): OtherSpellings {
   const { syntax, semantics } = view;
   let spellings: ProgramSpellings | undefined;
   const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
   const classes = createClassReferences(syntax, semantics, root);
   const imports = new ClassImports(syntax, semantics, classes, (symbol) => tokens.resolveSymbol(symbol));
 
-  const usableClass = (named: NamedClass, graph: DependencyGraph<unknown>): OtherSpelling | undefined => {
+  const program = (): ProgramSpellings => (spellings ??= collect(view, tokens));
+  const usableClass = (named: NamedClass, graph: ContainerPlace): OtherSpelling | undefined => {
     const [declaration] = declarationNodes(semantics, named.symbol);
     if (!declaration || isAmbient(syntax, declaration)) return undefined;
     const reference = imports.ofParent(named.symbol, named.usedIn);
-    if (reference.generic || reference.global) return undefined;
+    if (reference.global) return undefined;
     if (reference.path !== graph.sourceFileName) return reference.unimportable ? undefined : { classToken: reference };
     const place = placeOf(syntax, declaration, graph);
     if (!place) return undefined;
     return place === 'late' ? { classToken: reference, late: true } : { classToken: reference };
   };
 
-  return <G extends DependencyGraph<unknown>>(graph: G): G => {
-    spellings ??= collect(view, tokens);
-    const { interfaces, classes: named } = spellings;
+  const mark = <G extends DependencyGraph<unknown>>(graph: G): G => {
+    const { interfaces, classes: named } = program();
     const other = new Map<TokenId, OtherSpelling>();
     const add = (id: TokenId, byInterface: boolean): void => {
       if (other.has(id)) return;
@@ -169,4 +188,11 @@ export function createOtherSpellings(view: ProgramView, root: string): <G extend
     if (other.size > 0) graph.otherSpellings = other;
     return graph;
   };
+
+  const canName = (tokenId: TokenId, config: ConfigGraph): boolean => {
+    const named = program().classes.get(tokenId);
+    return named !== undefined && usableClass(named, placeOfContainer(config)) !== undefined;
+  };
+
+  return { mark, canName };
 }

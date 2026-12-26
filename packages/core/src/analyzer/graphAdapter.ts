@@ -105,6 +105,14 @@ export function positionsOfCall(syntax: Syntax, node: ts.CallExpression, graph: 
   return false;
 }
 
+/** Where the graph of a builder says it is written, for a config whose graph is not built. */
+export function placeOfContainer(syntax: Syntax, config: ConfigGraph): LocatedGraph {
+  const graph = emptyGraph();
+  positionsOfCall(syntax, config.node, graph);
+  graph.sourceFileName = syntax.fileNameOf(config.sourceFile).replace(/\\/g, '/');
+  return graph;
+}
+
 function propertyAssignment(
   syntax: Syntax,
   obj: ts.ObjectLiteralExpression,

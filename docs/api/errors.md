@@ -168,12 +168,14 @@ NEO_MISSING_PROVIDER: root 'IReport' is not registered.
 
 A class with type parameters used as a token (`{ token: Repo }`) stands for the class written with no type argument: `Repo`, or `Repo<X>` when `X` is the default of the parameter. A constructor parameter `repo: Repo<User>` asks for another token, and the message says so. Register that token on its own: `{ token: useInterface<Repo<User>>(), provider: Repo }`.
 
+`Box` and `useInterface<Box>()` are one token: `resolve`, factory `dependencies` and the factory context take both spellings. One case is refused (reason `other-spelling`): the class written over a `useInterface<Box>()` registration, when the file of the container cannot name it (not exported by another file, `declare class`, exported as a type only).
+
 **Fix**: Register 'IDatabase' in this container, in a parent container (useContainer) or in an extended partial.
 **Fix** (reason `primitive`): Register a property token for the parameter with its value: { token: useProperty(Class, 'parameter'), useValue: value }.
 **Fix** (reason `array`): Register each element with multi: true, then register the class under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.
 **Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface\<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
 **Fix** (reason `type-arguments`): Register useInterface\<T>() with its own provider in this container, in a parent container (useContainer) or in an extended partial.
-**Fix** (reason `other-spelling`): Write the token here as its registration writes it: the class, or useInterface\<T>().
+**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container cannot name the class.
 
 **Example**
 
@@ -311,11 +313,11 @@ new Analyzer(program, { root, validation: 'strict' }).extract();
 NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared dependency: <token>
 ```
 
-**Cause**: At build time: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, or lists in the other spelling (`Box` and `useInterface<Box>()`), reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal: the run time guard catches those. The plugin option `validation: 'compatible'` changes nothing here. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
+**Cause**: At build time: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, or writes by its class a `useInterface<T>()` registration whose class the container cannot name (reason `other-spelling`), reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal: the run time guard catches those. The plugin option `validation: 'compatible'` changes nothing here. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
 
 **Fix**: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
 **Fix** (reason `undeclared-token`): Add the token to dependencies, or { all: the token } for resolveAll.
-**Fix** (reason `other-spelling`): Write the token here as its registration writes it: the class, or useInterface\<T>().
+**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container cannot name the class.
 
 **Example**
 

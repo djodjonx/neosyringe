@@ -3,12 +3,13 @@ import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
 import { propertyExpressionOf, takenExpressionsOf } from '../shared/registrationGraph';
+import { FactoryContractReader } from '../parsers/factoryContract';
+import type { OtherSpellings } from '../collectors/otherSpellings';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { ServiceDefinition } from '../../model/graph';
 import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
-import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { containerLabel } from '../collectors/containerIdentity';
 import {
   buildContainerTokenView,
@@ -46,14 +47,6 @@ interface TakeRefusal {
   context: NonNullable<LocatedError['context']>;
 }
 
-/** What the message of a token written the way no registration is says. */
-function otherSpellingMessage(name: string, written: TokenSpelling): string {
-  const [registered, used] = written === 'interface'
-    ? [`the class ${name}`, `useInterface<${name}>() is written here`]
-    : [`useInterface<${name}>()`, `the class ${name} is written here`];
-  return `NEO_MISSING_PROVIDER: '${name}' is registered by ${registered}, and ${used}`;
-}
-
 function infosOf(config: ConfigGraph): InjectionInfo[] {
   return [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat()];
 }
@@ -67,16 +60,18 @@ export class MissingDependencyValidator implements IValidator {
   readonly name = 'MissingDependencyValidator';
   private readonly classImports: ClassImports;
   private readonly tokens: TokenResolverService;
+  private readonly factories: FactoryContractReader;
 
   constructor(
     private readonly syntax: Syntax,
-    private errorFormatter: IErrorFormatter,
     private dependencyAnalyzer: DependencyAnalyzer,
     private semantics: Semantics,
     private context: AnalysisContext,
+    private spellings: Pick<OtherSpellings, 'canName'>,
   ) {
     const tokens = TokenResolverService.of(semantics, context.root, undefined, { syntax });
     this.tokens = tokens;
+    this.factories = new FactoryContractReader(syntax, semantics, tokens, context);
     this.classImports = new ClassImports(syntax, semantics, createClassReferences(syntax, semantics, context.root), (symbol) => tokens.resolveSymbol(symbol));
   }
 
@@ -130,9 +125,8 @@ export class MissingDependencyValidator implements IValidator {
       }
       if (allowed.has(usage.tokenId)) {
         const spellings = usage.kind === 'resolveAll' ? view.spellings.multi : view.spellings.single;
-        const other = usage.written && this.otherSpelling(usage.written, spellings.get(usage.tokenId));
-        if (other) {
-          errors.push(this.otherSpellingError(usage.tokenId, other, usage.at, sourceFile, usage.containerKey));
+        if (usage.written && this.unnamedClass(usage.tokenId, usage.written, spellings.get(usage.tokenId), config)) {
+          errors.push(this.unnamedClassError(usage.tokenId, usage.at, sourceFile, usage.containerKey));
           continue;
         }
         // The token exists. A closed container still refuses it outside its roots.
@@ -170,25 +164,33 @@ export class MissingDependencyValidator implements IValidator {
     return errors;
   }
 
-  /** The spelling of `expression` when it names a class with type parameters that no registration writes that way. */
-  private otherSpelling(expression: ts.Expression, registered: ReadonlySet<TokenSpelling> | undefined): TokenSpelling | undefined {
-    if (registered === undefined) return undefined;
-    const written = genericSpellingOf({ syntax: this.syntax, semantics: this.semantics, tokens: this.tokens }, expression);
-    return written === undefined || registered.has(written) ? undefined : written;
+  /**
+   * Whether `expression` writes, by its class, a token that `useInterface<T>()` alone registers, and the container of `config`
+   * cannot name that class: the built container has no other key to answer it with. Only a class with type parameters.
+   */
+  private unnamedClass(
+    tokenId: TokenId,
+    expression: ts.Expression,
+    registered: ReadonlySet<TokenSpelling> | undefined,
+    config: ConfigGraph,
+  ): boolean {
+    if (registered === undefined || registered.has('class')) return false;
+    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
+    return genericSpellingOf(reads, expression) === 'class' && !this.spellings.canName(tokenId, config);
   }
 
-  private otherSpellingError(
+  private unnamedClassError(
     tokenId: TokenId,
-    written: TokenSpelling,
     node: ts.Node,
     sourceFile: SourceFileRef,
     containerId: string | undefined,
   ): LocatedError {
+    const name = getSimpleName(tokenId);
     return {
       type: 'missing',
       code: 'NEO_MISSING_PROVIDER',
       severity: 'error',
-      message: otherSpellingMessage(getSimpleName(tokenId), written),
+      message: `NEO_MISSING_PROVIDER: '${name}' is registered by useInterface<${name}>(), and the class ${name} is written here`,
       node,
       sourceFile,
       containerId,
@@ -196,25 +198,65 @@ export class MissingDependencyValidator implements IValidator {
     };
   }
 
-  /** The `dependencies` of each factory a builder builds, its own and those of its partials, in the spelling of a registration. */
-  private dependencySpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+  /**
+   * The factories a builder builds, its own and those of its partials: a class none of its keys answers, written in
+   * `dependencies` or read on the factory context. The file of the container says it, not the one of the factory.
+   */
+  private factorySpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
     const errors: LocatedError[] = [];
     let view: ContainerTokenView | undefined;
+    const unnamed = (tokenId: TokenId, expression: ts.Expression): boolean => {
+      view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
+      const { single, multi } = view.spellings;
+      const registered = single.has(tokenId) || multi.has(tokenId)
+        ? new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])])
+        : undefined;
+      return this.unnamedClass(tokenId, expression, registered, config);
+    };
     for (const source of [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)]) {
       for (const info of infosOf(source)) {
         if (info.definition.type !== 'factory') continue;
         for (const expression of takenExpressionsOf(this.syntax, info.node)) {
           const { tokenId } = readToken(expression, this.tokens);
-          if (tokenId === undefined) continue;
-          view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
-          const { single, multi } = view.spellings;
-          const registered = single.has(tokenId) || multi.has(tokenId)
-            ? new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])])
-            : undefined;
-          const other = this.otherSpelling(expression, registered);
-          if (other) errors.push(this.otherSpellingError(tokenId, other, expression, source.sourceFile, config.containerKey));
+          if (tokenId !== undefined && unnamed(tokenId, expression)) {
+            errors.push(this.unnamedClassError(tokenId, expression, source.sourceFile, config.containerKey));
+          }
         }
+        errors.push(...this.contextSpellingErrors(info, source.sourceFile, unnamed));
       }
+    }
+    return errors;
+  }
+
+  /**
+   * The reads of the factory context that write such a class. A token the factory does not declare, or writes by the class
+   * in `dependencies` too, is reported there. Strict validation only, as every check of the context calls.
+   */
+  private contextSpellingErrors(
+    info: InjectionInfo,
+    sourceFile: SourceFileRef,
+    unnamed: (tokenId: TokenId, expression: ts.Expression) => boolean,
+  ): LocatedError[] {
+    const provider = propertyExpressionOf(this.syntax, info.node, 'provider');
+    if (this.context.validation !== 'strict' || !provider) return [];
+    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
+    const errors: LocatedError[] = [];
+    for (const { token, node, method } of this.factories.contextReads(provider)) {
+      const { tokenId } = readToken(token, this.tokens);
+      if (tokenId === undefined) continue;
+      const declared = info.definition.factoryDependencies?.some((dep) => dep.tokenId === tokenId && (method === 'resolve' || dep.all));
+      if (!declared || !unnamed(tokenId, token)) continue;
+      const listedByClass = takenExpressionsOf(this.syntax, info.node)
+        .some((entry) => readToken(entry, this.tokens).tokenId === tokenId && genericSpellingOf(reads, entry) === 'class');
+      if (listedByClass) continue;
+      errors.push({
+        type: 'unsupported',
+        code: 'NEO_UNDECLARED_FACTORY_DEP',
+        message: `NEO_UNDECLARED_FACTORY_DEP: factory '${info.tokenText}' resolves '${this.syntax.textOf(token)}', which dependencies lists as useInterface<${getSimpleName(tokenId)}>().`,
+        node,
+        sourceFile,
+        context: { reason: 'other-spelling', tokenText: tokenId },
+      });
     }
     return errors;
   }
@@ -370,7 +412,7 @@ export class MissingDependencyValidator implements IValidator {
 
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
-      errors.push(...this.dependencySpellingErrors(config, context.allConfigs));
+      errors.push(...this.factorySpellingErrors(config, context.allConfigs));
       errors.push(...this.mixedSpellingErrors(config, context));
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }
