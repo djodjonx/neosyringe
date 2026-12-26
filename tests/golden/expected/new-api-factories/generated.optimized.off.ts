@@ -666,7 +666,7 @@ export const withDependencies = /* @__PURE__ */ new (NeoContainer.__neoInstalled
 
 
 
-const __neoCapture_Container_43fe82d9_0 = { connectionString: 'db://main' };
+const __neoCapture_Container_7669a3f3_0 = { connectionString: 'db://main' };
 
 type __NeoToken<T> =
   | (abstract new (...args: never[]) => T)
@@ -704,7 +704,7 @@ class NeoContainer {
   private resolveListeners: Set<(token: unknown, instance: unknown) => void> = NeoContainer.__neoNoListeners;
   private _failure?: unknown;
   private _closed = false;
-  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = new WeakSet<object>(((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => (typeof __neoHeld === 'object' && __neoHeld !== null) || typeof __neoHeld === 'function'))([__neoCapture_Container_43fe82d9_0]));
+  private _borrowed: { add(value: object): void; has(value: unknown): boolean; delete(value: unknown): boolean } | undefined = new WeakSet<object>(((__neoSeeds: readonly unknown[]) => __neoSeeds.filter((__neoHeld): __neoHeld is object => (typeof __neoHeld === 'object' && __neoHeld !== null) || typeof __neoHeld === 'function'))([__neoCapture_Container_7669a3f3_0]));
   private _neoBorrow(__neoHeld: unknown): void {
     if (typeof __neoHeld === 'function' || (typeof __neoHeld === 'object' && __neoHeld !== null)) {
       if (this._borrowed === undefined) this._borrowed = new WeakSet<object>();
@@ -716,7 +716,7 @@ class NeoContainer {
   // -- Factories --
   
   private $O(): unknown {
-    return __neoCapture_Container_43fe82d9_0;
+    return __neoCapture_Container_7669a3f3_0;
   }
   
   private $P(): unknown {
@@ -2349,7 +2349,7 @@ class NeoContainer {
   }
   
   private $u(): unknown {
-    const k = "sources/new-api-factories/factories.ts:5348#0";
+    const k = "sources/new-api-factories/factories.ts:5475#0";
     if (this.instances.has(k)) return this.instances.get(k);
     const inst = this.$P();
     this.instances.set(k, inst);
@@ -2357,7 +2357,7 @@ class NeoContainer {
   }
   
   private $v(): unknown {
-    const k = "sources/new-api-factories/factories.ts:5477#1";
+    const k = "sources/new-api-factories/factories.ts:5604#1";
     if (this.instances.has(k)) return this.instances.get(k);
     const inst = this.$Q();
     this.instances.set(k, inst);
@@ -2559,8 +2559,8 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = Import_0.Pipeline, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { __neoLate = this._neoLateEnd(__neoD(), __neoErrors, __neoLost, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
-    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = "sources/new-api-factories/factories.ts:5348#0", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { __neoLate = this._neoLateEnd(__neoD(), __neoErrors, __neoLost, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
-    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = "sources/new-api-factories/factories.ts:5477#1", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { __neoLate = this._neoLateEnd(__neoD(), __neoErrors, __neoLost, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
+    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = "sources/new-api-factories/factories.ts:5475#0", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { __neoLate = this._neoLateEnd(__neoD(), __neoErrors, __neoLost, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
+    { let __neoLate: Promise<unknown> | undefined; try { const __neoG = this._neoTake(__neoK = "sources/new-api-factories/factories.ts:5604#1", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { __neoLate = this._neoLateEnd(__neoD(), __neoErrors, __neoLost, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); } if (__neoLate) await __neoLate; }
     this.instances.clear();
     this.overrides.clear();
     this.resolveListeners.clear();

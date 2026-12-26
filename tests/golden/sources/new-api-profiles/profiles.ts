@@ -1,10 +1,10 @@
 import { defineBuilderConfig, type Container, type CoreContainer } from '@djodjonx/neosyringe';
 
+// #region profiles
 class Counter {
   value = 0;
 }
 
-// #region profiles
 // Default: the full profile. `override`, `clearOverrides` and `on` are in the type.
 export const full: Container = defineBuilderConfig({
   name: 'FullProfile',

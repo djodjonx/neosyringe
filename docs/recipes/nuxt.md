@@ -19,6 +19,8 @@ Pass the plugin to `vite.plugins`. Nuxt 4 builds from `app/`, and its root `tsco
 
 <<< @/../examples/nuxt/app/di/container.ts#container
 
+The services come from the app's own modules. `ILogger` and `IEventBus` are shared interfaces, built as `ConsoleLogger` and `InMemoryEventBus`. `IUserRepository` and `IProductRepository` are the two repositories, built as `InMemoryUserRepository` and `InMemoryProductRepository`, behind `UserService` and `ProductService`. `IRequestContext` and `IOperationTracker` are per-call services, built as `RequestContext` and `OperationTracker`.
+
 ## 3. Resolve in a composable
 
 `useProducts` resolves a singleton service once, and a transient service (a new instance on each call) through `getRequestContext`.

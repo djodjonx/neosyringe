@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 interface Pool {
   size: number;
 }
@@ -13,7 +14,6 @@ const slow = useInterface<SlowPool>();
 
 let observed = false;
 
-// #region container
 // A factory reads the signal of its context. It aborts when `initialize({ signal })` is cancelled or the container is destroyed.
 export const box = defineBuilderConfig({
   name: 'SignalApp',

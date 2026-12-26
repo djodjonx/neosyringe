@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -22,7 +23,6 @@ class RequestContext {
   readonly kind = 'context';
 }
 
-// #region container
 
 
 

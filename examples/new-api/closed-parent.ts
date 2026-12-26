@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region containers
 class Settings {
   region(): string {
     return 'eu';
@@ -22,7 +23,6 @@ class Api {
   constructor(readonly region: string) {}
 }
 
-// #region containers
 // The parent stays open: the child's usage does not prune anything inside it.
 export const parent = defineBuilderConfig({
   name: 'SharedParent',

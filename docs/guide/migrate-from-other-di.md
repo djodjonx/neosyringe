@@ -44,6 +44,8 @@ The steps are the same. InversifyJS reads with `get`, and NeoSyringe calls `reso
 
 Put the old container in its own file, so you can delete it at the end. Each phase builds and runs on its own.
 
+<<< @/../examples/migrate/tsyringe/phases.ts#services
+
 ### Phase 1: bridge everything
 
 <<< @/../examples/migrate/tsyringe/phases.ts#phase-1

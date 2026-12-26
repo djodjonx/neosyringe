@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region containers
 interface Logger {
   name(): string;
 }
@@ -16,7 +17,6 @@ class FakeLogger implements Logger {
   }
 }
 
-// #region containers
 // The consumer under test: it keeps the Logger it was built with.
 export class Service {
   constructor(readonly logger: Logger) {}

@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
@@ -121,7 +122,6 @@ const slow = "SlowPool_d9c2aaf8";
 
 let observed = false;
 
-// #region container
 // A factory reads the signal of its context. It aborts when `initialize({ signal })` is cancelled or the container is destroyed.
 
 

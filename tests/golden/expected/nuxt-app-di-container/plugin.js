@@ -28,6 +28,7 @@ import type { IProductRepository } from '../domain/product/repositories';
 import { ProductService } from '../domain/product/services';
 import { InMemoryProductRepository } from '../infrastructure/repositories';
 
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -52,7 +53,6 @@ export const TOKENS = {
  * At build time, NeoSyringe replaces this with generated factory code.
  * The resolve() calls become direct instantiations - zero runtime overhead!
  */
-// #region container
 
 
 

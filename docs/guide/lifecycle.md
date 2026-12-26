@@ -29,6 +29,8 @@ A singleton is the only lifecycle the container disposes. [Cleaning up](./dispos
 
 Set `lifecycle: 'transient'` for a new instance on every `resolve()`. A transient is never cached.
 
+<<< @/../examples/new-api/factories.ts#request
+
 <<< @/../examples/new-api/factories.ts#transient
 
 Pick a transient for an object that must not be shared:

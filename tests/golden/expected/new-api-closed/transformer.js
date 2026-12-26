@@ -106,7 +106,6 @@ function __neoSharedLease(policy, label, host, read, hostSignal) {
         expire: () => { expired = true; },
     };
 }
-// #region container
 const middleware = "Middleware_980194bf";
 const pipeline = "Pipeline_f8237c01";
 const worker = "Worker_f723810d";

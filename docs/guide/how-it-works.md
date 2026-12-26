@@ -2,6 +2,8 @@
 
 At build time the plugin replaces each `defineBuilderConfig()` call with a generated container class, in the same file. You never write or edit that class.
 
+<<< @/../examples/new-api/how-it-works.ts#services
+
 <<< @/../examples/new-api/how-it-works.ts#use
 
 ## Token resolution

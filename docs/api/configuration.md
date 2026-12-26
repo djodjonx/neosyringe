@@ -27,6 +27,8 @@ defineBuilderConfig({
 });
 ```
 
+In this sample, `ILogger` is a logger interface of your application, `databasePartial` another partial config, `parentContainer` a container built elsewhere and `Warmup` a service to start with the container.
+
 A `scopeInputs: [requestToken]` entry gives each scope its values. See [scopeInputs](#scopeinputs).
 
 ### optimization
@@ -64,6 +66,8 @@ export const container = defineBuilderConfig({
 ### Starting async services at the same time
 
 `initialize()` builds the async singletons one after the other. `initialization: { concurrency: N }` on the builder lets up to `N` of them run at once. It is opt-in: with `N` above 1, independent services may finish in another order than they were declared.
+
+In the next sample, `databaseToken` and `cacheToken` are the interface tokens of two resources, and `openDatabase` and `openCache` the async functions that open them.
 
 <<< @/../examples/new-api/concurrency.ts#concurrency
 
@@ -155,6 +159,8 @@ Required. List of services to register.
 
 The list below is a deliberate excerpt that shows one row per shape. It is not one container: the last row needs a parent container, and the factory rows are the compiled regions of `examples/new-api/factories.ts` shown under `useFactory` and `dependencies` below.
 
+In it, `BaseService` is the class callers ask for and `ConcreteService` the class built for it, `AppConfig` is your configuration type, `RequestContext` a service made new at each `resolve()`, and `MockLogger` a test double of your `ILogger`.
+
 ```typescript
 defineBuilderConfig({
   injections: [
@@ -210,6 +216,8 @@ Type: `Container | any`
 
 Optional. Parent container for delegation.
 
+In the second half of this sample, `tsyringeContainer` is the container you already build with tsyringe.
+
 ```typescript
 // NeoSyringe parent
 defineBuilderConfig({
@@ -258,6 +266,8 @@ Optional. List of services registered by this partial. See [Injection Options](#
 Type: `Array<Token<any>>`
 
 Optional. Tokens this partial expects its host container to provide. Accepts the same token expressions used in `token:` fields: `useInterface<T>()` or a class constructor.
+
+Here `ICacheClient` and `ITokenService` are interfaces the host provides, and `Login` and `Register` the services that need them.
 
 ```typescript
 const userPartial = definePartialConfig({
@@ -354,6 +364,8 @@ Type: `boolean`
 
 Register multiple providers for the same token. Use `container.resolveAll(token)` to get all of them.
 
+`IPlugin` is a plugin interface of your application, and `AuthPlugin` and `LogPlugin` two classes that implement it.
+
 ```typescript
 { token: useInterface<IPlugin>(), provider: AuthPlugin,    multi: true },
 { token: useInterface<IPlugin>(), provider: LogPlugin,     multi: true },
@@ -370,6 +382,8 @@ Type: `true`
 
 Marks the provider as a factory function. The `Injection` type requires it for a factory.
 
+`IConfig` is your configuration interface.
+
 <<< @/../examples/new-api/factories.ts#arrow
 
 ### dependencies
@@ -377,6 +391,8 @@ Marks the provider as a factory function. The `Injection` type requires it for a
 Type: `readonly DependencyRef[]`. A `DependencyRef` is a token, or `{ all: token }` for `resolveAll`.
 
 Every token the factory resolves. Required by strict validation, even as `[]`: a factory without it fails the build with `NEO_FACTORY_DEPENDENCIES_REQUIRED`. The type marks the field optional, so the type does not catch the omission.
+
+`IMiddleware` is one step of a request chain, and `Pipeline` the class that receives all the steps.
 
 <<< @/../examples/new-api/factories.ts#all-dependency
 

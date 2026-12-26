@@ -28,6 +28,8 @@ The next block has its own `container`, where `mailer` and `sms` are two interfa
 
 `overrideMany` installs a batch in one step. The whole batch is checked first: a token twice is `NEO_OVERRIDE_DUPLICATE`, and a `multi` token or a factory that is not a function refuses it too. A refused batch invokes, disposes and changes nothing. `clearOverrides` removes every mock. Await each call before the next `resolve`: while one runs, another call rejects with `NEO_CONTAINER_BUSY`.
 
+<<< @/../examples/new-api/testing.ts#setup
+
 <<< @/../examples/new-api/testing.ts#reset
 
 ## A scoped mock through a child container
@@ -43,6 +45,8 @@ The next block has its own `container`, where `mailer` and `sms` are two interfa
 ## Override an alias
 
 Override the target, not the alias. Every alias of the target sees the mock. Overriding the alias itself rejects with `NEO_OVERRIDE_ALIAS_UNSUPPORTED`, and `overrideMany` refuses the whole batch. See [Aliases](./aliases.md).
+
+<<< @/../examples/new-api/alias-override.ts#services
 
 <<< @/../examples/new-api/alias-override.ts#alias
 

@@ -12,6 +12,8 @@ The provider returns the value. Use a factory for a configuration read at start-
 
 List the tokens the factory reads in `dependencies`. The provider receives a `FactoryContext`: `resolve`, `resolveAll` and `resolveMany` for those tokens only, and a `signal` that aborts when the initialization is cancelled. See [Async Factories](/api/container#what-a-factory-sees).
 
+<<< @/../examples/new-api/factories.ts#services
+
 <<< @/../examples/new-api/factories.ts#with-dependencies
 
 ### A named function
@@ -19,6 +21,8 @@ List the tokens the factory reads in `dependencies`. The provider receives a `Fa
 The provider can be a named function. `FactoryContext` is imported from `@djodjonx/neosyringe`.
 
 <<< @/../examples/new-api/factories.ts#imports
+
+<<< @/../examples/new-api/factories.ts#database
 
 <<< @/../examples/new-api/factories.ts#named-function
 

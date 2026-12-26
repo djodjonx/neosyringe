@@ -4,6 +4,7 @@ import { UserService } from '../domain/user/services';
 import { InMemoryUserRepository } from '../infrastructure/repositories';
 import { ProductService } from '../domain/product/services';
 import { InMemoryProductRepository } from '../infrastructure/repositories';
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')

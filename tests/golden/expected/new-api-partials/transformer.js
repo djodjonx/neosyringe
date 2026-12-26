@@ -1,4 +1,5 @@
 import { definePartialConfig } from '@djodjonx/neosyringe';
+// #region extends
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -19,7 +20,6 @@ class ConsoleLogger {
         return `console: ${message}`;
     }
 }
-// #region extends
 const loggingConfig = /* @__PURE__ */ definePartialConfig({
     injections: [{ token: "ILogger_54f51355", provider: ConsoleLogger }],
 });

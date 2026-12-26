@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region containers
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedToken<T> =
@@ -104,7 +105,6 @@ class Api {
   constructor(readonly region: string) {}
 }
 
-// #region containers
 // The parent stays open: the child's usage does not prune anything inside it.
 
 

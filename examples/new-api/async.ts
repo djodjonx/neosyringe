@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 interface Config {
   endpoint: string;
 }
@@ -10,7 +11,6 @@ interface Client {
   dispose(): Promise<void>;
 }
 
-// #region container
 const config = useInterface<Config>();
 const client = useInterface<Client>();
 

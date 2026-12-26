@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { container as legacyContainer } from 'tsyringe';
 import { declareContainerTokens } from '@djodjonx/neosyringe';
+// #region services
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -30,22 +31,23 @@ class NewServiceD {
         this.b = b;
     }
 }
+// #endregion services
 // #region phase-1
 // Phase 1: bridge everything. Nothing moves yet.
 const everything = declareContainerTokens(legacyContainer);
-class NeoServiceNotFoundError_b599a65b9d3157c50e71eb5b extends Error {
+class NeoServiceNotFoundError_1ca83828ad62cc3f89b714d8 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_b599a65b9d3157c50e71eb5b {
+class NeoContainer_1ca83828ad62cc3f89b714d8 {
     legacy;
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_b599a65b9d3157c50e71eb5b.__neoNoOverrides;
-    resolveListeners = NeoContainer_b599a65b9d3157c50e71eb5b.__neoNoListeners;
+    overrides = NeoContainer_1ca83828ad62cc3f89b714d8.__neoNoOverrides;
+    resolveListeners = NeoContainer_1ca83828ad62cc3f89b714d8.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -100,7 +102,7 @@ class NeoContainer_b599a65b9d3157c50e71eb5b {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_b599a65b9d3157c50e71eb5b(this.legacy, this.name);
+        return new NeoContainer_1ca83828ad62cc3f89b714d8(this.legacy, this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -112,7 +114,7 @@ class NeoContainer_b599a65b9d3157c50e71eb5b {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_b599a65b9d3157c50e71eb5b.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_1ca83828ad62cc3f89b714d8.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -154,7 +156,7 @@ class NeoContainer_b599a65b9d3157c50e71eb5b {
                 }
             }
         }
-        throw new NeoServiceNotFoundError_b599a65b9d3157c50e71eb5b(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_1ca83828ad62cc3f89b714d8(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
         if (this._destroyWork)
@@ -208,24 +210,24 @@ class NeoContainer_b599a65b9d3157c50e71eb5b {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const phase1 = /* @__PURE__ */ new (NeoContainer_b599a65b9d3157c50e71eb5b.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_b599a65b9d3157c50e71eb5b))([everything], "Phase1");
+export const phase1 = /* @__PURE__ */ new (NeoContainer_1ca83828ad62cc3f89b714d8.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_1ca83828ad62cc3f89b714d8))([everything], "Phase1");
 // #endregion phase-1
 // #region phase-2
 // Phase 2: a new service lives in NeoSyringe and reads ServiceB through a factory.
 const legacyForD = declareContainerTokens(legacyContainer);
-class NeoServiceNotFoundError_09a41ced3a10d6c4967fc1bb extends Error {
+class NeoServiceNotFoundError_992baa9f762302cbdeeb8a93 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_09a41ced3a10d6c4967fc1bb {
+class NeoContainer_992baa9f762302cbdeeb8a93 {
     legacy;
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_09a41ced3a10d6c4967fc1bb.__neoNoOverrides;
-    resolveListeners = NeoContainer_09a41ced3a10d6c4967fc1bb.__neoNoListeners;
+    overrides = NeoContainer_992baa9f762302cbdeeb8a93.__neoNoOverrides;
+    resolveListeners = NeoContainer_992baa9f762302cbdeeb8a93.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -317,7 +319,7 @@ class NeoContainer_09a41ced3a10d6c4967fc1bb {
     static __neoIdleSignal;
     _neoSignal() {
         const __neoNative = globalThis.AbortController;
-        return NeoContainer_09a41ced3a10d6c4967fc1bb.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
+        return NeoContainer_992baa9f762302cbdeeb8a93.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
     initialize(options) {
         if (this._touchClosed(false))
@@ -335,7 +337,7 @@ class NeoContainer_09a41ced3a10d6c4967fc1bb {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_09a41ced3a10d6c4967fc1bb(this.legacy, this.name);
+        return new NeoContainer_992baa9f762302cbdeeb8a93(this.legacy, this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -347,7 +349,7 @@ class NeoContainer_09a41ced3a10d6c4967fc1bb {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_09a41ced3a10d6c4967fc1bb.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_992baa9f762302cbdeeb8a93.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -393,7 +395,7 @@ class NeoContainer_09a41ced3a10d6c4967fc1bb {
                 }
             }
         }
-        throw new NeoServiceNotFoundError_09a41ced3a10d6c4967fc1bb(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_992baa9f762302cbdeeb8a93(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {
         if (this._destroyWork)
@@ -507,24 +509,24 @@ class NeoContainer_09a41ced3a10d6c4967fc1bb {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const phase2 = /* @__PURE__ */ new (NeoContainer_09a41ced3a10d6c4967fc1bb.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_09a41ced3a10d6c4967fc1bb))([legacyForD], "Phase2");
+export const phase2 = /* @__PURE__ */ new (NeoContainer_992baa9f762302cbdeeb8a93.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_992baa9f762302cbdeeb8a93))([legacyForD], "Phase2");
 // #endregion phase-2
 // #region phase-3
 // Phase 3: move ServiceA. Drop it from the declaration, register it here.
 const remaining = declareContainerTokens(legacyContainer);
-class NeoServiceNotFoundError_f84846bb281c9648a5131812 extends Error {
+class NeoServiceNotFoundError_624fff897ca1253a64d31e0a extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_f84846bb281c9648a5131812 {
+class NeoContainer_624fff897ca1253a64d31e0a {
     legacy;
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_f84846bb281c9648a5131812.__neoNoOverrides;
-    resolveListeners = NeoContainer_f84846bb281c9648a5131812.__neoNoListeners;
+    overrides = NeoContainer_624fff897ca1253a64d31e0a.__neoNoOverrides;
+    resolveListeners = NeoContainer_624fff897ca1253a64d31e0a.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -625,7 +627,7 @@ class NeoContainer_f84846bb281c9648a5131812 {
     static __neoIdleSignal;
     _neoSignal() {
         const __neoNative = globalThis.AbortController;
-        return NeoContainer_f84846bb281c9648a5131812.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
+        return NeoContainer_624fff897ca1253a64d31e0a.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
     initialize(options) {
         if (this._touchClosed(false))
@@ -643,7 +645,7 @@ class NeoContainer_f84846bb281c9648a5131812 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_f84846bb281c9648a5131812(this.legacy, this.name);
+        return new NeoContainer_624fff897ca1253a64d31e0a(this.legacy, this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -655,7 +657,7 @@ class NeoContainer_f84846bb281c9648a5131812 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_f84846bb281c9648a5131812.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_624fff897ca1253a64d31e0a.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -703,7 +705,7 @@ class NeoContainer_f84846bb281c9648a5131812 {
                 }
             }
         }
-        throw new NeoServiceNotFoundError_f84846bb281c9648a5131812(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_624fff897ca1253a64d31e0a(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {
         if (this._destroyWork)
@@ -817,19 +819,19 @@ class NeoContainer_f84846bb281c9648a5131812 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const phase3 = /* @__PURE__ */ new (NeoContainer_f84846bb281c9648a5131812.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_f84846bb281c9648a5131812))([remaining], "Phase3");
-class NeoServiceNotFoundError_045c69c9185730fd68b64308 extends Error {
+export const phase3 = /* @__PURE__ */ new (NeoContainer_624fff897ca1253a64d31e0a.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_624fff897ca1253a64d31e0a))([remaining], "Phase3");
+class NeoServiceNotFoundError_06993b5136afc668b43ab37a extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_045c69c9185730fd68b64308 {
+class NeoContainer_06993b5136afc668b43ab37a {
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_045c69c9185730fd68b64308.__neoNoOverrides;
-    resolveListeners = NeoContainer_045c69c9185730fd68b64308.__neoNoListeners;
+    overrides = NeoContainer_06993b5136afc668b43ab37a.__neoNoOverrides;
+    resolveListeners = NeoContainer_06993b5136afc668b43ab37a.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -901,7 +903,7 @@ class NeoContainer_045c69c9185730fd68b64308 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_045c69c9185730fd68b64308(this.name);
+        return new NeoContainer_06993b5136afc668b43ab37a(this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -913,7 +915,7 @@ class NeoContainer_045c69c9185730fd68b64308 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_045c69c9185730fd68b64308.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_06993b5136afc668b43ab37a.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -944,7 +946,7 @@ class NeoContainer_045c69c9185730fd68b64308 {
             return this.$a();
         if (token === NewServiceD)
             return this.$c();
-        throw new NeoServiceNotFoundError_045c69c9185730fd68b64308(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_06993b5136afc668b43ab37a(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
         if (this._destroyWork)
@@ -982,7 +984,7 @@ class NeoContainer_045c69c9185730fd68b64308 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const phase4 = /* @__PURE__ */ new (NeoContainer_045c69c9185730fd68b64308.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_045c69c9185730fd68b64308))("Phase4");
+export const phase4 = /* @__PURE__ */ new (NeoContainer_06993b5136afc668b43ab37a.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_06993b5136afc668b43ab37a))("Phase4");
 // #endregion phase-4
 export function run() {
     return {

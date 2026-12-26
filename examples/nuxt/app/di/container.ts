@@ -28,6 +28,7 @@ import type { IProductRepository } from '../domain/product/repositories';
 import { ProductService } from '../domain/product/services';
 import { InMemoryProductRepository } from '../infrastructure/repositories';
 
+// #region container
 export const TOKENS = {
   IRequestContext: useInterface<IRequestContext>(),
   IOperationTracker: useInterface<IOperationTracker>(),
@@ -38,7 +39,6 @@ export const TOKENS = {
  * At build time, NeoSyringe replaces this with generated factory code.
  * The resolve() calls become direct instantiations - zero runtime overhead!
  */
-// #region container
 export const appContainer = defineBuilderConfig({
   name: 'AppContainer',
   injections: [

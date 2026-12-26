@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
 type __NeoSharedController = { readonly signal: __NeoSharedSignal; abort(reason?: unknown): void };
@@ -128,7 +129,6 @@ interface Banner {
   title: string;
 }
 
-// #region container
 const middleware = "Middleware_980194bf";
 const pipeline = "Pipeline_f8237c01";
 const worker = "Worker_f723810d";

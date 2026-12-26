@@ -4,6 +4,7 @@ import type { Factory, FactoryContext } from '@djodjonx/neosyringe';
 // #endregion imports
 
 // The guides include the regions below one by one. The types they use are declared here.
+// #region services
 interface ILogger {
   readonly kind: string;
 }
@@ -31,7 +32,9 @@ class HttpClient implements IHttpClient {
     return `client for ${this.baseUrl} via ${this.logger.kind}`;
   }
 }
+// #endregion services
 
+// #region database
 interface IDbConfig {
   connectionString: string;
 }
@@ -47,10 +50,13 @@ class DatabaseConnection implements IDatabase {
     return `connected to ${this.url}`;
   }
 }
+// #endregion database
 
+// #region request
 interface IRequest {
   id: string;
 }
+// #endregion request
 
 interface ILoggedConfig {
   apiUrl: string;

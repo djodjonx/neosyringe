@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 interface Logger {
   log(message: string): string;
 }
@@ -24,7 +25,6 @@ class OrderService {
   constructor(readonly logger: Logger) {}
 }
 
-// #region container
 const logger = useInterface<Logger>();
 
 // The parent owns the logger. Both modules ask it, so both get the same instance.
