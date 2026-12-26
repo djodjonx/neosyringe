@@ -86,6 +86,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     const fix = parameterHint(input);
     if (fix !== undefined) return fix;
     const { token, chain, reason } = input;
+    if (reason === 'other-spelling') return 'Write the token here as its registration writes it: the class, or useInterface<T>().';
     const consumer = chain?.[0];
     const where = consumer === undefined ? 'this container' : `the same container as '${consumer}'`;
     const missing = reason === 'type-arguments'

@@ -599,7 +599,8 @@ export interface ErrorContext {
  *   reasons are in the message.
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
- * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered).
+ * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered),
+ *   `other-spelling` (a class with type parameters registered as `Box` and written `useInterface<Box>()`, or the reverse).
  * - `type-mismatch`, a type with no `NEO_*` code: `provider-type` (a provider that is not assignable to the type of its token).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
@@ -630,7 +631,8 @@ export type DiagnosticReason =
   | 'object-literal'
   | 'type-arguments'
   | 'provider-type'
-  | 'unnamed-type';
+  | 'unnamed-type'
+  | 'other-spelling';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

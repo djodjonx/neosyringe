@@ -2,6 +2,9 @@ import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
+import { takenExpressionsOf } from '../shared/registrationGraph';
+import { genericSpellingOf, otherSpellingMessage, type TokenSpelling } from '../shared/tokenSpelling';
+import { children } from '../shared/syntaxReads';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { ServiceDefinition } from '../../model/graph';
@@ -9,7 +12,13 @@ import type { AnalysisContext } from '../../model/analysisContext';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { containerLabel } from '../collectors/containerIdentity';
-import { buildContainerTokenView, collectResolutionUsagesWith, type ContainerTokenView, type ResolutionUsage } from '../collectors/resolutionUsages';
+import {
+  buildContainerTokenView,
+  collectResolutionUsagesWith,
+  readToken,
+  type ContainerTokenView,
+  type ResolutionUsage,
+} from '../collectors/resolutionUsages';
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { findTokenAssignment } from '../utils/PropertyFinder';
@@ -48,6 +57,7 @@ function infosOf(config: ConfigGraph): InjectionInfo[] {
 export class MissingDependencyValidator implements IValidator {
   readonly name = 'MissingDependencyValidator';
   private readonly classImports: ClassImports;
+  private readonly tokens: TokenResolverService;
 
   constructor(
     private readonly syntax: Syntax,
@@ -57,6 +67,7 @@ export class MissingDependencyValidator implements IValidator {
     private context: AnalysisContext,
   ) {
     const tokens = TokenResolverService.of(semantics, context.root, undefined, { syntax });
+    this.tokens = tokens;
     this.classImports = new ClassImports(syntax, semantics, createClassReferences(syntax, semantics, context.root), (symbol) => tokens.resolveSymbol(symbol));
   }
 
@@ -109,6 +120,13 @@ export class MissingDependencyValidator implements IValidator {
         continue;
       }
       if (allowed.has(usage.tokenId)) {
+        const spellings = usage.kind === 'resolveAll' ? view.spellings.multi : view.spellings.single;
+        const written = usage.at === usage.node ? children<ts.Expression>(this.syntax, usage.node, 'arguments')[0] : usage.at as ts.Expression;
+        const other = written && this.otherSpelling(written, spellings.get(usage.tokenId));
+        if (other) {
+          errors.push(this.otherSpellingError(usage.tokenId, other, usage.at, sourceFile, usage.containerKey));
+          continue;
+        }
         // The token exists. A closed container still refuses it outside its roots.
         // ADR006 lines 29-31. Factory context is not this path.
         const denied = this.privateRoot(config, usage, usage.tokenId, sourceFile);
@@ -140,6 +158,55 @@ export class MissingDependencyValidator implements IValidator {
         containerId: usage.containerKey,
         context: { tokenText: usage.tokenId },
       });
+    }
+    return errors;
+  }
+
+  /** The spelling of `expression` when it names a class with type parameters that no registration writes that way. */
+  private otherSpelling(expression: ts.Expression, registered: ReadonlySet<TokenSpelling> | undefined): TokenSpelling | undefined {
+    if (registered === undefined) return undefined;
+    const written = genericSpellingOf({ syntax: this.syntax, semantics: this.semantics, tokens: this.tokens }, expression);
+    return written === undefined || registered.has(written) ? undefined : written;
+  }
+
+  private otherSpellingError(
+    tokenId: TokenId,
+    written: TokenSpelling,
+    node: ts.Node,
+    sourceFile: SourceFileRef,
+    containerId: string | undefined,
+  ): LocatedError {
+    return {
+      type: 'missing',
+      code: 'NEO_MISSING_PROVIDER',
+      severity: 'error',
+      message: otherSpellingMessage(getSimpleName(tokenId), written),
+      node,
+      sourceFile,
+      containerId,
+      context: { tokenText: tokenId, reason: 'other-spelling' },
+    };
+  }
+
+  /** The `dependencies` of each factory a builder builds, its own and those of its partials, in the spelling of a registration. */
+  private dependencySpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+    const errors: LocatedError[] = [];
+    let view: ContainerTokenView | undefined;
+    for (const source of [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)]) {
+      for (const info of infosOf(source)) {
+        if (info.definition.type !== 'factory') continue;
+        for (const expression of takenExpressionsOf(this.syntax, info.node)) {
+          const { tokenId } = readToken(expression, this.tokens);
+          if (tokenId === undefined) continue;
+          view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
+          const { single, multi } = view.spellings;
+          const registered = single.has(tokenId) || multi.has(tokenId)
+            ? new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])])
+            : undefined;
+          const other = this.otherSpelling(expression, registered);
+          if (other) errors.push(this.otherSpellingError(tokenId, other, expression, source.sourceFile, config.containerKey));
+        }
+      }
     }
     return errors;
   }
@@ -258,6 +325,7 @@ export class MissingDependencyValidator implements IValidator {
 
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
+      errors.push(...this.dependencySpellingErrors(config, context.allConfigs));
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }
 
