@@ -57,14 +57,18 @@ function followPage(): string {
 
 interface FlowDb { getVertices(): Map<string, { text?: string }>; getEdges(): { start: string; end: string }[] }
 
+// Loaded here, not in the test: the test runs the CLI, and with this import on top it passed its 5 s on Windows.
+// The one-box diagram loads the flowchart parser, which mermaid imports at its first use.
+// mermaid cleans labels with DOMPurify, which needs a browser. Labels are read as they are here: the parser is the real one.
+const fromMermaid = createRequire(createRequire(import.meta.url).resolve('mermaid'));
+const purify = path.join(path.dirname(fromMermaid.resolve('dompurify')), 'purify.es.mjs');
+const { default: DOMPurify } = (await import(pathToFileURL(purify).href)) as { default: { addHook?: unknown; sanitize?: unknown } };
+Object.assign(DOMPurify, { addHook: () => {}, sanitize: (label: string) => label });
+const { default: mermaid } = await import('mermaid');
+await mermaid.parse('flowchart TD\n  box');
+
 /** The names in the boxes and the arrows between them, as the mermaid package reads the text. */
 async function readDiagram(text: string): Promise<{ boxes: string[]; arrows: string[] }> {
-  // mermaid cleans labels with DOMPurify, which needs a browser. Labels are read as they are here: the parser is the real one.
-  const fromMermaid = createRequire(createRequire(import.meta.url).resolve('mermaid'));
-  const purify = path.join(path.dirname(fromMermaid.resolve('dompurify')), 'purify.es.mjs');
-  const { default: DOMPurify } = (await import(pathToFileURL(purify).href)) as { default: { addHook?: unknown; sanitize?: unknown } };
-  Object.assign(DOMPurify, { addHook: () => {}, sanitize: (label: string) => label });
-  const { default: mermaid } = await import('mermaid');
   // `parse` throws on a text the package refuses.
   await mermaid.parse(text);
   const diagram = await mermaid.mermaidAPI.getDiagramFromText(text);
