@@ -5,7 +5,7 @@ import type { Syntax } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { plainClassOf } from './plainClass';
 import { linkedSource, relativeToRoot } from './projectRelative';
-import { child, parent, textOfName } from './syntaxReads';
+import { child, children, parent, textOfName } from './syntaxReads';
 import {
   claimPackageCopy,
   locatePackage,
@@ -92,6 +92,8 @@ export function canonicalDescriptorWith(syntax: Syntax, semantics: Semantics, ty
 /** The options of a walk, and the syntax it reads declarations through. */
 interface CanonicalState extends CanonicalOptions {
   syntax: Syntax;
+  /** What each type parameter stands for, while a default that may name an earlier one is described. */
+  bound?: ReadonlyMap<SymbolRef, string>;
 }
 
 /** Declaration name plus the canonical descriptor. The tree is read through `syntax`. */
@@ -289,6 +291,47 @@ function referenceArguments(semantics: Semantics, type: TypeRef): readonly TypeR
   return aliasArguments;
 }
 
+/**
+ * True when each argument of a class reference is the default of its type parameter: the class as it is written with no type
+ * argument, which is what the class itself stands for as a token. An interface has no such value: its identity keeps its arguments.
+ */
+function hasOnlyDefaults(semantics: Semantics, symbol: SymbolRef, given: readonly TypeRef[], state: CanonicalState): boolean {
+  if (given.length === 0 || !semantics.symbolIs(symbol, 'class')) return false;
+  const { syntax } = state;
+  const declaration = declarationNodes(semantics, symbol).find((node) => syntax.is(node, 'ClassDeclaration'));
+  const parameters = declaration === undefined ? [] : children<ts.TypeParameterDeclaration>(syntax, declaration, 'typeParameters');
+  if (parameters.length !== given.length) return false;
+  const bound = new Map<SymbolRef, string>();
+  return parameters.every((parameter, index) => {
+    const written = child<ts.TypeNode>(syntax, parameter, 'defaultType');
+    const argument = given[index];
+    if (written === undefined || argument === undefined) return false;
+    const byDefault = semantics.typeFromTypeNode(written);
+    const text = textOf(semantics, argument, state);
+    const same = byDefault === argument || bothAre(semantics, byDefault, argument)
+      || (text !== undefined && text === textOf(semantics, byDefault, { ...state, bound }));
+    const name = child<ts.Node>(syntax, parameter, 'name');
+    const own = name === undefined ? undefined : semantics.symbolAt(name);
+    if (own !== undefined && text !== undefined) bound.set(own, text);
+    return same;
+  });
+}
+
+/** `any` and `unknown` have no descriptor, and are one type each. */
+function bothAre(semantics: Semantics, left: TypeRef, right: TypeRef): boolean {
+  return (['any', 'unknown'] as const).some((fact) => semantics.typeIs(left, fact) && semantics.typeIs(right, fact));
+}
+
+/** The descriptor of a type argument, `undefined` for a form that has none. */
+function textOf(semantics: Semantics, type: TypeRef, state: CanonicalState): string | undefined {
+  try {
+    return describeType(semantics, type, 1, false, state).descriptor;
+  } catch (error) {
+    if (error instanceof NeoTokenError) return undefined;
+    throw error;
+  }
+}
+
 function primitiveName(semantics: Semantics, type: TypeRef): string | undefined {
   const intrinsic = (type as TypeRef & { intrinsicName?: string }).intrinsicName;
   if (
@@ -384,7 +427,11 @@ function describeType(
   if (valueClass) return namedFromSymbol(semantics, valueClassSymbol(state.syntax, semantics, type), [], state);
   if (semantics.typeIs(type, 'any')) return unsupported('any');
   if (semantics.typeIs(type, 'unknown')) return unsupported('unknown');
-  if (semantics.typeIs(type, 'typeParameter')) return unsupported('unbound-type-parameter');
+  if (semantics.typeIs(type, 'typeParameter')) {
+    const parameter = semantics.symbolOfType(type);
+    const bound = parameter === undefined ? undefined : state.bound?.get(parameter);
+    return bound === undefined ? unsupported('unbound-type-parameter') : { name: 'Parameter', descriptor: bound };
+  }
   if (semantics.typeIs(type, 'conditional')) return unsupported('conditional');
   if (semantics.typeIs(type, 'substitution')) {
     return describeType(semantics, semantics.substitutionBaseOf(type) ?? type, depth + 1, false, state);
@@ -434,6 +481,7 @@ function describeType(
   if (symbol && isStructuralAnonymousSymbol(semantics, symbol)) return unsupported('anonymous-object');
   if (symbol && !SKIPPED_SYMBOL_NAMES.has(semantics.nameOf(symbol))) {
     const argumentTypes = referenceArguments(semantics, type);
+    if (depth === 0 && hasOnlyDefaults(semantics, symbol, argumentTypes, state)) return namedFromSymbol(semantics, symbol, [], state);
     const argumentDescriptors = argumentTypes.map((argument) => describeType(semantics, argument, depth + 1, false, state).descriptor);
     return namedFromSymbol(semantics, symbol, argumentDescriptors, state);
   }

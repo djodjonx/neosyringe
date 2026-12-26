@@ -17,9 +17,12 @@ function isNodeLike(value: unknown): value is NodeRef {
   return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'pos') === 'number';
 }
 
-/** The child of a node read under one role. Both compilers name the property the same way. */
+/**
+ * The child of a node read under one role. Both compilers name the property the same way, but for the default of a type
+ * parameter: `defaultType` in the native one, `default` in the classic one.
+ */
 export function childOf(node: NodeRef, role: NodeRole): NodeRef | undefined {
-  const child: unknown = Reflect.get(node, role);
+  const child: unknown = Reflect.get(node, role) ?? (role === 'defaultType' ? Reflect.get(node, 'default') : undefined);
   return isNodeLike(child) ? child : undefined;
 }
 

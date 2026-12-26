@@ -34,6 +34,8 @@ export interface ParameterFacts {
   kind?: ParameterKind;
   /** The declared name of the type, else what the parameter writes. */
   typeName?: string;
+  /** The type as the compiler prints it, with its type arguments. */
+  typeText?: string;
 }
 
 /**
@@ -129,6 +131,11 @@ export class DependencyAnalyzer {
     return declaredNameOf(this.syntax, this.semantics, this.tokenResolverService.resolveSymbol(symbol));
   }
 
+  /** The class token of the same declaration, for the token of a type with type arguments. */
+  bareClassTokenOf(tokenId: TokenId): TokenId | undefined {
+    return this.tokenResolverService.classTokenOf(tokenId);
+  }
+
   /** Reads the constructor again for one parameter. */
   parameterFacts(definition: ServiceDefinition, paramName: string): ParameterFacts {
     const implementation = this.table.implementationSymbol(definition);
@@ -139,6 +146,7 @@ export class DependencyAnalyzer {
     readParameters(this.syntax, this.semantics, this.tokenResolverService, reading.node, (name, type, declaration) => {
       if (name !== paramName) return;
       facts.kind = parameterKindOf(this.semantics, type, false);
+      facts.typeText = this.semantics.typeText(type);
       const symbol = this.semantics.symbolOfType(type);
       const annotation = declaration && child<ts.TypeNode>(this.syntax, declaration, 'type');
       facts.typeName = (symbol && this.nameOfSymbol(symbol)) ?? (annotation && this.syntax.textOf(annotation));

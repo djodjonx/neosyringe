@@ -598,6 +598,7 @@ export interface ErrorContext {
  *   can import). The other reasons are in the message.
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
+ * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
@@ -624,7 +625,8 @@ export type DiagnosticReason =
   | 'declared-entry'
   | 'primitive'
   | 'array'
-  | 'object-literal';
+  | 'object-literal'
+  | 'type-arguments';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

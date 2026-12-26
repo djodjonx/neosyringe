@@ -85,10 +85,13 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_MISSING_PROVIDER: (input) => {
     const fix = parameterHint(input);
     if (fix !== undefined) return fix;
-    const { token, chain } = input;
+    const { token, chain, reason } = input;
     const consumer = chain?.[0];
     const where = consumer === undefined ? 'this container' : `the same container as '${consumer}'`;
-    return `Register ${quoted(token, 'the missing token')} in ${where}, in a parent container (useContainer) or in an extended partial.`;
+    const missing = reason === 'type-arguments'
+      ? `useInterface<${chain?.[1] ?? 'T'}>() with its own provider`
+      : quoted(token, 'the missing token');
+    return `Register ${missing} in ${where}, in a parent container (useContainer) or in an extended partial.`;
   },
   NEO_CYCLE: () => 'Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.',
   // `scoped: true` only overrides a token of the parent container: it fixes no other duplicate.

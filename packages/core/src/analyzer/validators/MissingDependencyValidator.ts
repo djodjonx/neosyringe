@@ -446,17 +446,23 @@ export class MissingDependencyValidator implements IValidator {
       const paramName = edges[index]?.paramName;
       const facts = paramName === undefined ? undefined : this.dependencyAnalyzer.parameterFacts(definition, paramName);
       const consumer = this.dependencyAnalyzer.tokenNameOf(definition, info.tokenText);
-      const dependency = this.dependencyNameOf(depTokenId, facts ? facts.typeName : this.takenName(info, depTokenId));
+      const name = this.dependencyNameOf(depTokenId, facts ? facts.typeName : this.takenName(info, depTokenId));
+      // The class is registered, and the parameter asks for it with type arguments: to say it is not registered misleads.
+      const classToken = this.dependencyAnalyzer.bareClassTokenOf(depTokenId);
+      const otherArguments = classToken !== undefined && available.has(classToken);
+      const dependency = otherArguments ? facts?.typeText ?? `${name}<...>` : name;
       const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
       errors.push({
         type: 'missing',
         code: 'NEO_MISSING_PROVIDER',
-        message: `Missing injection: '${dependency}' required by '${writtenBy}' is not registered in this ${config.type === 'builder' ? 'builder nor its parents/extends' : 'partial config'}`,
+        message: `Missing injection: '${dependency}' required by '${writtenBy}' is not registered in this ${config.type === 'builder' ? 'builder nor its parents/extends' : 'partial config'}`
+          + (otherArguments ? `. '${name}' is registered, and a class token stands for the class with no type argument: '${dependency}' is another token` : ''),
         node: findTokenAssignment(this.syntax, info.node) ?? info.node,
         sourceFile: config.sourceFile,
         context: {
           tokenText: depTokenId,
           chain: [consumer, dependency],
+          ...(otherArguments ? { reason: 'type-arguments' as const } : {}),
           ...(facts?.kind === undefined ? {} : { reason: facts.kind, paramName, className: facts.className }),
         },
       });

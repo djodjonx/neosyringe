@@ -26,7 +26,7 @@ export type ModifierName = 'abstract' | 'async' | 'decorator' | 'default' | 'exp
 
 /** A child that is one node. The name is the property the classic API reads. */
 export type NodeRole =
-  | 'argumentExpression' | 'body' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
+  | 'argumentExpression' | 'body' | 'defaultType' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
   | 'initializer' | 'left' | 'moduleSpecifier' | 'name' | 'namedBindings' | 'operand' | 'operatorToken' | 'propertyName'
   | 'questionToken' | 'right' | 'tag' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
 
