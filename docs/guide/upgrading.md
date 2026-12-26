@@ -12,6 +12,16 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 
 # webpack and Rspack give the errors of resolve calls to the compilation, not to the callback error.
 # A build script reads stats.hasErrors() too.
+
+# The check, the editor and tsc refuse, as the build does, a linked package read as built declarations
+# with no tokens manifest.
+
+# A refused registration of a partial fails the build of the container that extends it. Correct the partial.
+
+# A class whose type arguments are all defaults is one token with useInterface<Class>(): registering both is
+# NEO_DUPLICATE_PROVIDER. A package that publishes such a token regenerates its manifest.
+
+# A provider or a factory is checked under a token held by a const or an object: type-mismatch.
 ```
 
 ## 0.5 → 0.6
