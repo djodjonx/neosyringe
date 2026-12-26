@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -69,6 +69,17 @@ afterEach(async () => {
 
 function write(dir: string, files: Record<string, string>): void {
   for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+}
+
+/**
+ * Dates the files of a project a minute ago. A bundler counts a file written just before it read it as changed, for a while:
+ * it would then build the module again by chance, instead of taking it from its cache.
+ */
+function backdate(dir: string): void {
+  const past = new Date(Date.now() - 60_000);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile()) utimesSync(path.join(dir, entry.name), past, past);
+  }
 }
 
 function project(files: Record<string, string>): string {
@@ -202,6 +213,7 @@ for (const kind of KINDS) {
 
     it('a watch build reports them again once a module imports the file again', async () => {
       const dir = project({ ...FILES, 'container.ts': container('A') });
+      backdate(dir);
       const watch = watchBuild(kind, dir);
       expectMissing(await watch.first());
       expect(clean(await watch.until({ 'app.ts': 'export const app = 1;\n' }, clean))).toBe(true);
@@ -213,6 +225,7 @@ for (const kind of KINDS) {
     it('a watch build on a cache of the disk reports them once a module becomes a container', async () => {
       const dir = project({ ...FILES, 'container.ts': PLAIN });
       const cache = caches[kind](dir);
+      backdate(dir);
       expect(await build(kind, dir, cache)).toEqual({ fatal: undefined, errors: [] });
       const watch = watchBuild(kind, dir, cache);
       expect(clean(await watch.first())).toBe(true);
