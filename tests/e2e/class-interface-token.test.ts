@@ -521,7 +521,12 @@ describe('a class token in both spellings', () => {
           { token: Uses, useFactory: true, dependencies: [useInterface<Only>(), Bar], provider: (k) => new Uses(k.resolve(Bar).name) },
         ],
       });
+      class Up { readonly name = 'up'; }
+      const parent = defineBuilderConfig({ name: 'parent', injections: [{ token: Up }] });
+      const child = defineBuilderConfig({ name: 'child', useContainer: parent, injections: [{ token: useInterface<Later>(), provider: Fake }] });
       // Read before the classes below are declared: none of these reads may touch them.
+      // A class the parent holds is a miss of the child: it passes every key of the child.
+      export const upEarly = attempt(() => child.resolve(Up).name);
       // The factory never asks for \`Only\`.
       export const usesEarly = attempt(() => made.resolve(Uses).value);
       export const early = attempt(() => [open.resolve(Bar), open.resolve(useInterface<Bar>()), closed.resolve(Bar), closed.resolve(useInterface<Bar>())]);
@@ -539,6 +544,8 @@ describe('a class token in both spellings', () => {
       export const listOnly = attempt(() => closed.resolve(single[0]));
       class Only { readonly name: string = 'only'; }
       export const only = attempt(() => made.resolve(Only).name);
+      class Later { readonly name: string = 'later'; }
+      export const later = attempt(() => child.resolve(Later).name);
     `);
 
     expect(namesOf(app.inOpen)).toEqual(['foo', 'foo']);
@@ -548,6 +555,7 @@ describe('a class token in both spellings', () => {
     expect(app.steps).toEqual(['step', 'step']);
     expect(app.usesEarly).toBe('bar');
     expect(app.only).toBe('fake');
+    expect([app.upEarly, app.later]).toEqual(['up', 'fake']);
     expect(namesOf(app.early)).toEqual(['bar', 'bar', 'bar', 'bar']);
     expect(app.unknownEarly[0]).toContain('Service not found');
     expect(app.unknownEarly[1]).toContain('NEO_ROOT_NOT_EXPORTED');
