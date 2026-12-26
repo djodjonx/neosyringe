@@ -248,7 +248,9 @@ describe('a workspace package read as built declarations, with no tokens manifes
   });
 
   it('the message of a class does not send to a manifest, which lists no class', () => {
-    const [ofClass, ofInterface] = checkOf(built(consumerOf('', 'Database', 'Logger')));
+    const blocks = checkOf(built(consumerOf('', 'Database', 'Logger')));
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    const [ofClass, ofInterface] = blocks;
     expect(ofClass).toContain('a tokens manifest lists no class');
     expect(ofClass).not.toContain('--tokens-manifest');
     expect(ofInterface).toContain('--tokens-manifest');
