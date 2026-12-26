@@ -123,7 +123,7 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & Vit
       host.flags.foldSources = config.command === 'build';
       host.flags.serve = config.command === 'serve';
       host.flags.bundlerRoot = config.root;
-      host.state.keepsLinks = config.resolve.preserveSymlinks;
+      host.state.keepsLinks = config.resolve?.preserveSymlinks;
     },
     generateBundle(outputOptions, bundle) {
       restoreFolded(host, outputOptions, bundle);
