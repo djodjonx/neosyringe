@@ -194,7 +194,7 @@ export function providerExpressionOf(syntax: Syntax, registration: ts.Node): ts.
 }
 
 /** The expression an object literal writes for `key`. */
-function propertyExpressionOf(syntax: Syntax, literal: ts.Node, key: string): ts.Expression | undefined {
+export function propertyExpressionOf(syntax: Syntax, literal: ts.Node, key: string): ts.Expression | undefined {
   if (!syntax.is(literal, 'ObjectLiteralExpression')) return undefined;
   for (const property of children(syntax, literal, 'properties')) {
     if (!syntax.is(property, 'PropertyAssignment')) continue;

@@ -4,7 +4,9 @@ import type { Syntax, Semantics, SourceFileRef, SymbolRef, TypeRef } from '../..
 import type { AnalysisContext, TokenId, LocatedError, FactoryDependency } from '../types';
 import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import type { TokenResolverService } from '../shared/TokenResolverService';
-import { containerKeyFor } from '../shared/registrationGraph';
+import { containerKeyFor, takenExpressionsOf } from '../shared/registrationGraph';
+import { genericSpellingOf, readToken } from '../collectors/resolutionUsages';
+import { getSimpleName } from '../utils/TokenUtils';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { child, children, parent as optionalParent } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
@@ -103,7 +105,8 @@ export class FactoryContractReader {
     if (this.context.validation === 'strict' && providerNode) {
       const escape = this.findCapturedContainerResolve(providerNode, tokenText, obj, sourceFile);
       if (escape) return escape;
-      const contextErrors = this.findUndeclaredContextCalls(providerNode, parsed.deps, tokenText, sourceFile);
+      const declared = { deps: parsed.deps, written: takenExpressionsOf(this.syntax, obj) };
+      const contextErrors = this.findUndeclaredContextCalls(providerNode, declared, tokenText, sourceFile);
       if (contextErrors.length > 0) return { __factory: true, factoryDependencies: parsed.deps, contextErrors };
     }
     return { __factory: true, factoryDependencies: parsed.deps };
@@ -224,13 +227,14 @@ export class FactoryContractReader {
 
   /**
    * Every literal `resolve(T)`, `resolveAll(T)` and element of a literal `resolveMany([...])` made on the factory
-   * parameter (a nested function included, a shadowing parameter not) whose token the factory does not declare. A token
+   * parameter (a nested function included, a shadowing parameter not) whose token the factory does not declare, or declares
+   * in the other spelling. A token
    * the build cannot read, a list that is not a literal, a helper, a destructured parameter and an alias of the context
    * stay with the run time guard.
    */
   private findUndeclaredContextCalls(
     providerNode: ts.Expression,
-    deps: readonly FactoryDependency[],
+    { deps, written }: { deps: readonly FactoryDependency[]; written: readonly ts.Expression[] },
     tokenText: string,
     sourceFile: SourceFileRef,
   ): LocatedError[] {
@@ -250,19 +254,18 @@ export class FactoryContractReader {
       if (!tokenId) return;
       const entries = deps.filter((dep) => dep.tokenId === tokenId);
       const declaredAll = entries.some((entry) => entry.all);
-      if (method === 'resolve' ? entries.length > 0 : declaredAll) return;
+      if (method === 'resolve' ? entries.length > 0 : declaredAll) {
+        const listedAs = this.listedOtherwise(token, tokenId, written);
+        if (listedAs === undefined) return;
+        const message = `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' resolves '${this.syntax.textOf(token)}', which dependencies lists as ${listedAs}.`;
+        errors.push(this.contextCallError(message, node, sourceFile, { reason: 'other-spelling', tokenText: tokenId }));
+        return;
+      }
       const tokenSource = this.syntax.textOf(token);
       const message = entries.length === 0
         ? `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' resolves '${tokenSource}', which is not in its dependencies.`
         : `NEO_UNDECLARED_FACTORY_DEP: factory '${tokenText}' calls resolveAll on '${tokenSource}', which dependencies lists without { all }.`;
-      errors.push({
-        type: 'unsupported',
-        code: 'NEO_UNDECLARED_FACTORY_DEP',
-        message,
-        node,
-        sourceFile,
-        context: { reason: 'undeclared-token', tokenText: tokenSource },
-      });
+      errors.push(this.contextCallError(message, node, sourceFile, { reason: 'undeclared-token', tokenText: tokenSource }));
     };
     const visit = (node: ts.Node): void => {
       const call = this.memberCall(node);
@@ -285,6 +288,29 @@ export class FactoryContractReader {
     };
     visit(this.bodyOf(providerNode));
     return errors;
+  }
+
+  private contextCallError(
+    message: string,
+    node: ts.Node,
+    sourceFile: SourceFileRef,
+    context: NonNullable<LocatedError['context']>,
+  ): LocatedError {
+    return { type: 'unsupported', code: 'NEO_UNDECLARED_FACTORY_DEP', message, node, sourceFile, context };
+  }
+
+  /**
+   * How `dependencies` writes a class with type parameters that a context call writes the other way: the context answers the
+   * spelling it lists, and throws on the other. `undefined` when one entry writes it as the call does.
+   */
+  private listedOtherwise(token: ts.Expression, tokenId: TokenId, listed: readonly ts.Expression[]): string | undefined {
+    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokenResolverService };
+    const spelling = genericSpellingOf(reads, token);
+    if (spelling === undefined) return undefined;
+    const matches = listed.some((entry) => readToken(entry, reads.tokens).tokenId === tokenId && genericSpellingOf(reads, entry) === spelling);
+    if (matches) return undefined;
+    const name = getSimpleName(tokenId);
+    return spelling === 'interface' ? `the class ${name}` : `useInterface<${name}>()`;
   }
 
   /**

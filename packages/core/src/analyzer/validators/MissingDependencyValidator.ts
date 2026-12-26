@@ -2,7 +2,7 @@ import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
-import { takenExpressionsOf } from '../shared/registrationGraph';
+import { propertyExpressionOf, takenExpressionsOf } from '../shared/registrationGraph';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { ServiceDefinition } from '../../model/graph';
@@ -218,6 +218,43 @@ export class MissingDependencyValidator implements IValidator {
     return errors;
   }
 
+  /**
+   * Every registration a builder reads for a class with type parameters, its own, its partials' and its parents', writes the
+   * token one way: the built container has one key for it, and a second spelling is read by none of them or by some only.
+   */
+  private mixedSpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+    const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
+    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
+    const errors: LocatedError[] = [];
+    const reported = new Set<TokenId>();
+    for (const source of sources) {
+      for (const info of infosOf(source)) {
+        const { tokenId } = info.definition;
+        const { single, multi } = view.spellings;
+        const spellings = new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])]);
+        if (spellings.size < 2 || reported.has(tokenId)) continue;
+        // Two single registrations of the builder and its partials are already a duplicate.
+        if (sources.filter((other) => other.localInjections.has(tokenId)).length > 1) continue;
+        const written = propertyExpressionOf(this.syntax, info.node, 'token');
+        if (!written || genericSpellingOf(reads, written) === undefined) continue;
+        reported.add(tokenId);
+        const name = getSimpleName(tokenId);
+        errors.push({
+          type: 'duplicate',
+          code: 'NEO_DUPLICATE_PROVIDER',
+          severity: 'error',
+          message: `NEO_DUPLICATE_PROVIDER: '${name}' is registered by the class ${name} and by useInterface<${name}>(): write one token one way`,
+          node: info.node,
+          sourceFile: source.sourceFile,
+          containerId: config.containerKey,
+          context: { tokenText: tokenId, reason: 'other-spelling' },
+        });
+      }
+    }
+    return errors;
+  }
+
   private viewFor(
     allConfigs: Map<string, ConfigGraph>,
     config: ConfigGraph,
@@ -333,6 +370,7 @@ export class MissingDependencyValidator implements IValidator {
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
       errors.push(...this.dependencySpellingErrors(config, context.allConfigs));
+      errors.push(...this.mixedSpellingErrors(config, context.allConfigs));
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }
 
