@@ -361,6 +361,26 @@ describe('B10 changelog and migration', () => {
     for (const name of named) expect(unreleased, `the section \`## Unreleased\` names ${name}`).toContain(name);
   });
 
+  it('B10 MG-57 accepts both spellings', () => {
+    const lines = (file: string, start: string, id: string): string[] => read(file).split('\n').filter((line) => line.startsWith(start) && line.includes(id));
+    const [entry = ''] = lines('contributing/release/candidate-changelog.md', '- ', '**Breaking** [MG-57]');
+    const [row = ''] = lines(TABLE, '|', '(MG-57)');
+    const upgrading = read('docs/guide/upgrading.md');
+    const unreleased = upgrading.slice(upgrading.indexOf('\n## Unreleased\n'), upgrading.indexOf('\n## 0.5 → 0.6\n'));
+    const [registering = ''] = lines('docs/guide/registering.md', 'A class with type parameters', 'useInterface');
+    const [usage = ''] = lines('packages/neosyringe/USAGE.md', '- ', 'both spellings');
+    const errors = read('docs/api/errors.md');
+    const fix = '**Fix** (reason `other-spelling`): Write useInterface\\<T>() here, as the registration does: the container cannot name the class.';
+
+    for (const [page, text] of Object.entries({ entry, row, unreleased, registering })) {
+      expect(text, `${page} says the one case still refused`).toContain('cannot name');
+      expect(text, `${page} refuses no other case`).not.toMatch(/stays `NEO_MISSING_PROVIDER`|stays refused|`\{ token: Box \}` is `NEO_MISSING_PROVIDER`/);
+    }
+    expect(usage, 'USAGE.md names the class with defaults').toContain('all defaults');
+    expect(errors.split('\n').filter((line) => line === fix), 'the missing provider and the undeclared dependency').toHaveLength(2);
+    expect(errors).not.toContain('or lists in the other spelling');
+  });
+
   it('errors.md names the abstract token mismatch', () => {
     const page = read('docs/api/errors.md');
     const start = page.indexOf('### Provider does not implement the interface');

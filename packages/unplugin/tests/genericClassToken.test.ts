@@ -11,11 +11,13 @@ import { answerOf, checkOf, monorepo, workspace } from './helpers/check-and-run'
 
 const SLOW = 60_000;
 
+const HEADER = `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n`;
+
 afterEach(() => workspace.release());
 
 /** What the check reports and what the bundle answers for one `src/main.ts`. */
 async function read(main: string): Promise<{ check: string[]; answer: unknown }> {
-  const app = monorepo({ 'src/main.ts': `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${main}` }, {});
+  const app = monorepo({ 'src/main.ts': `${HEADER}${main}` }, {});
   return { check: checkOf(app), answer: await answerOf(app, 'esbuild') };
 }
 
@@ -164,88 +166,151 @@ void [definePartialConfig, Service];
     expect(check[0]).toContain("Type mismatch: Provider 'UserRepo' is not assignable to token type 'Repo<Order>'");
   });
 
-  const AS_CLASS = "'Box' is registered by the class Box, and useInterface<Box>() is written here";
-  const AS_INTERFACE = "'Box' is registered by useInterface<Box>(), and the class Box is written here";
-  const SAME_SPELLING = 'Fix: Write the token here as its registration writes it';
-
-  /** The one error of the check is at `line`, and the build says the same: the container answers one spelling. */
-  async function refusesSpelling(main: string, line: number, text: string, code = 'NEO_MISSING_PROVIDER'): Promise<void> {
-    const { check, answer } = await read(`class Box<T = number> { value?: T }\n${main}void [definePartialConfig, useInterface];\n`);
-    expect(check).toHaveLength(1);
-    expect(check[0]).toMatch(new RegExp(`^src/main\\.ts:${line}:\\d+ error ${code}\\n`));
-    expect(check[0]).toContain(text);
-    expect(check[0]).toContain(SAME_SPELLING);
-    expect(answer).toContain(text);
-  }
-
   const CLASS_ENTRY = '{ token: Box }';
   const INTERFACE_ENTRY = '{ token: useInterface<Box>(), provider: Box }';
+  const INTERFACE = 'useInterface<Box>()';
+  const BOX = 'class Box<T = number> { value?: T }\n';
 
-  it.each([
-    ['useInterface<Box>() over the class', CLASS_ENTRY, 'useInterface<Box>()', AS_CLASS],
-    ['the class over useInterface<Box>()', INTERFACE_ENTRY, 'Box', AS_INTERFACE],
-  ])('a resolve in the other spelling is refused: %s', async (_name, entry, written, text) => {
-    await refusesSpelling(`const container = defineBuilderConfig({ injections: [${entry}] });
-export const answer = container.resolve(${written});
-`, 4, text);
+  /** The program builds and its `answer` is `true`: the instance read is the registered one. */
+  async function answers(main: string): Promise<void> {
+    expect(await read(`${BOX}${main}void [definePartialConfig, useInterface];\n`)).toEqual({ check: [], answer: true });
+  }
+
+  /** The registration, the spelling it writes and the other one. */
+  const SPELLINGS = [
+    ['useInterface<Box>() over the class', CLASS_ENTRY, 'Box', INTERFACE],
+    ['the class over useInterface<Box>()', INTERFACE_ENTRY, INTERFACE, 'Box'],
+  ] as const;
+
+  it.each(SPELLINGS.flatMap(([name, entry, own, other]) => [
+    [`resolve, ${name}`, entry, `container.resolve(${other}) === container.resolve(${own})`],
+    [`resolveMany, ${name}`, entry, `container.resolveMany([${other}])[0] === container.resolve(${own})`],
+    [`resolveAll, ${name}`, entry.replace(' }', ', multi: true }'), `same(container.resolveAll(${other}), container.resolveAll(${own}))`],
+  ]))('read in the other spelling: %s', async (_name, entry, answer) => {
+    await answers(`const same = (left: unknown[], right: unknown[]) => left.length === 1 && left[0] instanceof Box && left[0] === right[0];
+const container = defineBuilderConfig({ injections: [${entry}] });
+export const answer = ${answer};
+`);
   });
 
-  it.each([
-    ['of a partial', `const part = definePartialConfig({ injections: [{ token: Box }] });
+  it.each(SPELLINGS.flatMap(([name, entry, own, other]) => [
+    [`of a partial, ${name}`, `const part = definePartialConfig({ injections: [${entry}] });
 const container = defineBuilderConfig({ extends: [part] });
-`],
-    ['of a parent container', `const parent = defineBuilderConfig({ injections: [{ token: Box }] });
+`, own, other],
+    [`of a parent container, ${name}`, `const parent = defineBuilderConfig({ injections: [${entry}] });
 const container = defineBuilderConfig({ useContainer: parent });
-`],
-  ])('the spelling is read from the registration %s', async (_name, containers) => {
-    await refusesSpelling(`${containers}export const answer = container.resolve(useInterface<Box>());\n`, 5, AS_CLASS);
-  });
-
-  it('the spelling of a scope input is useInterface<Box>()', async () => {
-    await refusesSpelling(`const container = defineBuilderConfig({ scopeInputs: [useInterface<Box>()] });
-export const answer = container.createScope({ values: [{ token: useInterface<Box>(), useValue: new Box() }] }).resolve(Box);
-`, 4, AS_INTERFACE);
-  });
-
-  it('the spelling is read from the root of a closed parent', async () => {
-    await refusesSpelling(`const parent = defineBuilderConfig({ optimization: { mode: 'closed', roots: [Box] }, injections: [{ token: Box }] });
+`, own, other],
+    [`of a closed parent's root, ${name}`, `const parent = defineBuilderConfig({ optimization: { mode: 'closed', roots: [${own}] }, injections: [${entry}] });
 const container = defineBuilderConfig({ useContainer: parent });
-export const answer = container.resolve(useInterface<Box>());
-`, 5, AS_CLASS);
-  });
-
-  it('resolveAll in the other spelling is refused, and does not give an empty list', async () => {
-    await refusesSpelling(`const container = defineBuilderConfig({ injections: [{ token: Box, multi: true }] });
-export const answer = container.resolveAll(useInterface<Box>());
-`, 4, AS_CLASS);
-  });
-
-  it.each([
-    ['useInterface<Box>() over the class', CLASS_ENTRY, 'useInterface<Box>()', AS_CLASS],
-    ['the class over useInterface<Box>()', INTERFACE_ENTRY, 'Box', AS_INTERFACE],
-  ])('a factory dependency in the other spelling is refused: %s', async (_name, entry, written, text) => {
-    await refusesSpelling(`class Holder { constructor(readonly box: unknown) {} }
-const container = defineBuilderConfig({ injections: [${entry}, { token: Holder, useFactory: true, dependencies: [${written}], provider: (k) => new Holder(k.resolve(${written})) }] });
-export const answer = container.resolve(Holder).box;
-`, 4, text);
+`, own, other],
+    // A scope input is declared by `useInterface<T>()` only.
+    ...(own === INTERFACE ? [[`of a scope input, ${name}`, `const root = defineBuilderConfig({ scopeInputs: [${own}] });
+const container = root.createScope({ values: [{ token: ${own}, useValue: new Box() }] });
+`, own, other] as const] : []),
+  ]))('other spelling reads the registration %s', async (_name, containers, own, other) => {
+    await answers(`${containers}export const answer = container.resolve(${other}) === container.resolve(${own}) && container.resolve(${other}) instanceof Box;\n`);
   });
 
   /** A factory `Holder` that lists `listed` and calls `call` on its context, over the registration `entry`. */
-  const holderFactory = (entry: string, listed: string, call: string): string => `class Holder { constructor(readonly box: unknown) {} }
+  const holderFactory = (entry: string, listed: string, call: string, held: string): string => `class Holder { constructor(readonly box: unknown) {} }
 const container = defineBuilderConfig({ injections: [${entry}, { token: Holder, useFactory: true, dependencies: [${listed}], provider: (k) => new Holder(${call}) }] });
-export const answer = container.resolve(Holder).box;
+export const answer = container.resolve(Holder).box instanceof Box && container.resolve(Holder).box === ${held};
 `;
 
-  const LISTS_CLASS = "factory 'Holder' resolves 'useInterface<Box>()', which dependencies lists as the class Box";
-  const LISTS_INTERFACE = "factory 'Holder' resolves 'Box', which dependencies lists as useInterface<Box>()";
+  it.each(SPELLINGS)('dependency in the other spelling: %s', async (_name, entry, own, other) => {
+    await answers(holderFactory(entry, other, `k.resolve(${other})`, `container.resolve(${own})`));
+  });
+
+  it('dependency no resolve names', async () => {
+    // The file of the partial writes the class in `dependencies` only: no `resolve`, no `useInterface`.
+    const app = monorepo({
+      'src/main.ts': `${HEADER}import { Box, Holder, part } from './h';
+const container = defineBuilderConfig({ extends: [part], injections: [{ token: useInterface<Box>(), provider: Box }] });
+export const answer = container.resolve(Holder).box === container.resolve(useInterface<Box>());
+`,
+      'src/h.ts': `import { definePartialConfig } from '@djodjonx/neosyringe';
+import { first } from './first';
+export class Box<T = number> { value?: T }
+export class Holder { constructor(readonly box: unknown) {} }
+export const part = definePartialConfig({ expects: [Box], injections: [{ token: Holder, useFactory: true, dependencies: [Box], provider: (k) => new Holder(first(k, [Box])) }] });
+`,
+      'src/first.ts': 'export const first = (k: any, list: any[]) => k.resolve(list[0]);\n',
+    }, {});
+
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
+  });
 
   it.each([
-    ['resolve of useInterface<Box>()', CLASS_ENTRY, 'Box', 'k.resolve(useInterface<Box>())', LISTS_CLASS],
-    ['resolve of the class', INTERFACE_ENTRY, 'useInterface<Box>()', 'k.resolve(Box)', LISTS_INTERFACE],
-    ['resolveMany', CLASS_ENTRY, 'Box', 'k.resolveMany([useInterface<Box>()])', LISTS_CLASS],
-    ['resolveAll', '{ token: Box, multi: true }', '{ all: Box }', 'k.resolveAll(useInterface<Box>())', LISTS_CLASS],
-  ])('a call on the factory context in the other spelling is refused: %s', async (_name, entry, listed, call, text) => {
-    await refusesSpelling(holderFactory(entry, listed, call), 4, text, 'NEO_UNDECLARED_FACTORY_DEP');
+    ['resolve of useInterface<Box>()', CLASS_ENTRY, 'Box', `k.resolve(${INTERFACE})`, 'container.resolve(Box)'],
+    ['resolve of the class', INTERFACE_ENTRY, INTERFACE, 'k.resolve(Box)', `container.resolve(${INTERFACE})`],
+    ['resolveMany of useInterface<Box>()', CLASS_ENTRY, 'Box', `k.resolveMany([${INTERFACE}])[0]`, 'container.resolve(Box)'],
+    ['resolveMany of the class', INTERFACE_ENTRY, INTERFACE, 'k.resolveMany([Box])[0]', `container.resolve(${INTERFACE})`],
+    ['resolveAll of useInterface<Box>()', '{ token: Box, multi: true }', '{ all: Box }', `k.resolveAll(${INTERFACE})[0]`, 'container.resolveAll(Box)[0]'],
+    ['resolveAll of the class', `{ token: ${INTERFACE}, provider: Box, multi: true }`, `{ all: ${INTERFACE} }`, 'k.resolveAll(Box)[0]', `container.resolveAll(${INTERFACE})[0]`],
+  ])('context call in the other spelling: %s', async (_name, entry, listed, call, held) => {
+    await answers(holderFactory(entry, listed, call, held));
+  });
+
+  it('context call in a partial file', async () => {
+    // The class is not exported: the file of the factory cannot say how the container of another file may name it.
+    const app = monorepo({
+      'src/main.ts': `${HEADER}import { Holder, Second, part } from './h';
+const container = defineBuilderConfig({ extends: [part] });
+export const answer = container.resolve(Holder).box === container.resolve(Second).box;
+`,
+      'src/h.ts': `${HEADER}class Box<T = number> { value?: T }
+export class Holder { constructor(readonly box: unknown) {} }
+export class Second { constructor(readonly box: Box) {} }
+export const part = definePartialConfig({ injections: [{ token: Box }, { token: Second }, { token: Holder, useFactory: true, dependencies: [useInterface<Box>()], provider: (k) => new Holder(k.resolve(Box)) }] });
+void defineBuilderConfig;
+`,
+    }, {});
+
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
+  });
+
+  const NOT_NAMED = "'Box' is registered by useInterface<Box>(), and the class Box is written here";
+  const WRITE_INTERFACE = 'Fix: Write useInterface<T>() here, as the registration does: the container cannot name the class.';
+  const BOX_ENTRY = `{ token: ${INTERFACE}, provider: Box }`;
+  const HOLDER = 'export class Holder { constructor(readonly box: unknown) {} }\n';
+
+  it.each([
+    ['not exported, a dependency', 'NEO_MISSING_PROVIDER', NOT_NAMED, `class Box<T = number> { value?: T }
+${HOLDER}export const part = definePartialConfig({ injections: [${BOX_ENTRY}, { token: Holder, useFactory: true, dependencies: [Box], provider: () => new Holder(1) }] });
+export const read = (_container: unknown) => true;
+`],
+    ['not exported, a context call', 'NEO_UNDECLARED_FACTORY_DEP', "factory 'Holder' resolves 'Box', which dependencies lists as useInterface<Box>()", `class Box<T = number> { value?: T }
+${HOLDER}export const part = definePartialConfig({ injections: [${BOX_ENTRY}, { token: Holder, useFactory: true, dependencies: [${INTERFACE}], provider: (k) => new Holder(k.resolve(Box)) }] });
+export const read = (_container: unknown) => true;
+`],
+    ['declare class', 'NEO_MISSING_PROVIDER', NOT_NAMED, `import type { container } from './main';
+export declare class Box<T = number> { value?: T }
+export const part = definePartialConfig({ injections: [{ token: ${INTERFACE}, useFactory: true, dependencies: [], provider: () => ({}) }] });
+export const read = (c: typeof container) => c.resolve(Box);
+`],
+    ['export type', 'NEO_MISSING_PROVIDER', NOT_NAMED, `import type { container } from './main';
+class Box<T = number> { value?: T }
+export type { Box };
+export const part = definePartialConfig({ injections: [${BOX_ENTRY}] });
+export const read = (c: typeof container) => c.resolve(Box);
+`],
+  ])('unnameable class stays refused: %s', async (_name, code, text, partial) => {
+    // `Bag`, which the container can name, is written the other way too: it answers, and only `Box` is refused.
+    const app = monorepo({
+      'src/main.ts': `${HEADER}import { part, read } from './h';
+class Bag<T = number> { value?: T }
+export const container = defineBuilderConfig({ extends: [part], injections: [{ token: useInterface<Bag>(), provider: Bag }] });
+export const answer = [read(container), container.resolve(Bag)];
+`,
+      'src/h.ts': `${HEADER}${partial}void defineBuilderConfig;\n`,
+    }, {});
+    const check = checkOf(app);
+
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(new RegExp(`^src/h\\.ts:\\d+:\\d+ error ${code}\\n`));
+    expect(check[0]).toContain(text);
+    expect(check[0]).toContain(WRITE_INTERFACE);
+    expect(await answerOf(app, 'esbuild')).toContain(text);
   });
 
   const TWO_BOXES = `class Box<T = number> { value?: T; tag = 'box' }
@@ -254,7 +319,6 @@ class B extends Box { override tag = 'b' }
 class H { constructor(readonly tags: unknown) {} }
 `;
   const ONE_WAY = "'Box' is registered by the class Box and by useInterface<Box>(): write one token one way";
-  const INTERFACE = 'useInterface<Box>()';
 
   it.each([
     ['multi, in one container', `const container = defineBuilderConfig({ injections: [{ token: Box, provider: A, multi: true }, { token: ${INTERFACE}, provider: B, multi: true }] });`, 6],
