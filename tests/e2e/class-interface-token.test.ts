@@ -194,39 +194,38 @@ describe('a class token in both spellings', () => {
     expect(app.byClass).toBe(app.kept);
   });
 
-  it('output profiles', async () => {
-    const answers: Record<string, unknown> = {};
-    const expected: Record<string, unknown> = {};
-    for (const profile of ['full', 'minimal']) {
-      for (const mode of ['open', 'closed']) {
-        for (const async of [false, true]) {
-          const optimization = mode === 'closed' ? "{ mode: 'closed', roots: [Foo, useInterface<Bar>()] }" : "{ mode: 'open' }";
-          const app = await run(`
-            class Foo { readonly name = 'foo'; }
-            class Bar { readonly name = 'bar'; }
-            const c = defineBuilderConfig({
-              runtime: { profile: '${profile}' },
-              optimization: ${optimization},
-              injections: [
-                { token: useInterface<Foo>(), ${async ? 'useFactory: true, dependencies: [], provider: async () => new Foo()' : 'provider: Foo'} },
-                { token: Bar },
-              ],
-            });
-            export async function read() {
-              ${async ? 'await c.initialize();' : ''}
-              return [
-                attempt(() => c.resolve(Foo) === c.resolve(useInterface<Foo>())),
-                attempt(() => c.resolve(Bar) === c.resolve(useInterface<Bar>())),
-              ];
-            }
-          `);
-          const name = `${profile} ${mode} ${async ? 'async' : 'sync'}`;
-          answers[name] = await app.read();
-          expected[name] = [true, true];
-        }
+  it.each([
+    'full open sync', 'full open async', 'full closed sync', 'full closed async',
+    'minimal open sync', 'minimal open async', 'minimal closed sync', 'minimal closed async',
+  ])('output profiles %s', async (variant) => {
+    const [profile, mode, flavor] = variant.split(' ');
+    const async = flavor === 'async';
+    const optimization = mode === 'closed' ? "{ mode: 'closed', roots: [Foo, useInterface<Bar>()] }" : "{ mode: 'open' }";
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Bar { readonly name = 'bar'; }
+      const c = defineBuilderConfig({
+        runtime: { profile: '${profile}' },
+        optimization: ${optimization},
+        injections: [
+          { token: useInterface<Foo>(), ${async ? 'useFactory: true, dependencies: [], provider: async () => new Foo()' : 'provider: Foo'} },
+          { token: Bar },
+        ],
+      });
+      export async function read() {
+        ${async ? 'await c.initialize();' : ''}
+        return [
+          attempt(() => c.resolve(Foo) === c.resolve(useInterface<Foo>())),
+          attempt(() => c.resolve(Bar) === c.resolve(useInterface<Bar>())),
+        ];
       }
-    }
-    const child = await run(`
+    `);
+
+    expect(await app.read()).toEqual([true, true]);
+  });
+
+  it('closed parent', async () => {
+    const app = await run(`
       class Foo { readonly name = 'foo'; }
       const parent = defineBuilderConfig({
         optimization: { mode: 'closed', roots: [useInterface<Foo>()] },
@@ -235,33 +234,29 @@ describe('a class token in both spellings', () => {
       const c = defineBuilderConfig({ useContainer: parent, injections: [] });
       export const same = attempt(() => c.resolve(useInterface<Foo>()) === parent.resolve(Foo));
     `);
-    answers['closed parent'] = child.same;
-    expected['closed parent'] = true;
-    answers.reference = await referenceAnswers();
-    expected.reference = [true, true];
 
-    expect(answers).toEqual(expected);
+    expect(app.same).toBe(true);
   });
 
-  it('shared table', async () => {
-    const answers: unknown[] = [];
-    for (const count of [128, 129]) {
-      const names = Array.from({ length: count }, (_, index) => `S${index}`);
-      const app = await run(`
-        ${names.map((name) => `class ${name} { readonly name = '${name}'; }`).join('\n')}
-        const c = defineBuilderConfig({
-          injections: [
-            { token: useInterface<S0>(), provider: S0 },
-            ${names.slice(1).map((name) => `{ token: ${name} },`).join('\n')}
-          ],
-        });
-        export const first = attempt(() => c.resolve(S0) === c.resolve(useInterface<S0>()));
-        export const last = attempt(() => c.resolve(useInterface<S${count - 1}>()) === c.resolve(S${count - 1}));
-      `);
-      answers.push([count, app.first, app.last]);
-    }
+  it('reference output', async () => {
+    expect(await referenceAnswers()).toEqual([true, true]);
+  });
 
-    expect(answers).toEqual([[128, true, true], [129, true, true]]);
+  it.each([128, 129])('shared table %i', async (count) => {
+    const names = Array.from({ length: count }, (_, index) => `S${index}`);
+    const app = await run(`
+      ${names.map((name) => `class ${name} { readonly name = '${name}'; }`).join('\n')}
+      const c = defineBuilderConfig({
+        injections: [
+          { token: useInterface<S0>(), provider: S0 },
+          ${names.slice(1).map((name) => `{ token: ${name} },`).join('\n')}
+        ],
+      });
+      export const first = attempt(() => c.resolve(S0) === c.resolve(useInterface<S0>()));
+      export const last = attempt(() => c.resolve(useInterface<S${count - 1}>()) === c.resolve(S${count - 1}));
+    `);
+
+    expect([app.first, app.last]).toEqual([true, true]);
   });
 
   it('two containers', async () => {
