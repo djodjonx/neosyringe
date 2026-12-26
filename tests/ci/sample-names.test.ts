@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { proseLines } from '../../scripts/docs/prose-words.mjs';
+import { docPages, problemsOf as pageProblems, type Read } from './helpers/sample-names';
 
 // A sample that uses `AuthPlugin` when no page declares `AuthPlugin` cannot be read, nor copied. Each name of a sample of
 // these guides is declared by a sample of the same page, or by a sample of a page the guide links.
@@ -92,5 +93,96 @@ describe('names of the samples', () => {
     const [file, lines] = [...shownLines(read('docs/guide/disposable.md'))][0] ?? ['', new Set<number>()];
     const shown = read(file).split('\n').filter((_, line) => lines.has(line)).join('\n');
     expect(shown).toMatch(/class \w+ \{[^}]*\bdispose\(\)/);
+  });
+});
+
+/** The pages another line owns, still red. Part 2 of #554 empties this list. */
+const LATER: Readonly<Record<string, '#554'>> = {
+  'docs/api/errors.md': '#554',
+  'docs/guide/resolving.md': '#554',
+  'docs/guide/upgrading.md': '#554',
+};
+
+/** A reader of made-up files. */
+const made = (files: Readonly<Record<string, string>>): Read => (file) => files[file];
+const lines = (...text: string[]): string => text.join('\n');
+
+describe('names of the samples of every page', () => {
+  it.each(docPages().filter((page) => !(page in LATER)))('each name of a sample of %s is declared for its reader', (page) => {
+    expect(pageProblems(page)).toEqual([]);
+  });
+
+  it('each page of LATER is still red', () => {
+    const owned = ['docs/api/errors.md', 'docs/guide/upgrading.md', 'docs/guide/registering.md', 'docs/guide/resolving.md'];
+    expect(owned).toEqual(expect.arrayContaining(Object.keys(LATER)));
+    expect(Object.keys(LATER).filter((page) => pageProblems(page).length === 0)).toEqual([]);
+  });
+
+  it('an unknown include name is named', () => {
+    const run = '<<< @/../examples/made/run.mjs#run';
+    const page = lines('`Worker` does the work.', '', '```js', 'const known = 2;', '```', '', run);
+    const read = made({
+      'examples/made/run.mjs': lines('const Worker = 1;', 'const known = 2;', '// #region run', 'console.log(Worker, known);', '// #endregion run'),
+      'docs/guide/made.md': page,
+      'docs/api/made.md': page,
+      'docs/recipes/made.md': page,
+      'docs/guide/relative.md': lines('[the worker](./shown.md#worker)', '', run),
+      'docs/guide/absolute.md': lines('[the worker](/guide/shown)', '', run),
+      'docs/guide/shown.md': '<<< @/../examples/made/run.mjs',
+    });
+    expect(pageProblems('docs/guide/made.md', read)).toEqual(['docs/guide/made.md: Worker of examples/made/run.mjs']);
+    for (const fine of ['docs/api/made.md', 'docs/recipes/made.md', 'docs/guide/relative.md', 'docs/guide/absolute.md']) {
+      expect(pageProblems(fine, read), fine).toEqual([]);
+    }
+  });
+
+  it('an unshown relative import is named', () => {
+    const use = '<<< @/../examples/made/use.ts';
+    const read = made({
+      'examples/made/use.ts': lines("import { z } from 'zod';", "import { Db } from './db';", 'new Db(z);'),
+      'examples/made/db.ts': 'export class Db {}',
+      'docs/guide/made.md': use,
+      'docs/guide/linking.md': lines('[the database](../api/db)', '', use),
+      'docs/api/db.md': '<<< @/../examples/made/db.ts',
+    });
+    expect(pageProblems('docs/guide/made.md', read)).toEqual(['docs/guide/made.md: Db of examples/made/use.ts']);
+    expect(pageProblems('docs/guide/linking.md', read)).toEqual([]);
+  });
+
+  it('an unknown fence name is named', () => {
+    const read = made({
+      'docs/guide/made.md': lines(
+        '```typescript [app.ts]',
+        "import { useInterface } from '@djodjonx/neosyringe';",
+        "import { Cache } from './cache';",
+        'function wrap<Item>(input: Item): Promise<Item> {',
+        '  const { length: size } = [input];',
+        '  process.emitWarning(document.title, String(size));',
+        '  return Promise.resolve(input);',
+        '}',
+        'defineBuilderConfig({ injections: [{ token: useInterface<Mystery>() }] });',
+        '```',
+        '',
+        '```text',
+        'Unread',
+        '```',
+      ),
+    });
+    expect(pageProblems('docs/guide/made.md', read)).toEqual([
+      'docs/guide/made.md: Cache of the fence of line 1',
+      'docs/guide/made.md: Mystery of the fence of line 1',
+    ]);
+  });
+
+  it('fragment fence names are read', () => {
+    const read = made({
+      'docs/api/made.md': lines('```ts', '{ token: TokenX, provider: ProviderY }', '```', '', '```mts', 'resolve<T>(token: Key<T>): Answer<T>', '```'),
+    });
+    expect(pageProblems('docs/api/made.md', read)).toEqual([
+      'docs/api/made.md: TokenX of the fence of line 1',
+      'docs/api/made.md: ProviderY of the fence of line 1',
+      'docs/api/made.md: Key of the fence of line 5',
+      'docs/api/made.md: Answer of the fence of line 5',
+    ]);
   });
 });
