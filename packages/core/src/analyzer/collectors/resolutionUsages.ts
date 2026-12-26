@@ -8,7 +8,6 @@ import { literalTokenList } from '../shared/literalTokenList';
 import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { TokenResolverService } from '../shared/TokenResolverService';
-import type { TokenSpelling } from '../shared/tokenSpelling';
 import { child, children, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
@@ -31,8 +30,37 @@ export interface ResolutionUsage {
   tokenId?: string;
   /** The token is an interface token the build cannot follow to its `useInterface<T>()` call: refused, at the token. */
   refused?: NeoTokenError;
+  /** The expression that names the token. Absent on a call with no argument and on a receiver that is not a known container. */
+  written?: ts.Expression;
   /** A `resolveMany` list the analyzer cannot read: no token is known, and `at` is the part that is not literal. */
   dynamicList?: true;
+}
+
+/**
+ * How a token is written where it is registered or used: by its class, or by `useInterface<T>()`. For a class with type parameters
+ * both are one token id, and a built container still tells them apart: the class by its constructor, the interface token by its
+ * key. A resolve, or a factory dependency, written the way no registration is, throws at run time.
+ */
+export type TokenSpelling = 'class' | 'interface';
+
+function isGenericClass(semantics: Semantics, type: TypeRef): boolean {
+  const symbol = semantics.symbolOfType(type);
+  return symbol !== undefined && semantics.symbolIs(symbol, 'class') && semantics.typeArgumentsOf(type).length > 0;
+}
+
+/** The spelling of an expression that names a class with type parameters. `undefined` for any other token. */
+export function genericSpellingOf(
+  reads: { syntax: Syntax; semantics: Semantics; tokens: TokenResolverService },
+  expression: ts.Expression,
+): TokenSpelling | undefined {
+  const { syntax, semantics, tokens } = reads;
+  const value = tokens.resolveToInitializer(expression) ?? expression;
+  if (tokens.isUseInterfaceCall(value)) {
+    const [typeArgument] = children(syntax, value, 'typeArguments');
+    return typeArgument !== undefined && isGenericClass(semantics, semantics.typeFromTypeNode(typeArgument)) ? 'interface' : undefined;
+  }
+  const [construct] = semantics.signaturesOf(semantics.typeAt(expression), 'construct');
+  return construct !== undefined && isGenericClass(semantics, semantics.returnTypeOf(construct)) ? 'class' : undefined;
 }
 
 /** What a lookup of a named container reads through the program: the semantics, and the root its keys are measured from. */
@@ -153,7 +181,7 @@ function toUsage(
   tokens: TokenResolverService,
 ): ResolutionUsage {
   const arg = children<ts.Expression>(syntax, node, 'arguments')[0];
-  const read = arg && target.kind === 'container' ? readToken(arg, tokens) : {};
+  const read = arg && target.kind === 'container' ? { written: arg, ...readToken(arg, tokens) } : {};
   return {
     node,
     at: node,
@@ -185,6 +213,7 @@ function manyUsages(
     at: element,
     kind: 'resolve',
     containerKey: target.containerKey,
+    written: element,
     ...readToken(element, tokens),
   }));
 }
