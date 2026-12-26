@@ -71,7 +71,8 @@ function manifestPathOf(packageJson: string, text: string): string | undefined {
 
 /**
  * An import that names a source file of a linked package (`workspace:*`) gives the file at its real path, as the bundler names the
- * module it inlines: one SourceFile and one type for each class, whichever link leads to it.
+ * module it inlines: one SourceFile and one type for each class, whichever link leads to it. Not when the bundler keeps the links:
+ * it names the module by the link, and a generated import of the real path would be a second copy of each class.
  */
 function followSource(
   answer: ts.ResolvedModuleWithFailedLookupLocations,
@@ -130,6 +131,7 @@ class ClassicSession implements CompilerSession {
   #builtClock = -1;
   #allDirty = false;
   #environmentDirty = false;
+  readonly #keepsLinks: boolean;
   #programsBuilt = 0;
   #parsed = 0;
   #reused = 0;
@@ -156,6 +158,7 @@ class ClassicSession implements CompilerSession {
     this.#declarations = extra.declarations;
     this.#store = extra.sources;
     this.#onParse = extra.onParse;
+    this.#keepsLinks = extra.keepsLinks === true;
     this.#libDirectory = defaultLibDirectory(compiler, this.#options);
     this.#roots = this.#rootMap(project.fileNames);
   }
@@ -372,6 +375,7 @@ class ClassicSession implements CompilerSession {
     // boundary and the package origin key on. The source files of a linked package are the exception (`followSource`).
     const { realpath } = host;
     delete host.realpath;
+    const followed = this.#keepsLinks ? undefined : realpath;
     const accessed = new Set<string>();
     const oldProgram = this.#environmentDirty ? undefined : this.#program;
     if (oldProgram === undefined) this.#edges.clear();
@@ -389,7 +393,7 @@ class ClassicSession implements CompilerSession {
       host,
       (text, { fileName, mode, redirected, options }) =>
         graph === undefined
-          ? followSource(resolveName(compiler, text, fileName, { options, host, cache, redirected, mode }), realpath)
+          ? followSource(resolveName(compiler, text, fileName, { options, host, cache, redirected, mode }), followed)
           : graph.resolve(text, fileName, options, { mode, host }),
       (fileName, results) => this.#recordEdges(fileName, results),
     );

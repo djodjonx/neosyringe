@@ -29,6 +29,11 @@ export interface SessionOptions {
   sources?: SourceStore;
   /** Called with the file name each time a project file is parsed (a cache miss). */
   onParse?: (file: string) => void;
+  /**
+   * The bundler keeps a linked package at the path of its link (`preserveSymlinks`, `resolve.symlinks: false`): an import of its
+   * source gives that path, so that an import written from the program names the module the bundler already has.
+   */
+  keepsLinks?: boolean;
 }
 
 export interface SessionStats {

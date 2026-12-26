@@ -65,6 +65,8 @@ export type DeclarationStore = SourceStore;
  * `registeredTokens`, `usedTokens`, `generatedContainerVars`, `graphs`, `graphRevision`, `collisions` and `artifactHash`.
  */
 export interface SessionState extends TransformState {
+  /** The bundler keeps a linked package at the path of its link: each session of this instance resolves it there. */
+  keepsLinks?: boolean;
   /** Part of the state handle that tests read. The plugin branch parses through the project session, not through this map. */
   cachedSources: SourceStore;
   devtoolsGraphs: Map<string, SerializableGraph>;
@@ -338,7 +340,7 @@ export function openProjectSession(
   project: { root: string; options: unknown; fileNames: readonly string[] },
   extra: SessionOptions = {},
 ): CompilerSession {
-  const session = bindingOf().openSession(project, diskFiles, extra);
+  const session = bindingOf().openSession(project, diskFiles, { ...extra, keepsLinks: state.keepsLinks });
   state.openSessions = (state.openSessions ?? 0) + 1;
   return session;
 }
