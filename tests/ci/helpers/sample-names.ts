@@ -159,7 +159,8 @@ function isMemberName(node: ts.Identifier): boolean {
 function identifiers(source: ts.SourceFile): ts.Identifier[] {
   const found: ts.Identifier[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) found.push(node);
+    // An elision (`[...]`, `{...}`) parses to an identifier with no text: it names nothing.
+    if (ts.isIdentifier(node) && node.text !== '') found.push(node);
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(source, visit);
