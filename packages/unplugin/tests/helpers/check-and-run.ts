@@ -1,9 +1,14 @@
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
+import { rspack } from '@rspack/core';
 import * as esbuild from 'esbuild';
+import { rolldown } from 'rolldown';
+import { rollup, type Plugin } from 'rollup';
+import esbuildTs from 'rollup-plugin-esbuild';
 import { build as viteBuild } from 'vite';
 import { Analyzer, formatDiagnostic, toActionableDiagnostic } from '@djodjonx/neosyringe-core/analyzer';
 import * as ts from 'typescript';
+import webpack from 'webpack';
 import { neoSyringePlugin } from '../../src/index';
 import { Workspace, repoRoot } from './session-harness';
 
@@ -58,11 +63,59 @@ export function monorepo(app: Record<string, string>, packages: Record<string, P
   return folder;
 }
 
-export type Bundler = 'esbuild' | 'vite';
+export type Bundler = 'esbuild' | 'vite' | 'rollup' | 'rolldown' | 'webpack' | 'rspack';
 
 export interface BundleOptions {
-  /** `preserveSymlinks: true`: the bundler reads a linked package at the path of its link. */
+  /** `preserveSymlinks: true` or `resolve.symlinks: false`: the bundler reads a linked package at the path of its link. */
   keepsLinks?: boolean;
+}
+
+/** Rollup has no resolution of packages of its own: the file a package's `exports` name, by its link or by its real path. */
+function packagesOf(folder: string, keepsLinks: boolean): Plugin {
+  return {
+    name: 'packages-of-the-project',
+    resolveId(source) {
+      if (source.startsWith('.') || path.isAbsolute(source)) return null;
+      const installed = path.join(folder, 'node_modules', source);
+      const manifest = JSON.parse(readFileSync(path.join(installed, 'package.json'), 'utf8')) as { exports: string | Record<string, unknown> };
+      const main = typeof manifest.exports === 'string' ? manifest.exports : (manifest.exports['.'] as { import: string }).import;
+      const file = path.join(installed, main);
+      return keepsLinks ? file : realpathSync(file);
+    },
+  };
+}
+
+/** webpack and Rspack take the same configuration, and give a module that exports what the entry does. */
+function compilerConfig(folder: string, entry: string, keepsLinks: boolean) {
+  return {
+    mode: 'development' as const,
+    target: 'node' as const,
+    context: folder,
+    entry,
+    devtool: false as const,
+    output: { path: path.join(folder, 'dist'), filename: 'bundle.mjs', module: true, library: { type: 'module' } },
+    resolve: { extensions: ['.ts', '.js'], symlinks: !keepsLinks },
+    module: { rules: [{ test: /\.ts$/, loader: path.join(ROOT, 'packages/unplugin/tests/helpers/ts-loader-with-map.cjs') }] },
+    optimization: { minimize: false },
+    infrastructureLogging: { level: 'error' as const },
+  };
+}
+
+interface Stats {
+  hasErrors(): boolean;
+  toString(options: { all: false; errors: true }): string;
+}
+
+function ran(compiler: { run(done: (error: Error | null, stats?: Stats) => void): void; close(done: () => void): void }, folder: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    compiler.run((error, stats) => {
+      const failed = error ?? (stats?.hasErrors() ? new Error(stats.toString({ all: false, errors: true })) : undefined);
+      compiler.close(() => {
+        if (failed) reject(failed);
+        else resolve(readFileSync(path.join(folder, 'dist/bundle.mjs'), 'utf8'));
+      });
+    });
+  });
 }
 
 export async function bundle(folder: string, bundler: Bundler, { keepsLinks = false }: BundleOptions = {}): Promise<string> {
@@ -73,6 +126,24 @@ export async function bundle(folder: string, bundler: Bundler, { keepsLinks = fa
     const built = await esbuild.build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', preserveSymlinks: keepsLinks, plugins: [neoSyringePlugin.esbuild(options)] });
     return built.outputFiles[0].text;
   }
+  if (bundler === 'rollup') {
+    const built = await rollup({ input: entry, preserveSymlinks: keepsLinks, plugins: [neoSyringePlugin.rollup(options), packagesOf(folder, keepsLinks), esbuildTs({ tsconfig: false, exclude: [] })] });
+    try {
+      return (await built.generate({ format: 'esm' })).output[0].code;
+    } finally {
+      await built.close();
+    }
+  }
+  if (bundler === 'rolldown') {
+    const built = await rolldown({ input: entry, platform: 'node', resolve: { symlinks: !keepsLinks }, plugins: [neoSyringePlugin.rolldown(options)] });
+    try {
+      return (await built.generate({ format: 'esm' })).output[0].code;
+    } finally {
+      await built.close();
+    }
+  }
+  if (bundler === 'webpack') return ran(webpack({ ...compilerConfig(folder, entry, keepsLinks), plugins: [neoSyringePlugin.webpack(options)] }), folder);
+  if (bundler === 'rspack') return ran(rspack({ ...compilerConfig(folder, entry, keepsLinks), plugins: [neoSyringePlugin.rspack(options)] }), folder);
   const built = await viteBuild({ root: folder, configFile: false, logLevel: 'silent', resolve: { preserveSymlinks: keepsLinks }, plugins: [neoSyringePlugin.vite(options)], build: { ssr: entry, write: false, minify: false } });
   const output = Array.isArray(built) ? built[0].output : 'output' in built ? built.output : [];
   const [chunk] = output;
