@@ -417,6 +417,121 @@ describe('a class token in both spellings', () => {
     expect(app.second).toBe('bar');
   });
 
+  it('destructured factory context', async () => {
+    const app = await run(`
+      import { fromHelper } from './helper';
+      import { Far } from './far';
+      class Direct { readonly name = 'direct'; }
+      class Renamed { readonly name = 'renamed'; }
+      class Many { readonly name = 'many'; }
+      class Step { readonly name = 'step'; }
+      class A { constructor(readonly value: unknown) {} }
+      class B { constructor(readonly value: unknown) {} }
+      class C { constructor(readonly value: unknown) {} }
+      class D { constructor(readonly value: unknown) {} }
+      class E { constructor(readonly value: unknown) {} }
+      const c = defineBuilderConfig({
+        injections: [
+          { token: useInterface<Direct>(), provider: Direct },
+          { token: useInterface<Renamed>(), provider: Renamed },
+          { token: useInterface<Many>(), provider: Many },
+          { token: useInterface<Step>(), provider: Step, multi: true },
+          { token: useInterface<Far>(), provider: Far },
+          { token: A, useFactory: true, dependencies: [Direct], provider: ({ resolve }) => new A(attempt(() => resolve(Direct).name)) },
+          { token: B, useFactory: true, dependencies: [useInterface<Renamed>()], provider: ({ resolve: read }) => new B(attempt(() => read(Renamed).name)) },
+          { token: C, useFactory: true, dependencies: [Many], provider: ({ resolveMany }) => new C(attempt(() => resolveMany([Many])[0].name)) },
+          { token: D, useFactory: true, dependencies: [{ all: Step }], provider: ({ resolveAll }) => new D(attempt(() => resolveAll(Step)[0].name)) },
+          { token: E, useFactory: true, dependencies: [Far], provider: (context) => new E(fromHelper(context)) },
+        ],
+      });
+      export const values = [A, B, C, D, E].map((token: any) => attempt(() => c.resolve(token).value));
+    `, {
+      'far.ts': "export class Far { readonly name = 'far'; }",
+      'helper.ts': `
+        import type { FactoryContext } from '@djodjonx/neosyringe';
+        import { Far } from './far';
+        export function fromHelper({ resolve }: FactoryContext): unknown { return attempt(() => resolve(Far).name); }
+      `,
+    });
+
+    expect(app.values).toEqual(['direct', 'renamed', 'many', 'step', 'far']);
+  });
+
+  it('class exported apart from its declaration', async () => {
+    const app = await run(`
+      import { c } from './container';
+      import { Named } from './named';
+      import Fallback from './fallback';
+      import { Renamed } from './barrel';
+      export const names = [
+        attempt(() => c.resolve(Named).name),
+        attempt(() => c.resolve(Fallback).name),
+        attempt(() => c.resolve(Renamed).name),
+      ];
+    `, {
+      'named.ts': "class Named { readonly name: string = 'named'; }\nexport { Named };",
+      'fallback.ts': "class Fallback { readonly name: string = 'fallback'; }\nexport default Fallback;",
+      'inner.ts': "class Inner { readonly name: string = 'inner'; }\nexport { Inner as Outer };",
+      'barrel.ts': "export { Outer as Renamed } from './inner';",
+      'container.ts': `
+        import type { Named } from './named';
+        import type Fallback from './fallback';
+        import type { Renamed } from './barrel';
+        class FakeNamed { readonly name: string = 'fake named'; }
+        class FakeFallback { readonly name: string = 'fake fallback'; }
+        class FakeRenamed { readonly name: string = 'fake renamed'; }
+        export const c = defineBuilderConfig({
+          injections: [
+            { token: useInterface<Named>(), provider: FakeNamed },
+            { token: useInterface<Fallback>(), provider: FakeFallback },
+            { token: useInterface<Renamed>(), provider: FakeRenamed },
+          ],
+        });
+      `,
+    });
+
+    expect(app.names).toEqual(['fake named', 'fake fallback', 'fake renamed']);
+  });
+
+  it('class declared after the container', async () => {
+    const app = await run(`
+      class Bar { readonly name = 'bar'; }
+      const open = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
+      const closed = defineBuilderConfig({
+        name: 'closed',
+        optimization: { mode: 'closed', roots: [useInterface<Foo>(), Bar, { all: useInterface<Step>() }] },
+        injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }, { token: useInterface<Step>(), provider: Step, multi: true }],
+      });
+      const unknown: any[] = [undefined];
+      // Read before the classes below are declared: none of these reads may touch them.
+      export const early = attempt(() => [open.resolve(Bar), open.resolve(useInterface<Bar>()), closed.resolve(Bar), closed.resolve(useInterface<Bar>())]);
+      export const unknownEarly = [
+        attempt(() => open.resolve(unknown[0])),
+        attempt(() => closed.resolve(unknown[0])),
+        attempt(() => closed.resolveAll(unknown[0])),
+      ];
+      class Foo { readonly name = 'foo'; }
+      class Step { readonly name = 'step'; }
+      export const inOpen = attempt(() => [open.resolve(Foo), open.resolve(useInterface<Foo>())]);
+      export const inClosed = attempt(() => [closed.resolve(Foo), closed.resolve(useInterface<Foo>())]);
+      export const steps = attempt(() => [closed.resolveAll(Step)[0].name, closed.resolveAll(useInterface<Step>())[0].name]);
+      const single: any[] = [Step];
+      export const listOnly = attempt(() => closed.resolve(single[0]));
+    `);
+
+    expect(namesOf(app.inOpen)).toEqual(['foo', 'foo']);
+    expect(app.inOpen[0]).toBe(app.inOpen[1]);
+    expect(namesOf(app.inClosed)).toEqual(['foo', 'foo']);
+    expect(app.inClosed[0]).toBe(app.inClosed[1]);
+    expect(app.steps).toEqual(['step', 'step']);
+    expect(namesOf(app.early)).toEqual(['bar', 'bar', 'bar', 'bar']);
+    expect(app.unknownEarly[0]).toContain('Service not found');
+    expect(app.unknownEarly[1]).toContain('NEO_ROOT_NOT_EXPORTED');
+    expect(app.unknownEarly[2]).toContain('NEO_ROOT_NOT_EXPORTED');
+    // A root of the list is not a root of the single read.
+    expect(app.listOnly).toContain('NEO_ROOT_NOT_EXPORTED');
+  });
+
   it('scope input', async () => {
     const app = await run(`
       class Request { constructor(readonly id: string = 'none') {} }
