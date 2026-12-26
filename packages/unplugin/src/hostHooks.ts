@@ -16,6 +16,7 @@ import { readCompiledTexts } from './bundlerCompilation';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBinding';
 import { callsCanReachNeoSyringe, hasNeoSyringeMarkers } from './markerUtils';
+import { missingImportFiles } from './missingImports';
 import {
   applyWatchChange,
   isComponentScript,
@@ -50,6 +51,8 @@ import { componentScript } from './vueScripts';
 
 export interface TransformHost {
   addWatchFile?(file: string): void;
+  /** webpack and Rspack: a file that does not exist, whose creation builds the module again. */
+  addMissingFile?(file: string): void;
   warn?(message: string): void;
   /** Rollup and Vite throw from it. esbuild records the error and returns. Absent: the hook runs with no bundler context. */
   error?(error: { message: string; id: string; loc?: BuildLocation; analysisErrors?: AnalysisError[]; meta?: unknown }): void;
@@ -58,6 +61,7 @@ export interface TransformHost {
 export interface BundlerLoaderContext {
   resource: string;
   addDependency(file: string): void;
+  addMissingDependency(file: string): void;
   emitWarning(error: Error): void;
 }
 
@@ -325,7 +329,7 @@ function watchConfiguration(host: PluginHost, context: TransformHost): void {
 /**
  * What a module that failed was read from: the configuration, the files of its errors (such as a partial the container
  * extends), and the files of its container. The bundler follows no import of it, so it knows none of these files, and an edit
- * of one of them would not build the module again.
+ * of one of them would not build the module again. webpack and Rspack also take the files a refused import could be.
  */
 function watchFailed(
   host: PluginHost,
@@ -342,9 +346,11 @@ function watchFailed(
     },
   };
   watchConfiguration(host, once);
-  for (const { origin } of isNeoBuildError(error) ? error.analysisErrors : []) {
+  const errors = isNeoBuildError(error) ? error.analysisErrors : [];
+  for (const { origin } of errors) {
     if (origin.file !== programFileName(id)) once.addWatchFile?.(canonicalPath(origin.file));
   }
+  if (context?.addMissingFile) for (const file of missingImportFiles(errors)) context.addMissingFile(file);
   try {
     recordDependencies(host, once, id, environment, moduleName);
   } catch {
@@ -525,6 +531,7 @@ export function runInLoader(host: PluginHost, loader: BundlerLoaderContext, sour
   const context: TransformHost = {
     warn: (message) => loader.emitWarning(new Error(message)),
     addWatchFile: (file) => loader.addDependency(path.resolve(file)),
+    addMissingFile: (file) => loader.addMissingDependency(file),
   };
   host.readFiles.add(programFileName(loader.resource));
   let result: ReturnType<typeof transformModule>;
