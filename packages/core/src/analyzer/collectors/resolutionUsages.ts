@@ -412,6 +412,14 @@ export function mayResolveTokens(syntax: Syntax, type: TypeRef, semantics: Seman
   return symbol !== undefined && semantics.nameOf(symbol) === 'FactoryContext' && typeDeclaredByNeoSyringe(syntax, type, semantics);
 }
 
+/** The read a function taken off a container or a factory context makes, as in `({ resolve }) => resolve(Foo)`. */
+export function detachedResolutionKind(syntax: Syntax, type: TypeRef, semantics: Semantics): 'resolve' | 'resolveAll' | 'resolveMany' | undefined {
+  const symbol = semantics.symbolOfType(type);
+  const name = symbol === undefined ? undefined : semantics.nameOf(symbol);
+  if (name !== 'resolve' && name !== 'resolveAll' && name !== 'resolveMany') return undefined;
+  return typeDeclaredByNeoSyringe(syntax, type, semantics) ? name : undefined;
+}
+
 function isNeoContainerType(
   syntax: Syntax,
   type: TypeRef,

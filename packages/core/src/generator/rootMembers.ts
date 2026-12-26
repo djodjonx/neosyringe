@@ -3,7 +3,7 @@ import { exportedRootIds } from '../model/exportedRoots';
 import { FILL_CHUNK_MAX } from './dispatchEmitter';
 import type { GetImport } from './emitContext';
 import { realm } from './fragments';
-import { otherSpelledTokens, resolveTokenKey } from './tokenKeys';
+import { isOtherKey, otherSpelledTokens, resolveTokenKey } from './tokenKeys';
 
 /** The exported root sets of a closed container and the guard that reads them. */
 
@@ -34,6 +34,12 @@ export function rootMembers(
     ? `\n  private readonly _singleRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[0];\n  private readonly _multiRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[1];`
     : '';
   const fill = exported ? rootSetFill(className, exported, graph, getImport, getForeignImport) : { calls: '', members: '' };
+  // A late class is not initialized when the sets are built: its key is read here, only for a token no set holds.
+  const late = exported ? otherSpelledTokens(graph, getImport, getForeignImport).filter((token) => token.late) : [];
+  const lateRoots = late.flatMap((token) => [
+    ...(exported?.single.includes(token.id) ? [`\n    if (!all && ${isOtherKey(token)}) return;`] : []),
+    ...(exported?.multi.includes(token.id) ? [`\n    if (all && ${isOtherKey(token)}) return;`] : []),
+  ]).join('');
   const assertRootMethod = exported ? `
 
   private static __neoRootSets?: readonly [ReadonlySet<unknown>, ReadonlySet<unknown>];
@@ -51,7 +57,7 @@ export function rootMembers(
   }
 ${fill.members}
   private _assertRoot(token: unknown, all: boolean): void {
-    if ((all ? this._multiRoots : this._singleRoots).has(token)) return;
+    if ((all ? this._multiRoots : this._singleRoots).has(token)) return;${lateRoots}
     const error = new ${realm('Error')}('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
     error.code = 'NEO_ROOT_NOT_EXPORTED';
     throw error;
@@ -75,7 +81,7 @@ function rootSetFill(
   // A root answers both spellings: the second keys come after the keys of the registrations.
   const adds = (set: string, ids: readonly TokenId[]): string[] => [
     ...rootKeyAdds(set, ids, graph, getImport),
-    ...spelled.filter((token) => ids.includes(token.id)).map((token) => `${set}.add(${token.other});`),
+    ...spelled.filter((token) => !token.late && ids.includes(token.id)).map((token) => `${set}.add(${token.other});`),
   ];
   const single = adds('__neoSingle', exported.single);
   const multi = adds('__neoMulti', exported.multi);

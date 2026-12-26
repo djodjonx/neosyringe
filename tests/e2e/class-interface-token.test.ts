@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { buildWithRolldown } from './helpers/bundler-builds';
+import { buildWithRolldown, buildWithWebpack } from './helpers/bundler-builds';
 import { openSingleFile } from './helpers/program-view';
 
 /**
@@ -35,6 +35,13 @@ async function bundle(files: Record<string, string>): Promise<{ code: string; ap
 
 async function run(app: string, others: Record<string, string> = {}): Promise<Program> {
   return (await bundle({ 'app.ts': app, ...others })).app;
+}
+
+/** As {@link run}, with webpack. */
+async function runWithWebpack(app: string): Promise<Program> {
+  const files = { 'attempt.ts': ATTEMPT, 'app.ts': HEADER + "import { attempt } from './attempt';\n" + app };
+  const { code } = await buildWithWebpack(files, {});
+  return execute(code);
 }
 
 /** The names of a list of services, or the text of the error that stands for it. */
@@ -494,7 +501,8 @@ describe('a class token in both spellings', () => {
   });
 
   it('class declared after the container', async () => {
-    const app = await run(`
+    // Built by webpack, which keeps a class declaration: a read of it before its line throws. Rolldown writes a \`var\`.
+    const app = await runWithWebpack(`
       class Bar { readonly name = 'bar'; }
       const open = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
       const closed = defineBuilderConfig({
@@ -503,7 +511,19 @@ describe('a class token in both spellings', () => {
         injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }, { token: useInterface<Step>(), provider: Step, multi: true }],
       });
       const unknown: any[] = [undefined];
+      class Fake { readonly name: string = 'fake'; }
+      class Uses { constructor(readonly value: string) {} }
+      const made = defineBuilderConfig({
+        name: 'made',
+        injections: [
+          { token: useInterface<Only>(), provider: Fake },
+          { token: Bar },
+          { token: Uses, useFactory: true, dependencies: [useInterface<Only>(), Bar], provider: (k) => new Uses(k.resolve(Bar).name) },
+        ],
+      });
       // Read before the classes below are declared: none of these reads may touch them.
+      // The factory never asks for \`Only\`.
+      export const usesEarly = attempt(() => made.resolve(Uses).value);
       export const early = attempt(() => [open.resolve(Bar), open.resolve(useInterface<Bar>()), closed.resolve(Bar), closed.resolve(useInterface<Bar>())]);
       export const unknownEarly = [
         attempt(() => open.resolve(unknown[0])),
@@ -517,6 +537,8 @@ describe('a class token in both spellings', () => {
       export const steps = attempt(() => [closed.resolveAll(Step)[0].name, closed.resolveAll(useInterface<Step>())[0].name]);
       const single: any[] = [Step];
       export const listOnly = attempt(() => closed.resolve(single[0]));
+      class Only { readonly name: string = 'only'; }
+      export const only = attempt(() => made.resolve(Only).name);
     `);
 
     expect(namesOf(app.inOpen)).toEqual(['foo', 'foo']);
@@ -524,6 +546,8 @@ describe('a class token in both spellings', () => {
     expect(namesOf(app.inClosed)).toEqual(['foo', 'foo']);
     expect(app.inClosed[0]).toBe(app.inClosed[1]);
     expect(app.steps).toEqual(['step', 'step']);
+    expect(app.usesEarly).toBe('bar');
+    expect(app.only).toBe('fake');
     expect(namesOf(app.early)).toEqual(['bar', 'bar', 'bar', 'bar']);
     expect(app.unknownEarly[0]).toContain('Service not found');
     expect(app.unknownEarly[1]).toContain('NEO_ROOT_NOT_EXPORTED');
