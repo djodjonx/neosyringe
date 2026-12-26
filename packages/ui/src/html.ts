@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tokenName } from './tokenName';
@@ -52,7 +53,10 @@ function containerDisplayName(g: SerializableGraph): string {
  * Suitable for writing to disk (CLI --graph) or serving from a dev-server.
  */
 export function buildStandaloneHtml(graphs: SerializableGraph[]): string {
-  return buildProjectHtml([{ projectName: 'Containers', graphs }]);
+  const projects = [{ projectName: 'Containers', graphs }];
+  // The nonce is the hash of the data: two runs write the same file, and no name in the data can hold its own hash.
+  const nonce = createHash('sha256').update(pageData(projects)).digest('hex').slice(0, 32);
+  return buildProjectHtml(projects, nonce);
 }
 
 /**

@@ -112,7 +112,9 @@ describe('buildStandaloneHtml', () => {
     }
     const firstNonce = scriptSrcDirective(first).match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1];
     const secondNonce = scriptSrcDirective(second).match(/^'nonce-([A-Za-z0-9]{32})'$/)?.[1];
-    expect(firstNonce).not.toBe(secondNonce);
+    expect(firstNonce).toBe(secondNonce);
+    const other = buildStandaloneHtml([{ ...graphWithNode, containerName: 'OtherContainer' }]);
+    expect(scriptSrcDirective(other)).not.toBe(scriptSrcDirective(first));
   });
 
   it('standalone page embeds the graph library', () => {
