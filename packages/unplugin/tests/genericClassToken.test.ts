@@ -163,4 +163,66 @@ void [definePartialConfig, Service];
     expect(check).toHaveLength(1);
     expect(check[0]).toContain("Type mismatch: Provider 'UserRepo' is not assignable to token type 'Repo<Order>'");
   });
+
+  const AS_CLASS = "'Box' is registered by the class Box, and useInterface<Box>() is written here";
+  const AS_INTERFACE = "'Box' is registered by useInterface<Box>(), and the class Box is written here";
+  const SAME_SPELLING = 'Fix: Write the token here as its registration writes it';
+
+  /** The one error of the check is at `line`, and the build says the same: the container answers one spelling. */
+  async function refusesSpelling(main: string, line: number, text: string): Promise<void> {
+    const { check, answer } = await read(`class Box<T = number> { value?: T }\n${main}void [definePartialConfig, useInterface];\n`);
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(new RegExp(`^src/main\\.ts:${line}:\\d+ error NEO_MISSING_PROVIDER\\n`));
+    expect(check[0]).toContain(text);
+    expect(check[0]).toContain(SAME_SPELLING);
+    expect(answer).toContain(text);
+  }
+
+  const CLASS_ENTRY = '{ token: Box }';
+  const INTERFACE_ENTRY = '{ token: useInterface<Box>(), provider: Box }';
+
+  it.each([
+    ['useInterface<Box>() over the class', CLASS_ENTRY, 'useInterface<Box>()', AS_CLASS],
+    ['the class over useInterface<Box>()', INTERFACE_ENTRY, 'Box', AS_INTERFACE],
+  ])('a resolve in the other spelling is refused: %s', async (_name, entry, written, text) => {
+    await refusesSpelling(`const container = defineBuilderConfig({ injections: [${entry}] });
+export const answer = container.resolve(${written});
+`, 4, text);
+  });
+
+  it.each([
+    ['of a partial', `const part = definePartialConfig({ injections: [{ token: Box }] });
+const container = defineBuilderConfig({ extends: [part] });
+`],
+    ['of a parent container', `const parent = defineBuilderConfig({ injections: [{ token: Box }] });
+const container = defineBuilderConfig({ useContainer: parent });
+`],
+  ])('the spelling is read from the registration %s', async (_name, containers) => {
+    await refusesSpelling(`${containers}export const answer = container.resolve(useInterface<Box>());\n`, 5, AS_CLASS);
+  });
+
+  it('resolveAll in the other spelling is refused, and does not give an empty list', async () => {
+    await refusesSpelling(`const container = defineBuilderConfig({ injections: [{ token: Box, multi: true }] });
+export const answer = container.resolveAll(useInterface<Box>());
+`, 4, AS_CLASS);
+  });
+
+  it.each([
+    ['useInterface<Box>() over the class', CLASS_ENTRY, 'useInterface<Box>()', AS_CLASS],
+    ['the class over useInterface<Box>()', INTERFACE_ENTRY, 'Box', AS_INTERFACE],
+  ])('a factory dependency in the other spelling is refused: %s', async (_name, entry, written, text) => {
+    await refusesSpelling(`class Holder { constructor(readonly box: unknown) {} }
+const container = defineBuilderConfig({ injections: [${entry}, { token: Holder, useFactory: true, dependencies: [${written}], provider: (k) => new Holder(k.resolve(${written})) }] });
+export const answer = container.resolve(Holder).box;
+`, 4, text);
+  });
+
+  it('each spelling is taken where a child and its parent register one each', async () => {
+    expect(await read(`class Box<T = number> { value?: T }
+const parent = defineBuilderConfig({ injections: [{ token: Box }] });
+const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: useInterface<Box>(), provider: Box, scoped: true }] });
+export const answer = [container.resolve(Box) === parent.resolve(Box), container.resolve(useInterface<Box>()) instanceof Box];
+void definePartialConfig;
+`)).toEqual({ check: [], answer: [true, true] });
+  });
 });
