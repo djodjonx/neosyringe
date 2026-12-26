@@ -9,11 +9,11 @@
     "check": "neosyringe-check"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "0.6.0"
+    "@djodjonx/neosyringe": "0.7.0"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-cli": "0.7.0",
-    "@djodjonx/neosyringe-plugin": "0.9.0",
+    "@djodjonx/neosyringe-cli": "0.7.1",
+    "@djodjonx/neosyringe-plugin": "0.10.0",
     "esbuild": "0.28.2",
     "typescript": "~6.0.3"
   }

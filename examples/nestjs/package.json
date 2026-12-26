@@ -12,7 +12,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "0.6.0",
+    "@djodjonx/neosyringe": "0.7.0",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
     "@nestjs/platform-express": "^12.7.6",
@@ -20,9 +20,9 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-cli": "0.7.0",
-    "@djodjonx/neosyringe-lsp": "0.7.0",
-    "@djodjonx/neosyringe-plugin": "0.9.0",
+    "@djodjonx/neosyringe-cli": "0.7.1",
+    "@djodjonx/neosyringe-lsp": "0.7.1",
+    "@djodjonx/neosyringe-plugin": "0.10.0",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
     "@types/express": "^5.0.6",

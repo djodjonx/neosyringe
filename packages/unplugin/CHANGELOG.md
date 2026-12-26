@@ -1,5 +1,44 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.10.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.9.0...neosyringe-plugin-v0.10.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** check a provider against a token held by a const or an object
+* **plugin:** [MG-54] webpack and Rspack put the errors of a wrong resolve call on the compilation. A build script must read stats.hasErrors() too.
+* **core:** a container reports the refused registrations of the partials it extends
+
+### Bug Fixes
+
+* **core:** a container reports the refused registrations of the partials it extends ([855ec56](https://github.com/djodjonx/neosyringe/commit/855ec56f7457b161e6ef9137f669ab0c28b8da9e))
+* **core:** check a provider against a token held by a const or an object ([b4fc4f1](https://github.com/djodjonx/neosyringe/commit/b4fc4f1a06850e979cae3a20151e042c750379db))
+* **generator:** name a file with its extension where tsc needs it ([e42e214](https://github.com/djodjonx/neosyringe/commit/e42e214139ed695acba98661b0f34917946b03fc))
+* **plugin:** a build prints a refused registration of a partial once ([038718c](https://github.com/djodjonx/neosyringe/commit/038718c8a5517497185c15115f1054817aea89a0))
+* **plugin:** check a resolve call of a dev server with the tsconfig as it is now ([1fc6f38](https://github.com/djodjonx/neosyringe/commit/1fc6f38b4ac6839ddd9fef5c6988adb3507714a5))
+* **plugin:** give each file of a failed transform to the watcher once ([8122aca](https://github.com/djodjonx/neosyringe/commit/8122aca7c80ef46a4900d7c8ce49877cf4734fb7))
+* **plugin:** give the errors of the resolve calls to the webpack or Rspack compilation ([c09c72d](https://github.com/djodjonx/neosyringe/commit/c09c72d2e35d5306ce9709c403a8d6389e6375c8))
+* **plugin:** import linked source by its link when the bundler keeps the links ([7a8f252](https://github.com/djodjonx/neosyringe/commit/7a8f2521b95385ce431e96d2070099240649e9e0))
+* **plugin:** invalidate the containers of every Vite environment when a service changes ([921ab88](https://github.com/djodjonx/neosyringe/commit/921ab883eb46bf00e2af1a5cb52c719261d961e0))
+* **plugin:** keep the containers out of the module cache Vitest writes on the disk ([22764ed](https://github.com/djodjonx/neosyringe/commit/22764ed10a9454355be4b31dddbecc92d971b6e4))
+* **plugin:** read a Vite config that carries no resolve section ([379d2cf](https://github.com/djodjonx/neosyringe/commit/379d2cf633d89e1382e4f4ac850749fa1a667dfc))
+* **plugin:** read again a file a webpack or Rspack watch takes back from a cache ([89e023f](https://github.com/djodjonx/neosyringe/commit/89e023fe63a029305ee9fad2ef4b3ce2733715cf))
+* **plugin:** watch the files of a container whose transform failed ([80d171c](https://github.com/djodjonx/neosyringe/commit/80d171c1c66776eb51d4d84df06913bcf5cd230c))
+* **unplugin:** an incremental tsc writes the files changed during a build NeoSyringe refused ([fd41c38](https://github.com/djodjonx/neosyringe/commit/fd41c38bb250dbb50220310fcc58cdef3614ed61))
+* **unplugin:** build again in webpack and Rspack once a missing imported file is created ([de25536](https://github.com/djodjonx/neosyringe/commit/de25536479318da34baeb9242ff97c0018d99326))
+* **unplugin:** refuse TypeScript 7.1 by name in the tsc transformer ([18ec359](https://github.com/djodjonx/neosyringe/commit/18ec3591f2152e2f8927e1f4cad969a4503d7262))
+* **unplugin:** the editor reads the source when its TypeScript is patched ([0c17d82](https://github.com/djodjonx/neosyringe/commit/0c17d8204d49eed5e5401f462703c63ba21684b8))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.3.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.2
+  * peerDependencies
+    * @djodjonx/neosyringe bumped to 0.7.0
+
 ## [0.9.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.8.0...neosyringe-plugin-v0.9.0) (2026-12-25)
 
 

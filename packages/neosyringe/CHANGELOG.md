@@ -1,5 +1,18 @@
 # @djodjonx/neosyringe
 
+## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.6.0...neosyringe-v0.7.0) (2026-12-26)
+
+
+### Features
+
+* **core:** accept useValue on a property token ([dadf1be](https://github.com/djodjonx/neosyringe/commit/dadf1be70c6a808da835376a56318f7157ce9791))
+
+
+### Bug Fixes
+
+* **core:** answer a class token in both spellings in the built program ([2515d11](https://github.com/djodjonx/neosyringe/commit/2515d11e872b2b1af99aa0bbede2b02733d2946d))
+* **core:** answer both spellings of a class with default type arguments ([2fee827](https://github.com/djodjonx/neosyringe/commit/2fee827b48a7abd005e8e543b0319cdd76e50f9f))
+
 ## [0.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.5.0...neosyringe-v0.6.0) (2026-12-25)
 
 
