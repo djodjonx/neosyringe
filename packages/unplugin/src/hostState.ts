@@ -50,6 +50,8 @@ export interface PluginHost {
   readonly observation: boolean;
   readonly state: SessionState;
   readonly flags: BuildFlags;
+  /** The blocks this build printed: the key of each one -> the module that printed it. */
+  readonly reported: Map<string, string>;
   readonly foldedModules: Map<string, FoldedModule>;
   /**
    * The files that carry a marker or a resolve call, with their text, per bundler environment: buildEnd checks
@@ -110,6 +112,7 @@ export function createHost(options: HostOptions, framework: string): PluginHost 
       transformFailed: false,
       warnedTypeScript: false,
     },
+    reported: new Map(),
     foldedModules: new Map(),
     sourceTexts: new Map(),
     dependents: new Map(),
