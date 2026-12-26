@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -40,9 +40,21 @@ function manifestText(): string {
   });
 }
 
+/** True where one folder answers to two spellings of its name: the default of Windows and of macOS. */
+const IGNORES_CASE = existsSync(tmpdir().toUpperCase()) && existsSync(tmpdir().toLowerCase());
+
+/**
+ * The folder under another spelling than the disk's, as `RUNNER~1` is one of `runneradmin` on a Windows runner: the link and the
+ * consumer are written with it, and the compiler answers the followed file with the spelling of the disk.
+ */
+function respelled(folder: string): string {
+  return path.join(path.dirname(folder), path.basename(folder).toUpperCase());
+}
+
 /** A workspace: the producer (`packages/unit`), a consumer (`packages/app`) with the producer linked into its node_modules. */
-function workspace(producerPackageJson: Record<string, unknown>, nestedEsm = false): { app: string; producer: string } {
-  const root = keep(realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-link-'))));
+function workspace(producerPackageJson: Record<string, unknown>, nestedEsm = false, spell = (folder: string) => folder): { app: string; producer: string } {
+  const made = keep(realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-workspace-link-'))));
+  const root = spell(made);
   const producer = path.join(root, 'packages/unit');
   mkdirSync(path.join(producer, 'dist'), { recursive: true });
   writeFileSync(path.join(producer, 'package.json'), JSON.stringify({ name: '@acme/unit', version: '1.0.0', ...producerPackageJson }));
@@ -156,6 +168,22 @@ describe('workspace link', () => {
 
   it('T10-W12 the TypeScript source of a linked package has one id, whether the compiler keeps the link or follows it', () => {
     const { app, producer } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } });
+    mkdirSync(path.join(producer, 'src'));
+    writeFileSync(path.join(producer, 'src/user.ts'), USER_DTS);
+    const followed = typeId(app, {}, '@acme/unit/src/user');
+    expect(followed).toMatch(/^User_[0-9a-f]{8}$/);
+    expect(typeId(app, { preserveSymlinks: true }, '@acme/unit/src/user')).toBe(followed);
+  });
+
+  it.runIf(IGNORES_CASE)('T10-W13 a root and a link spelled unlike the disk still refuse a linked producer with no manifest', () => {
+    const { app } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } }, false, respelled);
+    const linked = typeId(app, {});
+    expect(linked).toBeInstanceOf(NeoTokenError);
+    expect((linked as NeoTokenError).message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: manifest-absent @acme/unit User');
+  });
+
+  it.runIf(IGNORES_CASE)('T10-W14 a root and a link spelled unlike the disk give linked source the one id', () => {
+    const { app, producer } = workspace({ dependencies: { '@djodjonx/neosyringe': '*' } }, false, respelled);
     mkdirSync(path.join(producer, 'src'));
     writeFileSync(path.join(producer, 'src/user.ts'), USER_DTS);
     const followed = typeId(app, {}, '@acme/unit/src/user');
