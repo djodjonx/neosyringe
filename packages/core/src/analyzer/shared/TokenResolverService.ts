@@ -104,6 +104,17 @@ export class TokenResolverService {
     throw new NeoTokenError('NEO_TOKEN_COLLISION', `NEO_TOKEN_COLLISION: ${previous} <> ${owner}`);
   }
 
+  /**
+   * The id of the class token of the same declaration, for the id of a type with type arguments: `Repo` for `Repo<User>`.
+   * `undefined` for any other id. The field separator of a descriptor is escaped inside its names.
+   */
+  classTokenOf(id: TokenId): TokenId | undefined {
+    const bare = /^((?:(?:\\.|[^\\|])*\|){4})<\d+>\[/.exec(this.descriptors.get(id) ?? '')?.[1];
+    return bare === undefined || !bare.startsWith(`${TOKEN_DESCRIPTOR_SCHEMA}|named|`)
+      ? undefined
+      : `${id.slice(0, id.lastIndexOf('_'))}_${HashUtils.hashDescriptor(bare, this.hashFn)}`;
+  }
+
   /** Canonical descriptor. Same text as `canonicalDescriptorWith`, and nothing is claimed. */
   describeType(type: TypeRef): string {
     return canonicalDescriptorWith(this.syntax, this.semantics, type, this.root);

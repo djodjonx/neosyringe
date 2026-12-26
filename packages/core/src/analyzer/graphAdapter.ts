@@ -30,7 +30,7 @@ import { HashUtils } from './shared/HashUtils';
 import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
-import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch } from './shared/aliasLinks';
+import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch, classProvides } from './shared/aliasLinks';
 import { ClassImports } from './shared/classImports';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
@@ -752,7 +752,7 @@ export class GraphAdapter {
     const providerInstanceType = constructSignatures[0] !== undefined ? semantics.returnTypeOf(constructSignatures[0]) : providerType;
     if (!providerInstanceType) return;
 
-    if (semantics.isAssignable(providerInstanceType, tokenType)) return;
+    if (classProvides(semantics, providerInstanceType, tokenType)) return;
     this.pushError(graph, {
       type: 'type-mismatch',
       message: `Type mismatch: Provider '${semantics.typeText(providerInstanceType)}' is not assignable to token type '${semantics.typeText(tokenType)}'.`,

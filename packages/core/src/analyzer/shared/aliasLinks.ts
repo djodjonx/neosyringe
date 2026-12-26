@@ -39,6 +39,18 @@ export function valueTypeOfToken(
   return signature === undefined ? undefined : semantics.returnTypeOf(signature);
 }
 
+/**
+ * True when an instance of a provider class has the type of the token. The compiler hands a class with its type parameters free
+ * (`Repo<T>`): such a class provides every form of itself (`Repo<User>`), which `isAssignable` alone refuses.
+ */
+export function classProvides(semantics: Semantics, instance: TypeRef, expected: TypeRef): boolean {
+  if (semantics.isAssignable(instance, expected)) return true;
+  const symbol = semantics.symbolOfType(instance);
+  const free = semantics.typeArgumentsOf(instance);
+  return symbol !== undefined && symbol === semantics.symbolOfType(expected)
+    && free.length > 0 && free.every((argument) => semantics.typeIs(argument, 'typeParameter'));
+}
+
 /** The two type names of an alias whose target does not have the value of its token, or `undefined` when it does. */
 export function aliasTypeMismatch(
   syntax: Syntax,
