@@ -29,6 +29,8 @@ A container resolves services, starts the async ones and is destroyed. `defineBu
 
 **Example**
 
+`UserService` stands for any class of your application.
+
 ```ts
 const container = defineBuilderConfig({ injections: [{ token: UserService }] });
 
@@ -134,6 +136,8 @@ Deprecated. `AsyncContainer` adds no method: it aliases `CoreContainer`, so a co
 
 **Example**
 
+`Database` stands for a class with an async factory.
+
 ```ts
 const container: AsyncContainer = defineBuilderConfig({ injections: [{ token: Database }] });
 
@@ -169,6 +173,8 @@ A builder with a literal, non-empty `scopeInputs` is the model of its scopes, no
 `Profile`, `ContainerTemplate` and `BoundContainer` are exported. `BoundCore` and `FullMembers` are not exported: they only name what the two profiles share.
 
 **Example**
+
+`requestToken` is the interface token of the current request, and `retries` a property token for a number of attempts.
 
 ```typescript
 const requests = defineBuilderConfig({
@@ -282,9 +288,13 @@ NEO_INIT_OPTIONS_CONFLICT: [App] initialize() is running with another signal
 
 `FactoryContext.signal` is the signal of the initialization the factory runs for. It aborts with the same reason as your signal, and with a `NEO_CONTAINER_DESTROYED` error when `destroy()` is called while the factory runs. Pass it to whatever the factory waits on:
 
+In the first sample, `clientToken` is the token of an API client, `Client` its class and `work` an async function that loads its configuration and stops on the signal.
+
 <<< @/../examples/new-api/concurrency.ts#signal
 
 A factory reads the other services it needs from the same context:
+
+In the second, `ILoggedConfig` is a configuration that holds a logger, `ILogger` the logger interface and `ConsoleLogger` the class behind it.
 
 <<< @/../examples/new-api/factories.ts#typed-factory
 

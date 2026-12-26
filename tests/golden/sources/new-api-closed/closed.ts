@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 interface Middleware {
   name: string;
 }
@@ -20,7 +21,6 @@ interface Banner {
   title: string;
 }
 
-// #region container
 const middleware = useInterface<Middleware>();
 const pipeline = useInterface<Pipeline>();
 const worker = useInterface<Worker>();

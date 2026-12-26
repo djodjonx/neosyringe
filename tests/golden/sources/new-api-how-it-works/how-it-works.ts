@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region services
 interface Logger {
   log(message: string): string;
 }
@@ -19,6 +20,7 @@ class ApiService {
 }
 
 const logger = useInterface<Logger>();
+// #endregion services
 
 // #region container
 // You write this. The build plugin replaces the call with a generated container class.

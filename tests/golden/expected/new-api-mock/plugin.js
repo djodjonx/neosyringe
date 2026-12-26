@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region containers
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -30,7 +31,6 @@ class FakeLogger implements Logger {
   }
 }
 
-// #region containers
 // The consumer under test: it keeps the Logger it was built with.
 export class Service {
   constructor(readonly logger: Logger) {}

@@ -21,6 +21,7 @@ import type { ObservationTarget } from './observation';
 import type { ManagedScope } from './scope';
 import { auditToken, MemoryAudit } from './shared/kit';
 
+// #region app
 // The I/O of this process: one probe, one set of holds. A bundle holds one pilot, so this module-level value is the pilot's.
 // -- Shared helpers --
 type __NeoSharedSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
@@ -139,7 +140,6 @@ const pool = "Pool_51384877";
 const transaction = "Transaction_1d978695";
 const hook = "RequestHook_ab114bd0";
 
-// #region app
 // The application: built once, shared by every request. Its pool is an async factory, so `initialize()` waits for it.
 
 import type { Probe as __neo_Type_Probe } from './domain';

@@ -1,5 +1,6 @@
 import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region extends
 interface ILogger {
   log(message: string): string;
 }
@@ -10,7 +11,6 @@ class ConsoleLogger implements ILogger {
   }
 }
 
-// #region extends
 const loggingConfig = definePartialConfig({
   injections: [{ token: useInterface<ILogger>(), provider: ConsoleLogger }],
 });
@@ -30,6 +30,7 @@ export const container = defineBuilderConfig({
 });
 // #endregion extends
 
+// #region expects
 interface ICache {
   hit(): string;
 }
@@ -40,7 +41,6 @@ class MemoryCache implements ICache {
   }
 }
 
-// #region expects
 export const sharedKernel = defineBuilderConfig({
   name: 'SharedKernel',
   injections: [{ token: useInterface<ICache>(), provider: MemoryCache }],

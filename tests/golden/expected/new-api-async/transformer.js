@@ -106,7 +106,6 @@ function __neoSharedLease(policy, label, host, read, hostSignal) {
         expire: () => { expired = true; },
     };
 }
-// #region container
 const config = "Config_ad90fe32";
 const client = "Client_6e2bdd07";
 let disposed = 0;

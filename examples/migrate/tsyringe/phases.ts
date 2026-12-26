@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { container as legacyContainer } from 'tsyringe';
 import { declareContainerTokens, defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region services
 class ServiceA {
   readonly origin = 'ServiceA';
 }
@@ -19,6 +20,7 @@ interface BPort {
 class NewServiceD {
   constructor(readonly b: BPort) {}
 }
+// #endregion services
 
 // #region phase-1
 // Phase 1: bridge everything. Nothing moves yet.

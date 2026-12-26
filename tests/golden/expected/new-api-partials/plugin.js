@@ -1,5 +1,6 @@
 import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region extends
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -24,7 +25,6 @@ class ConsoleLogger implements ILogger {
   }
 }
 
-// #region extends
 const loggingConfig = /* @__PURE__ */ definePartialConfig({
   injections: [{ token: "ILogger_54f51355", provider: ConsoleLogger }],
 });
@@ -235,6 +235,7 @@ interface NeoContainer_a116ab693a50eed5d7253f5f extends NeoContainer_a116ab693a5
 export const container = /* @__PURE__ */ new (NeoContainer_a116ab693a50eed5d7253f5f.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_a116ab693a50eed5d7253f5f))("PartialsApp");
 // #endregion extends
 
+// #region expects
 interface ICache {
   hit(): string;
 }
@@ -245,7 +246,6 @@ class MemoryCache implements ICache {
   }
 }
 
-// #region expects
 
 
 

@@ -1,5 +1,6 @@
 import { defineBuilderConfig, type Container, type CoreContainer } from '@djodjonx/neosyringe';
 
+// #region profiles
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -18,7 +19,6 @@ class Counter {
   value = 0;
 }
 
-// #region profiles
 // Default: the full profile. `override`, `clearOverrides` and `on` are in the type.
 
 

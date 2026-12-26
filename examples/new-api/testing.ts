@@ -1,6 +1,7 @@
 /// <reference lib="esnext.disposable" />
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region setup
 interface Mailer {
   send(to: string): string;
 }
@@ -29,7 +30,6 @@ class Welcome {
   }
 }
 
-// #region smallest
 const mailer = useInterface<Mailer>();
 const sms = useInterface<Sms>();
 
@@ -37,7 +37,9 @@ export const container = defineBuilderConfig({
   name: 'TestedApp',
   injections: [{ token: mailer, provider: SmtpMailer }, { token: sms, provider: TwilioSms }, { token: Welcome }],
 });
+// #endregion setup
 
+// #region smallest
 // Build with `testOverrides: true`. Await the override, then resolve: the consumer is rebuilt around the mock.
 export async function smallest(): Promise<string> {
   await container.override(mailer, () => ({ send: (to: string) => `fake:${to}` }));

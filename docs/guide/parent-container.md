@@ -37,7 +37,7 @@ A service the child registers must find every dependency in the child or in a pa
 
 ## Override a parent token
 
-Registering a token the parent already holds is a build error:
+Registering a token the parent already holds is a build error. In the blocks below, `ILogger` is a logger interface, as in [Splitting the config](./partials.md):
 
 ```ts
 const parent = defineBuilderConfig({

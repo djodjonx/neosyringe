@@ -1,5 +1,6 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
+// #region container
 class Logger {
   readonly kind = 'logger';
 }
@@ -8,7 +9,6 @@ class RequestContext {
   readonly kind = 'context';
 }
 
-// #region container
 export const container = defineBuilderConfig({
   name: 'LifecycleApp',
   injections: [

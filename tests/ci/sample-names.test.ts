@@ -99,7 +99,6 @@ describe('names of the samples', () => {
 /** The pages another line owns, still red. Part 2 of #554 empties this list. */
 const LATER: Readonly<Record<string, '#554'>> = {
   'docs/api/errors.md': '#554',
-  'docs/guide/resolving.md': '#554',
   'docs/guide/upgrading.md': '#554',
 };
 
@@ -129,8 +128,12 @@ describe('names of the samples of every page', () => {
       'docs/guide/relative.md': lines('[the worker](./shown.md#worker)', '', run),
       'docs/guide/absolute.md': lines('[the worker](/guide/shown)', '', run),
       'docs/guide/shown.md': '<<< @/../examples/made/run.mjs',
+      // A linked page that declares the same name elsewhere shows another `Worker`, not the one of the file.
+      'docs/guide/elsewhere.md': lines('[a worker](./other.md)', '', '```js', 'const known = 2;', '```', '', run),
+      'docs/guide/other.md': lines('```js', 'const Worker = 2;', '```'),
     });
     expect(pageProblems('docs/guide/made.md', read)).toEqual(['docs/guide/made.md: Worker of examples/made/run.mjs']);
+    expect(pageProblems('docs/guide/elsewhere.md', read)).toEqual(['docs/guide/elsewhere.md: Worker of examples/made/run.mjs']);
     for (const fine of ['docs/api/made.md', 'docs/recipes/made.md', 'docs/guide/relative.md', 'docs/guide/absolute.md']) {
       expect(pageProblems(fine, read), fine).toEqual([]);
     }
@@ -175,9 +178,17 @@ describe('names of the samples of every page', () => {
   });
 
   it('fragment fence names are read', () => {
+    const registration = "import { useInterface } from '@djodjonx/neosyringe';";
     const read = made({
       'docs/api/made.md': lines('```ts', '{ token: TokenX, provider: ProviderY }', '```', '', '```mts', 'resolve<T>(token: Key<T>): Answer<T>', '```'),
+      // Fragments beside statements: a property name stays a property name.
+      'docs/api/beside.md': lines('```ts', registration, '', '{ token: TokenX, provider: ProviderY }, // one', '{', '  token: KeyZ,', '  scoped: true', '}', '', 'const kept = 1;', '```'),
     });
+    expect(pageProblems('docs/api/beside.md', read)).toEqual([
+      'docs/api/beside.md: TokenX of the fence of line 1',
+      'docs/api/beside.md: ProviderY of the fence of line 1',
+      'docs/api/beside.md: KeyZ of the fence of line 1',
+    ]);
     expect(pageProblems('docs/api/made.md', read)).toEqual([
       'docs/api/made.md: TokenX of the fence of line 1',
       'docs/api/made.md: ProviderY of the fence of line 1',

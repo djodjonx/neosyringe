@@ -21,6 +21,7 @@ import type { ObservationTarget } from './observation';
 import type { ManagedScope } from './scope';
 import { auditToken, MemoryAudit } from './shared/kit';
 
+// #region app
 // The I/O of this process: one probe, one set of holds. A bundle holds one pilot, so this module-level value is the pilot's.
 export const pilotPorts = createPorts();
 
@@ -31,7 +32,6 @@ const pool = useInterface<Pool>();
 const transaction = useInterface<Transaction>();
 const hook = useInterface<RequestHook>();
 
-// #region app
 // The application: built once, shared by every request. Its pool is an async factory, so `initialize()` waits for it.
 export const app = defineBuilderConfig({
   name: 'PilotApp',

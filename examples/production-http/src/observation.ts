@@ -1,13 +1,13 @@
 import { observationChannel } from '@djodjonx/neosyringe';
 import type { ObservationChannel, ObservationSink, ObservationSnapshot, ObserveOptions } from '@djodjonx/neosyringe';
 
+// #region observation
 /** What the pilot needs of a scope or a container: the two members a build with the `observation` option adds. */
 export interface ObservationTarget {
   observe?(sink: ObservationSink, options?: ObserveOptions): () => void;
   stateSnapshot?(): ObservationSnapshot;
 }
 
-// #region observation
 /**
  * Forwards the events of the tree `target` belongs to into `channel` (a Node `diagnostics_channel` channel, or any object
  * with `publish`). Returns the function that stops it. A build without the `observation` option has no `observe`: nothing

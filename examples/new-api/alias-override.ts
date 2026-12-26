@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region services
 interface Logger {
   log(message: string): string;
 }
@@ -22,6 +23,7 @@ export const container = defineBuilderConfig({
   name: 'AliasOverrideApp',
   injections: [{ token: ConsoleLogger }, { token: logger, useExisting: ConsoleLogger }],
 });
+// #endregion services
 
 export async function run() {
   // #region alias

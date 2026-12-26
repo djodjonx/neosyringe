@@ -1,3 +1,4 @@
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -35,7 +36,6 @@ class OrderService {
         this.logger = logger;
     }
 }
-// #region container
 const logger = "Logger_e2e587d3";
 class NeoServiceNotFoundError_95bd6cf17ece1470eafa22fb extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }

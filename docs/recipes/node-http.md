@@ -11,6 +11,10 @@ Requirements:
 
 The application container is built once and shared by every request. The request container declares `useContainer` on the application and `scopeInputs`, so each scope is bound to the request it serves (see [scope inputs](/guide/scopes#scope-inputs)). A scope owns what it builds and borrows the request and everything the application owns. A service registered only in the application keeps the application's instance; register it in the request container too to rewire it.
 
+<<< @/../examples/production-http/src/domain.ts
+
+`createPorts`, `MockPool`: fake I/O. `Audit`, `auditToken`, `MemoryAudit`: a shared audit service.
+
 <<< @/../examples/production-http/src/container.ts#app
 
 <<< @/../examples/production-http/src/container.ts#requests
@@ -38,6 +42,8 @@ The helpers ask a scope for `initialize` and `destroy` only, so they work on the
 
 <<< @/../examples/production-http/src/http.ts#scoped-http
 
+`own` marks an adapter listener.
+
 - `create(request)` binds the `scopeInputs` for this request. `run` resolves only when the response and any streaming pipeline are finished.
 - A request is cancelled when `request.aborted` is true or the response closes before it finished. The signal aborts with `HTTP request aborted`.
 - A handler error goes to `report`. A `report` that throws changes neither the response nor the error of the application.
@@ -46,6 +52,8 @@ The helpers ask a scope for `initialize` and `destroy` only, so they work on the
 ## 4. Start, drain and stop
 
 <<< @/../examples/production-http/src/app.ts#start
+
+`start` also uses `handleRequest` (serves), `listen` (opens the port), `bindRequest` and `bindObserver` (make scopes), `requestOf` (reads headers), `noted` (logs), `settledBefore` (waits) and `noop`; `PilotOptions`, `Pilot`, `ShutdownOptions`, `DrainResult` are its types.
 
 `drain({ deadline })` stops accepting, then waits for the handlers, each of which includes the close of its scope. When the `deadline` signal aborts, it closes the connections and the handlers see their signal abort. The result is `{ completed: true, pending: 0 }` after a clean drain and `{ completed: false, pending }` when it gave up.
 

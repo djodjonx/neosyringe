@@ -1,3 +1,4 @@
+// #region containers
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -23,7 +24,6 @@ class FakeLogger {
         return 'fake';
     }
 }
-// #region containers
 // The consumer under test: it keeps the Logger it was built with.
 export class Service {
     logger;

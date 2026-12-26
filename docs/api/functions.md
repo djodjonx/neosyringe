@@ -63,6 +63,8 @@ If the host builder does not provide a token declared in `expects`, the analyzer
 
 **Example**
 
+`ILogger`, `ICacheClient` and `ITokenService` are interfaces of your application, and `Login` and `Register` services of the user module.
+
 ```ts
 import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
 
@@ -191,6 +193,8 @@ Declares the tokens that a legacy container provides, so the build can check a d
 | `container` | `unknown` | The legacy container instance |
 
 **Example**
+
+`NewService` is a class you add, which needs the services tsyringe still builds.
 
 ```ts
 import { declareContainerTokens, defineBuilderConfig } from '@djodjonx/neosyringe';

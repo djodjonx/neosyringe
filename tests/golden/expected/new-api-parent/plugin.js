@@ -1,5 +1,6 @@
 import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 
+// #region container
 // -- Shared helpers --
 function __neoSharedFormatToken(token: unknown): string {
     if (typeof token === 'function') return token.name || '(anonymous)';
@@ -38,7 +39,6 @@ class OrderService {
   constructor(readonly logger: Logger) {}
 }
 
-// #region container
 const logger = "Logger_e2e587d3";
 
 // The parent owns the logger. Both modules ask it, so both get the same instance.
