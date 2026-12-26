@@ -266,9 +266,10 @@ async function serverRoute(dir: string, command: string, args: string[]): Promis
   }
 }
 
+// The installed projects under `scratch` take longer than the default hook timeout to remove.
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
-});
+}, MINUTES);
 
 describe('framework examples on the packed packages of the commit', () => {
   it('nestjs passes its tests and npm run build (nest build) on the archives', { timeout: MINUTES }, () => {
