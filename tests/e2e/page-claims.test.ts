@@ -50,22 +50,25 @@ export const ${variable} = defineBuilderConfig({ name: '${name}', injections: [{
 `;
 
 describe('what the pages say of the build', () => {
-  it('a container name is unique in one file, and free across files', () => {
+  it('a container name is unique in its file', () => {
     const oneFile = check({ 'a.ts': `${container('Same', 'a')}${container('Same', 'b').split('\n').slice(1).join('\n')}` });
     expect(oneFile.text).toContain('NEO_DUPLICATE_PROVIDER');
     const said = "Duplicate container name 'Same' in this file.";
     expect(oneFile.text).toContain(said);
-    expect(check({ 'a.ts': container('Same', 'a'), 'b.ts': container('Same', 'b') }).status, 'two files').toBe(0);
 
     const page = read('docs/guide/multi-containers.md');
     expect(page).toContain(said.replace("'Same'", "'UserModule'"));
     expect(page).toContain('](/api/errors#neo-duplicate-provider)');
     expect(page).not.toContain('Nothing checks the name');
-    const sentences = page.split(/(?<=\.)\s+/);
-    expect(sentences.filter((sentence) => /two files may share a name/i.test(sentence))).toHaveLength(1);
     const [usage = ''] = read('packages/neosyringe/USAGE.md').split('\n').filter((line) => line.startsWith('- **Multiple containers in one file'));
     expect(usage).toContain('unique in its file');
     expect(usage).not.toContain('has no effect on correctness');
+  });
+
+  it('two files may share a container name', () => {
+    expect(check({ 'a.ts': container('Same', 'a'), 'b.ts': container('Same', 'b') }).status, 'two files').toBe(0);
+    const sentences = read('docs/guide/multi-containers.md').split(/(?<=\.)\s+/);
+    expect(sentences.filter((sentence) => /two files may share a name/i.test(sentence))).toHaveLength(1);
   });
 
   it('the pages name the tokens useValue takes', () => {
