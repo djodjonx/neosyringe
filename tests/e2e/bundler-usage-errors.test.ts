@@ -57,6 +57,8 @@ const APP = "import { useB } from './use';\nexport const app = useB();\n";
 const USE = "import { container } from './container';\nimport { B } from './services';\nexport const useB = () => container.resolve(B).b();\n";
 const MISSING = "NEO_MISSING_PROVIDER: 'B' is not in container 'App'";
 const FILES = { 'app.ts': APP, 'use.ts': USE, 'services.ts': SERVICES, 'container.ts': container('A', 'B') };
+/** A container of the project itself: no module of this build names NeoSyringe. */
+const PLAIN = 'export const container = { resolve: (token: new () => { b: () => number }) => new token() };\n';
 
 const dirs: string[] = [];
 const closing: (() => Promise<void>)[] = [];
@@ -130,12 +132,12 @@ const DEADLINE_MS = 20_000;
  * A watch build. `until` writes the files again, each time with another mark, until a build gives a result `accepts`
  * takes: a write made before the watcher sees the file is lost.
  */
-function watchBuild(kind: Kind, dir: string): {
+function watchBuild(kind: Kind, dir: string, extra?: object): {
   first: () => Promise<Result>;
   quiet: () => Promise<void>;
   until: (files: Record<string, string>, accepts: (result: Result) => boolean) => Promise<Result>;
 } {
-  const compiler = compilerOf(kind, dir);
+  const compiler = compilerOf(kind, dir, extra);
   const results: Result[] = [];
   const watching = compiler.watch({ aggregateTimeout: 20 }, (error, stats) => results.push(resultOf(error, stats)));
   closing.push(() => new Promise((resolve) => watching.close(() => compiler.close(() => resolve()))));
@@ -196,6 +198,27 @@ for (const kind of KINDS) {
       const watch = watchBuild(kind, dir);
       expectMissing(await watch.first());
       expect(clean(await watch.until({ 'app.ts': 'export const app = 1;\n' }, clean))).toBe(true);
+    }, 60_000);
+
+    it('a watch build reports them again once a module imports the file again', async () => {
+      const dir = project({ ...FILES, 'container.ts': container('A') });
+      const watch = watchBuild(kind, dir);
+      expectMissing(await watch.first());
+      expect(clean(await watch.until({ 'app.ts': 'export const app = 1;\n' }, clean))).toBe(true);
+      await watch.quiet();
+      // The bundler takes use.ts back from its memory: no loader reads it again.
+      expectMissing(await watch.until({ 'app.ts': APP }, (result) => !clean(result)));
+    }, 60_000);
+
+    it('a watch build on a cache of the disk reports them once a module becomes a container', async () => {
+      const dir = project({ ...FILES, 'container.ts': PLAIN });
+      const cache = caches[kind](dir);
+      expect(await build(kind, dir, cache)).toEqual({ fatal: undefined, errors: [] });
+      const watch = watchBuild(kind, dir, cache);
+      expect(clean(await watch.first())).toBe(true);
+      await watch.quiet();
+      // use.ts comes from the cache in every build of this watch.
+      expectMissing(await watch.until({ 'container.ts': container('A') }, (result) => !clean(result)));
     }, 60_000);
 
     it('a watch build that starts on a refused container builds it again once a file it reads is right', async () => {
