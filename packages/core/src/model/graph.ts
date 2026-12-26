@@ -421,6 +421,14 @@ export interface DependencyNode {
   optionalDependencies?: Set<TokenId>;
 }
 
+/** The other spelling of a token: see {@link DependencyGraph.otherSpellings}. */
+export interface OtherSpelling {
+  /** The class a token registered by its interface key also answers. */
+  classToken?: ClassReference;
+  /** `classToken` is declared after the container, in its file: the output reads it only when a token misses. */
+  late?: true;
+}
+
 /**
  * Complete dependency graph for a container configuration.
  */
@@ -555,7 +563,7 @@ export interface DependencyGraph<E = AnalysisError> {
    * by one of `Foo` and `useInterface<Foo>()` and named by the other. `classToken` is the class a token registered by its
    * interface key also answers; without it, the token is registered by its class and also answers its interface key.
    */
-  otherSpellings?: Map<TokenId, { classToken?: ClassReference }>;
+  otherSpellings?: Map<TokenId, OtherSpelling>;
 
   sourceFileName?: string;
 }

@@ -1,6 +1,6 @@
 import type { NodeRef, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
 import type { ProgramView } from '../../compiler';
-import type { ClassReference, DependencyGraph, TokenId } from '../../model/graph';
+import type { DependencyGraph, OtherSpelling, TokenId } from '../../model/graph';
 import { ClassImports } from '../shared/classImports';
 import { literalTokenList } from '../shared/literalTokenList';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
@@ -8,7 +8,7 @@ import { isIn, isKind } from '../shared/nodeKinds';
 import { createClassReferences, declarationNodes } from '../shared/plainFacts';
 import { child, children } from '../shared/syntaxReads';
 import { TokenResolverService } from '../shared/TokenResolverService';
-import { mayResolveTokens, resolutionKind, textCallsResolve } from './resolutionUsages';
+import { detachedResolutionKind, mayResolveTokens, resolutionKind } from './resolutionUsages';
 
 /** A class a resolve of the program names by the class, and the file that does. */
 interface NamedClass {
@@ -27,16 +27,24 @@ function classOf(view: ProgramView, type: ReturnType<ProgramView['semantics']['t
   return symbol !== undefined && view.semantics.symbolIs(symbol, 'class') ? symbol : undefined;
 }
 
-/** The expressions of one `resolve`, `resolveAll` or `resolveMany` call that name a token. */
-function tokensOfCall(view: ProgramView, call: NodeRef): readonly NodeRef[] {
+/** Which read a call makes: of a container or a factory context, or of a function taken off one. */
+function kindOfCall(view: ProgramView, call: NodeRef): ReturnType<typeof detachedResolutionKind> {
   const { syntax, semantics } = view;
   const callee = child(syntax, call, 'expression');
-  if (!isKind(syntax, callee, 'PropertyAccessExpression')) return [];
-  const kind = resolutionKind(syntax, callee);
-  const [argument] = children(syntax, call, 'arguments');
+  if (isKind(syntax, callee, 'Identifier')) return detachedResolutionKind(syntax, semantics.typeAt(callee), semantics);
+  if (!isKind(syntax, callee, 'PropertyAccessExpression')) return undefined;
   const receiver = child(syntax, callee, 'expression');
-  if (!kind || !argument || !receiver || !isIn(syntax, argument, 'Expression')) return [];
-  if (!mayResolveTokens(syntax, semantics.typeAt(receiver), semantics)) return [];
+  if (!receiver || !mayResolveTokens(syntax, semantics.typeAt(receiver), semantics)) return undefined;
+  return resolutionKind(syntax, callee);
+}
+
+/** The expressions of one `resolve`, `resolveAll` or `resolveMany` call that name a token. */
+function tokensOfCall(view: ProgramView, call: NodeRef): readonly NodeRef[] {
+  const { syntax } = view;
+  const [argument] = children(syntax, call, 'arguments');
+  if (!argument || !isIn(syntax, argument, 'Expression')) return [];
+  const kind = kindOfCall(view, call);
+  if (!kind) return [];
   if (kind !== 'resolveMany') return [argument];
   const list = literalTokenList(syntax, argument);
   return list.kind === 'dynamic' ? [] : list.elements;
@@ -46,9 +54,8 @@ function tokensOfCall(view: ProgramView, call: NodeRef): readonly NodeRef[] {
  * Reads every file of the program, not only those the view lists: a resolve can be written in a file the container does not
  * import. A call the token service cannot read adds nothing: what is wrong with it is reported where it is analyzed.
  */
-function collect(view: ProgramView, root: string): ProgramSpellings {
+function collect(view: ProgramView, tokens: TokenResolverService): ProgramSpellings {
   const { syntax, semantics } = view;
-  const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
   const found: ProgramSpellings = { interfaces: new Set(), classes: new Map() };
 
   const interfaceSpelling = (call: NodeRef): void => {
@@ -76,7 +83,8 @@ function collect(view: ProgramView, root: string): ProgramSpellings {
   for (const file of view.projectFiles?.() ?? view.sourceFiles()) {
     if (syntax.hasFact(file, 'isDeclarationFile') || syntax.fileNameOf(file).includes('/node_modules/')) continue;
     const text = syntax.textOf(view.rootOf(file));
-    if (!text.includes('useInterface') && !textCallsResolve(text)) continue;
+    // `resolve` alone: a function taken off a context is called under its own name, or under a new one.
+    if (!text.includes('useInterface') && !text.includes('resolve')) continue;
     const visit = (node: NodeRef): void => {
       if (isKind(syntax, node, 'CallExpression')) {
         attempt(() => {
@@ -100,15 +108,20 @@ function isAmbient(syntax: Syntax, declaration: NodeRef): boolean {
   return false;
 }
 
-/** True when `declaration` is bound, under its name, where the container of `graph` is written, and before it. */
-function boundBeforeContainer(syntax: Syntax, declaration: NodeRef, graph: DependencyGraph<unknown>): boolean {
+/**
+ * Where `declaration` is bound for the container of `graph`, in its file: before it, after it (`late`: not initialized yet when
+ * the container is built), or not at all.
+ */
+function placeOf(syntax: Syntax, declaration: NodeRef, graph: DependencyGraph<unknown>): 'before' | 'late' | undefined {
   const at = graph.variableStatementStart;
-  if (at === undefined || syntax.fileNameOf(syntax.sourceFileOf(declaration)) !== graph.sourceFileName) return false;
+  if (at === undefined || syntax.fileNameOf(syntax.sourceFileOf(declaration)) !== graph.sourceFileName) return undefined;
   const holder = syntax.parentOf(declaration);
-  if (!holder || syntax.spanOf(declaration).start >= at) return false;
-  if (syntax.is(holder, 'SourceFile')) return true;
-  const span = syntax.spanOf(holder);
-  return span.start <= at && at < span.end;
+  if (!holder) return undefined;
+  if (!syntax.is(holder, 'SourceFile')) {
+    const span = syntax.spanOf(holder);
+    if (at < span.start || at >= span.end) return undefined;
+  }
+  return syntax.spanOf(declaration).start < at ? 'before' : 'late';
 }
 
 /**
@@ -118,24 +131,25 @@ function boundBeforeContainer(syntax: Syntax, declaration: NodeRef, graph: Depen
 export function createOtherSpellings(view: ProgramView, root: string): <G extends DependencyGraph<unknown>>(graph: G) => G {
   const { syntax, semantics } = view;
   let spellings: ProgramSpellings | undefined;
+  const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
   const classes = createClassReferences(syntax, semantics, root);
-  const imports = new ClassImports(syntax, semantics, classes, (symbol) => symbol);
+  const imports = new ClassImports(syntax, semantics, classes, (symbol) => tokens.resolveSymbol(symbol));
 
-  const usableClass = (named: NamedClass, graph: DependencyGraph<unknown>): ClassReference | undefined => {
+  const usableClass = (named: NamedClass, graph: DependencyGraph<unknown>): OtherSpelling | undefined => {
     const [declaration] = declarationNodes(semantics, named.symbol);
     if (!declaration || isAmbient(syntax, declaration)) return undefined;
     const reference = imports.ofParent(named.symbol, named.usedIn);
     if (reference.generic || reference.global) return undefined;
-    const inContainerFile = reference.path === graph.sourceFileName;
-    if (inContainerFile && boundBeforeContainer(syntax, declaration, graph)) return reference;
-    // An importable class declared after the container, in its file, is not initialized when the container is built.
-    return inContainerFile || reference.unimportable ? undefined : reference;
+    if (reference.path !== graph.sourceFileName) return reference.unimportable ? undefined : { classToken: reference };
+    const place = placeOf(syntax, declaration, graph);
+    if (!place) return undefined;
+    return place === 'late' ? { classToken: reference, late: true } : { classToken: reference };
   };
 
   return <G extends DependencyGraph<unknown>>(graph: G): G => {
-    spellings ??= collect(view, root);
+    spellings ??= collect(view, tokens);
     const { interfaces, classes: named } = spellings;
-    const other = new Map<TokenId, { classToken?: ClassReference }>();
+    const other = new Map<TokenId, OtherSpelling>();
     const add = (id: TokenId, byInterface: boolean): void => {
       if (other.has(id)) return;
       if (!byInterface) {
@@ -143,8 +157,8 @@ export function createOtherSpellings(view: ProgramView, root: string): <G extend
         return;
       }
       const use = named.get(id);
-      const classToken = use && usableClass(use, graph);
-      if (classToken) other.set(id, { classToken });
+      const spelling = use && usableClass(use, graph);
+      if (spelling) other.set(id, spelling);
     };
     // The registrations of this container first: they say how its own tokens are keyed, whatever its parents do.
     for (const [id, node] of graph.nodes) add(id, node.service.isInterfaceToken === true);

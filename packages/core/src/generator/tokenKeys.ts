@@ -34,22 +34,35 @@ export interface OtherSpelledToken {
   id: TokenId;
   primary: string;
   other: string;
+  /** `other` is a class that is not initialized yet when the container is built. */
+  late?: true;
+}
+
+/**
+ * The test of `token` against the other key. A late class is read only for a token that is a function: a string token read
+ * before the class is declared must not touch it.
+ */
+export function isOtherKey({ other, late }: OtherSpelledToken): string {
+  return late ? `typeof token === 'function' && token === ${other}` : `token === ${other}`;
 }
 
 export function otherSpelledTokens(graph: DependencyGraph, getImport: GetImport, getForeignImport: GetImport): OtherSpelledToken[] {
   const found: OtherSpelledToken[] = [];
-  for (const [id, { classToken }] of graph.otherSpellings ?? []) {
+  for (const [id, { classToken, late }] of graph.otherSpellings ?? []) {
     const node = graph.nodes.get(id) ?? graph.multiNodes?.get(id)?.[0];
     // A pruned registration has no key to answer.
     if (!node && !graph.parentResolvableTokens?.has(id) && !graph.parentClassTokens?.has(id)) continue;
     const primary = node ? resolveTokenKey(node.service, getImport) : parentTokenKey(graph, id, getForeignImport);
     const other = classToken ? getForeignImport(classToken) : JSON.stringify(id);
-    if (primary !== other) found.push({ id, primary, other });
+    if (primary !== other) found.push({ id, primary, other, ...(late ? { late } : {}) });
   }
   return found;
 }
 
-/** The statements that read `token` again by its primary key, each on a line of its own. Empty without a token. */
+/**
+ * The statements that read `token` again by its primary key, each on a line of its own. Empty without a token. A late class
+ * comes last: a token another line answers does not reach it.
+ */
 export function forwardingLines(tokens: readonly OtherSpelledToken[], method: string): string {
-  return tokens.map(({ primary, other }) => `\n    if (token === ${other}) return this.${method}(${primary});`).join('');
+  return [...tokens].sort((left, right) => Number(left.late ?? false) - Number(right.late ?? false)).map((token) => `\n    if (${isOtherKey(token)}) return this.${method}(${token.primary});`).join('');
 }

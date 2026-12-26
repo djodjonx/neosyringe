@@ -1,4 +1,5 @@
-import { otherSpelledTokens, parentTokenKey, resolveTokenKey } from './tokenKeys';
+import { isOtherKey, otherSpelledTokens, parentTokenKey, resolveTokenKey } from './tokenKeys';
+import type { OtherSpelledToken } from './tokenKeys';
 import type { ClassReference, DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
 import { getSimpleName } from '../model/tokenName';
 import {
@@ -323,10 +324,10 @@ function factoryAllowList(
   graph: DependencyGraph,
   getImport: GetImport,
   getForeignImport: GetImport,
-): { entries: Array<[string, boolean]>; skipWarm: Map<string, boolean>; locals: Map<string, TokenId>; seconds: Map<string, [string, boolean]> } {
+): { entries: Array<[string, boolean]>; skipWarm: Map<string, boolean>; locals: Map<string, TokenId>; seconds: Map<string, [OtherSpelledToken, boolean]> } {
   const spelled = otherSpelledTokens(graph, getImport, getForeignImport);
   // By primary key: the other spelling of a declared dependency, which its context answers too.
-  const seconds = new Map<string, [string, boolean]>();
+  const seconds = new Map<string, [OtherSpelledToken, boolean]>();
   const flags = new Map<string, boolean>();
   const skipWarm = new Map<string, boolean>();
   const locals = new Map<string, TokenId>();
@@ -336,8 +337,8 @@ function factoryAllowList(
     const previous = flags.get(key);
     const allFlag = previous || dep.all;
     flags.set(key, allFlag);
-    const other = spelled.find((token) => token.id === dep.tokenId)?.other;
-    if (other !== undefined) seconds.set(key, [other, allFlag]);
+    const other = spelled.find((token) => token.id === dep.tokenId);
+    if (other) seconds.set(key, [other, allFlag]);
     const transientDep = isTransientDependency(dep, graph);
     const already = skipWarm.get(key);
     skipWarm.set(key, already === undefined ? transientDep : already && transientDep);
@@ -361,11 +362,19 @@ function directContextResolve(
   const hasOther = listed.entries.some(([key]) => !listed.locals.has(key));
   // The empty case is unreachable (the allow-list guard of the lease always throws).
   if (locals.length === 0 && !hasOther) return 'return undefined;';
+  // The keys of the late classes are tested after every other key, so a token answered above does not read them.
+  const late = locals.flatMap(([key, tokenId]) => {
+    const second = listed.seconds.get(key)?.[0];
+    return second?.late ? [`if (${isOtherKey(second)}) return ${directRead(tokenId, direct, 'host')};`] : [];
+  });
   const lines = locals.map(([key, tokenId], index) => {
     const read = `return ${directRead(tokenId, direct, 'host')};`;
     const second = listed.seconds.get(key)?.[0];
-    return !hasOther && index === locals.length - 1 ? read : `if (token === ${key}${second === undefined ? '' : ` || token === ${second}`}) ${read}`;
+    const other = second === undefined || second.late ? '' : ` || ${isOtherKey(second)}`;
+    return !hasOther && late.length === 0 && index === locals.length - 1 ? read : `if (token === ${key}${other}) ${read}`;
   });
+  lines.push(...late);
+  if (!hasOther && late.length > 0) lines.push('return undefined;');
   if (hasOther) lines.push(`return ${fallback()}(token);`);
   return lines.join('\n    ');
 }
@@ -652,7 +661,10 @@ function emitFactoryBody(
     : `return ${one('host')}(token);`;
   // No declared `all` dependency: the lease refuses every resolveAll, this line is never reached. It still has to be a list.
   const resolveAllTail = direct && !allowed.some(([, isAll]) => isAll) ? 'return [];' : `return ${all('host')}(token);`;
-  const entries: PolicyEntry[] = [...allowed, ...listed.seconds.values()].map(([key, isAll]) => ({ keyExpression: key, mode: isAll ? 'all' : 'simple' }));
+  // The list is built when the factory first runs: a late class not declared by then stays out of it.
+  const seconds = [...listed.seconds].map(([key, [{ other, late }, isAll]]): [string, boolean] =>
+    [late ? `(() => { try { return ${other}; } catch { return ${key}; } })()` : other, isAll]);
+  const entries: PolicyEntry[] = [...allowed, ...seconds].map(([key, isAll]) => ({ keyExpression: key, mode: isAll ? 'all' : 'simple' }));
   const members = `\n  ${emitFactoryPolicy(className, factoryId, entries, refs)}\n  ${emitFactoryRead(className, factoryId, `if (all) ${resolveAllTail}\n    ${resolveTail}`)}`;
   const declaredBody = fragment`${typedFactory} ${userFactory};
     ${emitLeaseOpen(className, factoryId, label, refs, local)}
