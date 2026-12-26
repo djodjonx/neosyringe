@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { executeFixture } from './helpers/execute-fixture';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { assertDistFresh, executeFixture } from './helpers/execute-fixture';
 import { executeCompatible } from './helpers/t20-compat';
 
 // T20-A06 and 07-migration-et-release.md "Protocole de migration".
@@ -44,18 +45,36 @@ const EXPECTED = {
 };
 
 describe('T20 migration of a legacy consumer', () => {
-  it('T20-A06 before (compatible, opaque factory) and after (strict, declared) give the same values and disposals', async () => {
+  // Only loads what the helpers load, so the one-time cost is not on the test that runs first: no program, no build.
+  beforeAll(async () => {
+    // The helpers check this before they load: without it, a missing build fails here as "module not found".
+    for (const [dist, src] of [
+      ['packages/unplugin/dist/index.mjs', 'packages/unplugin/src'],
+      ['packages/core/dist/TSContext.mjs', 'packages/core/src'],
+      ['packages/neosyringe/dist/index.cjs', 'packages/neosyringe/src'],
+    ] as const) {
+      assertDistFresh(path.join(repoRoot, dist), path.join(repoRoot, src));
+    }
+    await import('../../packages/unplugin/dist/index.mjs' as string);
+    await import('../../packages/core/dist/TSContext.mjs' as string);
+    await import('../../packages/core/dist/analyzer/index.mjs' as string);
+    await import('../../packages/core/dist/generator/index.mjs' as string);
+    createRequire(path.join(repoRoot, 'packages/neosyringe/package.json'))('@djodjonx/neosyringe');
+  });
+
+  it('T20-A06 before (compatible, opaque factory) gives the expected values and disposals', async () => {
     const before = await executeCompatible(example('migration-before.ts'), true);
     expect(before, JSON.stringify(before)).toMatchObject({ phase: 'ok' });
     if (before.phase !== 'ok') return;
     expect(before.value).toEqual(EXPECTED);
     expect(before.warnings.join('\n')).toContain('NEO_FACTORY_DEPENDENCIES_REQUIRED');
+  });
 
+  it('T20-A06 after (strict, declared) gives the expected values and disposals', async () => {
     const after = await executeFixture(example('migration-after.ts'), WITH_TEST_API);
     expect(after).toMatchObject({ phase: 'ok' });
     if (after.phase !== 'ok') return;
     expect(after.value).toEqual(EXPECTED);
-    expect(after.value).toEqual(before.value);
   });
 
   it('T20-A06 the default strict plugin refuses the legacy factory with NEO_FACTORY_DEPENDENCIES_REQUIRED', async () => {

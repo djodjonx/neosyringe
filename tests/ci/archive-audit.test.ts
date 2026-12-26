@@ -20,6 +20,9 @@ afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+// Read at collection: each real package has its own tests, so no test audits them all.
+const REAL_PACKAGES = readdirSync(path.join(root, 'packages')).filter((name) => name !== 'vscode-extension');
+
 interface RealArchive {
   readonly name: string;
   readonly folder: string;
@@ -50,10 +53,25 @@ async function packOne(name: string, into: string): Promise<RealArchive> {
 function realArchives(): Promise<RealArchive[]> {
   archives ??= (() => {
     archivesDir = mkdtempSync(path.join(tmpdir(), 'neosyringe-audit-real-'));
-    const names = readdirSync(path.join(root, 'packages')).filter((name) => name !== 'vscode-extension');
-    return Promise.all(names.map((name) => packOne(name, archivesDir)));
+    return Promise.all(REAL_PACKAGES.map((name) => packOne(name, archivesDir)));
   })();
   return archives;
+}
+
+async function realArchive(name: string): Promise<RealArchive> {
+  const archive = (await realArchives()).find((item) => item.name === name);
+  if (archive === undefined) throw new Error(`no archive for packages/${name}`);
+  return archive;
+}
+
+const audits = new Map<string, ReturnType<typeof auditPackage>>();
+
+/** The audit of one real archive, made by the first test that reads it, so a test run alone still has it. */
+async function realAudit(name: string): Promise<ReturnType<typeof auditPackage>> {
+  const { folder } = await realArchive(name);
+  const audit = audits.get(name) ?? auditPackage(folder);
+  audits.set(name, audit);
+  return audit;
 }
 
 const DOCTOR_REASON = 'doctor --probe-build resolves the plugin and one bundler from the project it checks, never from the CLI';
@@ -291,17 +309,25 @@ describe('B2 archive audit', () => {
     });
   });
 
-  it('B2 every real archive of packages/* is clean and the audit read their imports', async () => {
+  for (const name of REAL_PACKAGES) {
+    it(`B2 the real archive of ${name} is clean`, async () => {
+      const audit = await realAudit(name);
+      expect(audit.scanned.scripts).toBeGreaterThan(0);
+      expect(audit).toMatchObject({ undeclared: [], localPaths: [], tooling: [] });
+    });
+
+    it(`B2 the real archive of ${name} passes assertPackedClean`, async () => {
+      const { folder } = await realArchive(name);
+      expect(() => assertPackedClean(folder)).not.toThrow();
+    });
+  }
+
+  // After the tests of each package: run with them, it reads audits that are already made.
+  it('B2 the real archives are at least 6 and the audit read their imports', async () => {
     const packages = await realArchives();
     expect(packages.length).toBeGreaterThanOrEqual(6);
     let imports = 0;
-    for (const { name, folder } of packages) {
-      const audit = auditPackage(folder);
-      expect(audit.scanned.scripts, name).toBeGreaterThan(0);
-      expect(audit, name).toMatchObject({ undeclared: [], localPaths: [], tooling: [] });
-      expect(() => assertPackedClean(folder), name).not.toThrow();
-      imports += audit.scanned.imports;
-    }
+    for (const { name } of packages) imports += (await realAudit(name)).scanned.imports;
     // The runtime package imports nothing, so the count is read over all of them.
     expect(imports).toBeGreaterThan(0);
   });
