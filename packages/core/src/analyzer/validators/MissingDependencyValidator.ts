@@ -3,8 +3,6 @@ import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
 import { createClassReferences, type DeclaredEntry, type InjectionInfo } from '../shared/plainFacts';
 import { takenExpressionsOf } from '../shared/registrationGraph';
-import { genericSpellingOf, otherSpellingMessage, type TokenSpelling } from '../shared/tokenSpelling';
-import { children } from '../shared/syntaxReads';
 import { ClassImports } from '../shared/classImports';
 import { TokenResolverService } from '../shared/TokenResolverService';
 import type { ServiceDefinition } from '../../model/graph';
@@ -15,9 +13,11 @@ import { containerLabel } from '../collectors/containerIdentity';
 import {
   buildContainerTokenView,
   collectResolutionUsagesWith,
+  genericSpellingOf,
   readToken,
   type ContainerTokenView,
   type ResolutionUsage,
+  type TokenSpelling,
 } from '../collectors/resolutionUsages';
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
@@ -43,6 +43,14 @@ interface TakeRefusal {
   name: string;
   why: string;
   context: NonNullable<LocatedError['context']>;
+}
+
+/** What the message of a token written the way no registration is says. */
+function otherSpellingMessage(name: string, written: TokenSpelling): string {
+  const [registered, used] = written === 'interface'
+    ? [`the class ${name}`, `useInterface<${name}>() is written here`]
+    : [`useInterface<${name}>()`, `the class ${name} is written here`];
+  return `NEO_MISSING_PROVIDER: '${name}' is registered by ${registered}, and ${used}`;
 }
 
 function infosOf(config: ConfigGraph): InjectionInfo[] {
@@ -121,8 +129,7 @@ export class MissingDependencyValidator implements IValidator {
       }
       if (allowed.has(usage.tokenId)) {
         const spellings = usage.kind === 'resolveAll' ? view.spellings.multi : view.spellings.single;
-        const written = usage.at === usage.node ? children<ts.Expression>(this.syntax, usage.node, 'arguments')[0] : usage.at as ts.Expression;
-        const other = written && this.otherSpelling(written, spellings.get(usage.tokenId));
+        const other = usage.written && this.otherSpelling(usage.written, spellings.get(usage.tokenId));
         if (other) {
           errors.push(this.otherSpellingError(usage.tokenId, other, usage.at, sourceFile, usage.containerKey));
           continue;

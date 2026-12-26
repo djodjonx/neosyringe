@@ -171,6 +171,7 @@ A class with type parameters used as a token (`{ token: Repo }`) stands for the 
 **Fix** (reason `array`): Register each element with multi: true, then register the class under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.
 **Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface\<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
 **Fix** (reason `type-arguments`): Register useInterface\<T>() with its own provider in this container, in a parent container (useContainer) or in an extended partial.
+**Fix** (reason `other-spelling`): Write the token here as its registration writes it: the class, or useInterface\<T>().
 
 **Example**
 
