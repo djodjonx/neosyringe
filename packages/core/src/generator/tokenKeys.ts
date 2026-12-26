@@ -39,11 +39,13 @@ export interface OtherSpelledToken {
 }
 
 /**
- * The test of `token` against the other key. A late class is read only for a token that is a function: a string token read
- * before the class is declared must not touch it.
+ * The test of `token` against the other key. A late class is read only for a token that is a function, and may still not be
+ * declared then (a class of a parent, an unknown one): that read answers `undefined`, which no function is.
  */
 export function isOtherKey({ other, late }: OtherSpelledToken): string {
-  return late ? `typeof token === 'function' && token === ${other}` : `token === ${other}`;
+  return late
+    ? `typeof token === 'function' && token === (() => { try { return ${other}; } catch { return undefined; } })()`
+    : `token === ${other}`;
 }
 
 export function otherSpelledTokens(graph: DependencyGraph, getImport: GetImport, getForeignImport: GetImport): OtherSpelledToken[] {
