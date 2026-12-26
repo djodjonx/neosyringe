@@ -3,7 +3,15 @@ import { textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/
 import { diskFiles, SUPPORTED_TYPESCRIPT, type ParsedFile } from '@djodjonx/neosyringe-core/context';
 import { canonicalPath, configChainOf as readChainOf, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
-import { firstLocation, formatBuildErrors, isNeoBuildError, type BuildLocation } from './buildErrors';
+import {
+  buildErrorOf,
+  firstLocation,
+  formatBuildErrors,
+  isNeoBuildError,
+  repeatedErrorOf,
+  type BuildLocation,
+  type NeoBuildError,
+} from './buildErrors';
 import { readCompiledTexts } from './bundlerCompilation';
 import { unsupportedRollupPlugin } from './bundlerSupport';
 import { bindingOf, projectWithoutTsconfig, selectedBinding } from './compilerBinding';
@@ -125,6 +133,7 @@ export function startBuild(host: PluginHost, context: object | undefined, inputO
   }
   if (isWatchBuild(context)) host.flags.watching = true;
   host.flags.transformFailed = false;
+  host.reported.clear();
   // One revalidation of every file per build: the watcher events are not trusted alone.
   revalidateSessions(host.state);
   endResolutionBuild(host);
@@ -136,11 +145,16 @@ function endResolutionBuild(host: PluginHost): void {
   if (resolutions) resolutions.build += 1;
 }
 
+/** What makes two findings the same one. */
+function findingKey(error: AnalysisError): string {
+  return `${error.code ?? error.type}\0${error.origin.file}\0${error.origin.start}\0${error.message}`;
+}
+
 /** Adds the findings of one environment to the lists. The same finding is reported once. */
 function addFindings(report: BuildEndUsageReport, warnings: string[], analysisErrors: AnalysisError[], seen: Set<string>): void {
   for (const text of report.warnings) if (!warnings.includes(text)) warnings.push(text);
   for (const error of report.analysisErrors) {
-    const key = `${error.code ?? error.type}\0${error.origin.file}\0${error.origin.start}\0${error.message}`;
+    const key = findingKey(error);
     if (seen.has(key)) continue;
     seen.add(key);
     analysisErrors.push(error);
@@ -338,6 +352,23 @@ function watchFailed(
   }
 }
 
+/**
+ * A build prints a block once: the module of a partial and each container that extends it find the same refused registration.
+ * A later module fails too, and names the files. A dev server has one build for its whole life: each of its transforms says all.
+ */
+function printedOnce(host: PluginHost, failure: NeoBuildError, id: string, environment: string | undefined): NeoBuildError {
+  if (host.flags.devServer) return failure;
+  const fresh = failure.analysisErrors.filter((error) => {
+    const key = `${environment ?? ''}\0${findingKey(error)}`;
+    const printer = host.reported.get(key) ?? id;
+    host.reported.set(key, printer);
+    return printer === id;
+  });
+  if (fresh.length === failure.analysisErrors.length) return failure;
+  if (fresh.length === 0) return repeatedErrorOf(failure, rootDir(host), id);
+  return buildErrorOf(fresh, rootDir(host), id, failure.name);
+}
+
 /** The compilation of a module that carries a marker. A failure watches what the module is read from. */
 function compileFile(
   host: PluginHost,
@@ -371,8 +402,9 @@ function compileFile(
   try {
     return compile();
   } catch (error) {
-    watchFailed(host, context, { error, id: component?.id ?? id, environment: file.environment, moduleName: component && id });
-    throw error;
+    const moduleId = component?.id ?? id;
+    watchFailed(host, context, { error, id: moduleId, environment: file.environment, moduleName: component && id });
+    throw isNeoBuildError(error) ? printedOnce(host, error, moduleId, file.environment) : error;
   }
 }
 
@@ -436,7 +468,11 @@ export function transformModule(host: PluginHost, context: TransformHost, code: 
 }
 
 /** esbuild keeps what `this.error` records only when the transform returns code: one error per block. */
-function recordEsbuildErrors(host: PluginHost, context: TransformHost, failure: { analysisErrors: AnalysisError[] }, id: string): void {
+function recordEsbuildErrors(host: PluginHost, context: TransformHost, failure: NeoBuildError, id: string): void {
+  if (failure.repeated) {
+    context.error?.({ message: failure.message, id, meta: { analysisErrors: failure.analysisErrors } });
+    return;
+  }
   for (const analysisError of failure.analysisErrors) {
     context.error?.({
       message: formatBuildErrors([analysisError], rootDir(host)),

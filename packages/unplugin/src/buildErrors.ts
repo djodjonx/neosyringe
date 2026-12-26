@@ -18,6 +18,8 @@ export type NeoBuildError = Error & {
   loc: BuildLocation;
   /** webpack and Rspack print the message alone when this is set. */
   hideStack: true;
+  /** Set when other modules printed every block of `analysisErrors`: the message names their files and no block. */
+  repeated?: true;
 };
 
 /**
@@ -33,6 +35,11 @@ function nameOnDisk(file: string): string {
   }
 }
 
+/** Both sides are real paths: a bundler may name the root or the file through a symlink (a temporary folder on macOS). */
+function relativeName(file: string, base: string): string {
+  return path.relative(base, nameOnDisk(file)).replace(/\\/g, '/');
+}
+
 /**
  * The text of the build errors: one `neosyringe-check` block per error (position, code, message, chain, fix),
  * a blank line between blocks. Files are relative to the bundler root.
@@ -42,9 +49,7 @@ export function formatBuildErrors(errors: readonly AnalysisError[], root: string
   return errors
     .map((error) => {
       const diagnostic = toActionableDiagnostic(error);
-      // Both sides are real paths: a bundler may name the root or the file through a symlink (a temporary folder on macOS).
-      const file = path.relative(base, nameOnDisk(diagnostic.file)).replace(/\\/g, '/');
-      return formatDiagnostic({ ...diagnostic, file });
+      return formatDiagnostic({ ...diagnostic, file: relativeName(diagnostic.file, base) });
     })
     .join('\n\n');
 }
@@ -67,6 +72,20 @@ export function buildErrorOf(errors: readonly AnalysisError[], root: string, id:
   error.hideStack = true;
   // The frames of the plugin say nothing to the person who reads the build output: the message is the whole report.
   error.stack = `${error.name}: ${error.message}`;
+  return error;
+}
+
+/**
+ * The failure of the module `id` when other modules printed its blocks: a partial is read by its own module and by each
+ * container that extends it. The module still fails, and says on whose errors.
+ */
+export function repeatedErrorOf(failure: NeoBuildError, root: string, id: string): NeoBuildError {
+  const base = nameOnDisk(root);
+  const files = new Set(failure.analysisErrors.map(({ origin }) => relativeName(origin.file, base)));
+  const error = buildErrorOf(failure.analysisErrors, root, id, failure.name);
+  error.message = `${relativeName(id, base)}: refused by errors of ${[...files].join(', ')} that this build already reports.`;
+  error.stack = `${error.name}: ${error.message}`;
+  error.repeated = true;
   return error;
 }
 
