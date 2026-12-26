@@ -15,6 +15,7 @@ import {
 } from './validators';
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
+import { createOtherSpellings } from './collectors/otherSpellings';
 import { TokenResolverService } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot } from './graphAdapter';
@@ -171,6 +172,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
     new DisposableTransientCaptureValidator(syntax, validation, table),
   ]);
   const env = { semantics: checker, tokens, validation, root: context.root, table };
+  const spelled = createOtherSpellings(view, context.root);
 
   const analysis = new SnapshotAnalysis<ProgramView, ConfigCollection, DependencyGraph, AnalysisError>(view, {
     collect: () => {
@@ -237,10 +239,10 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens }, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
-    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, graph)),
+    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, spelled(graph))),
     fileOfGraph: (graph) => graph.sourceFileName ?? '',
   });
-  const merged = new Memo(() => stampGraph(syntax, mergedGraphFromSnapshot(syntax, env, analysis.collection())));
+  const merged = new Memo(() => stampGraph(syntax, spelled(mergedGraphFromSnapshot(syntax, env, analysis.collection()))));
 
   return {
     collection: () => analysis.collection(),

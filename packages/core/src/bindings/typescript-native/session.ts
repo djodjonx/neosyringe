@@ -507,7 +507,8 @@ class NativeSession implements EmittingSession {
   #viewOf(scope: string, program: NativeSessionProgram, revision: string, shown: NativeProgram): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision, undefined, { died: this.#died });
+    const whole = shown === program ? undefined : () => program.getSourceFileNames();
+    const view = createView(this.#compiler, shown, revision, undefined, { died: this.#died, whole });
     this.#views.set(scope, { program, revision, view });
     return view;
   }

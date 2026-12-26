@@ -1,5 +1,6 @@
+import { resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
-import { multiRegistrationKey, resolveTokenKey } from './FactoryEmitter';
+import { multiRegistrationKey } from './FactoryEmitter';
 import type { EmitContext, GetImport } from './emitContext';
 import { emitOverrideMany, overrideManySignatures, overrideSignatures, type ManyNames } from './manyEmitter';
 import { hasScopeInputs, inputDestroyMethod } from './inputEmitter';

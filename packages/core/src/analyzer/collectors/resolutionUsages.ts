@@ -218,7 +218,7 @@ function manyUsages(
   }));
 }
 
-function resolutionKind(syntax: Syntax, expr: ts.Expression | undefined): 'resolve' | 'resolveAll' | 'resolveMany' | undefined {
+export function resolutionKind(syntax: Syntax, expr: ts.Expression | undefined): 'resolve' | 'resolveAll' | 'resolveMany' | undefined {
   if (!isKind(syntax, expr, 'PropertyAccessExpression')) return undefined;
   const name = child(syntax, expr, 'name');
   if (name !== undefined && syntax.literalTextOf(name) === 'resolve') return 'resolve';
@@ -403,6 +403,13 @@ function isAssignmentTarget(syntax: Syntax, node: ts.Identifier): boolean {
     return operator === 'PlusPlusToken' || operator === 'MinusMinusToken';
   }
   return false;
+}
+
+/** A receiver that resolves tokens: a container, a factory context, or a value the types say nothing about. */
+export function mayResolveTokens(syntax: Syntax, type: TypeRef, semantics: Semantics): boolean {
+  if (semantics.typeIs(type, 'any') || isNeoContainerType(syntax, type, semantics)) return true;
+  const symbol = semantics.symbolOfType(type);
+  return symbol !== undefined && semantics.nameOf(symbol) === 'FactoryContext' && typeDeclaredByNeoSyringe(syntax, type, semantics);
 }
 
 function isNeoContainerType(

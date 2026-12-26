@@ -1,5 +1,6 @@
+import { resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, TokenId } from '../model/graph';
-import { multiRegistrationKey, resolveTokenKey } from './FactoryEmitter';
+import { multiRegistrationKey } from './FactoryEmitter';
 import type { EmitContext } from './emitContext';
 import { MinIndexQueue } from './minHeap';
 import { afterStore, isBorrowedInstance } from './ResolveEmitter';

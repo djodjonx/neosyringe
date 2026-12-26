@@ -1,5 +1,6 @@
+import { forwardingLines, otherSpelledTokens, parentTokenKey, resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
-import { getFactoryName, multiRegistrationKey, parentTokenKey, resolveTokenKey } from './FactoryEmitter';
+import { getFactoryName, multiRegistrationKey } from './FactoryEmitter';
 import type { EmitContext, GetImport } from './emitContext';
 import { dispatchIsLinear, emitDispatchRead, emitLinearRead, type DispatchEntry } from './dispatchEmitter';
 import { boundGuard } from './inputEmitter';
@@ -307,7 +308,9 @@ function legacyResolveAll(notify = true, parents = true): string {
 export function generateResolveAllMethod(context: EmitContext): string {
   const { graph, getImport, hasAsync, closed, reconfigurable, parents } = context;
   const tokenType = context.manyNames.token;
-  const tail = legacyResolveAll(true, parents);
+  const spelled = otherSpelledTokens(graph, getImport, context.getForeignImport).filter((token) => graph.multiNodes?.has(token.id));
+  const forwards = forwardingLines(spelled, hasAsync || closed ? '_resolveAllInternal' : 'resolveAll');
+  const tail = `${forwards === '' ? '' : `${forwards.trimStart()}\n    `}${legacyResolveAll(true, parents)}`;
   const open = parentOpenCheck(hasAsync, false, reconfigurable, parents);
   const bound = boundGuard(graph, 'resolveAll()');
   if (closed) return closedResolveAll(context, open, tail);
@@ -702,6 +705,7 @@ export function generateDirectResolveAll(
   const { graph, getImport, hasAsync, closed, minimal, className, reconfigurable, parents, members } = context;
   const tokenType = context.manyNames.token;
   const tail = legacyResolveAll(!minimal, parents);
+  const spelled = otherSpelledTokens(graph, getImport, context.getForeignImport);
   const open = parentOpenCheck(hasAsync, minimal, reconfigurable, parents);
   const guard = `${boundGuard(graph, 'resolveAll()')}${hasAsync ? `this._guardPublic('resolveAll()');\n    ` : ''}`;
   const readersFor = (ids: Iterable<TokenId>): ListReader[] => {
@@ -717,10 +721,10 @@ export function generateDirectResolveAll(
     const entries = readers.map((reader) => ({ ...reader.entry, inline: reader.inline }));
     return dispatchIsLinear(entries, linearMax) ? emitLinearRead(entries, 'list') : emitDispatchRead(className, field, 'list');
   };
-  const internalLists = readersFor(internalIds);
+  const listed = new Set(internalIds), internalLists = readersFor(listed);
   const internalMethod = `${listOverload('private', '_resolveAllInternal')}
     ${open}
-    ${readFor(internalLists, '__neoLists')}
+    ${readFor(internalLists, '__neoLists')}${forwardingLines(spelled.filter((token) => listed.has(token.id)), '_resolveAllInternal')}
     ${tail}
   }`;
   if (!closed) {
@@ -738,7 +742,7 @@ export function generateDirectResolveAll(
     publicMethod: `${listOverload('public', 'resolveAll', tokenType)}
     ${guard}this._assertRoot(token, true);
     ${open}
-    ${readFor(publicLists, '__neoRootLists')}
+    ${readFor(publicLists, '__neoRootLists')}${forwardingLines(spelled.filter((token) => graph.publicMultiRoots?.includes(token.id)), 'resolveAll')}
     ${tail}
   }`,
     internalMethod,
