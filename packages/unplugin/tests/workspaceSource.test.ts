@@ -122,6 +122,34 @@ export const infraPartial = definePartialConfig({ expects: [useInterface<Store>(
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: 'log:rows' });
   });
 
+  it.each<Bundler>(['esbuild', 'vite'])('a class of the package is one class when the bundler keeps the links (%s)', async (bundler) => {
+    const app = monorepo({
+      'src/part.ts': `import { definePartialConfig } from '@djodjonx/neosyringe';
+import { Database } from '@acme/infra';
+export const part = definePartialConfig({ injections: [{ token: Database }] });
+`,
+      'src/main.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { Database } from '@acme/infra';
+import { part } from './part';
+const container = defineBuilderConfig({ extends: [part] });
+export const answer = container.resolve(Database).read();
+`,
+    }, { '@acme/infra': { files: { 'src/index.ts': CLASSES } } });
+    expect({ check: checkOf(app, { preserveSymlinks: true }), answer: await answerOf(app, bundler, { keepsLinks: true }) }).toEqual({ check: [], answer: 'rows' });
+  });
+
+  it.each<Bundler>(['esbuild', 'vite'])('a container that extends a linked partial answers when the bundler keeps the links (%s)', async (bundler) => {
+    const app = monorepo({ 'src/main.ts': EXTENDS_A_PARTIAL }, {
+      '@acme/infra': {
+        manifest: NEO_DEPENDENCY,
+        files: {
+          'src/index.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n${CLASSES}export const infraPartial = definePartialConfig({ injections: [${REGISTRATIONS}] });\n`,
+        },
+      },
+    });
+    expect({ check: checkOf(app, { preserveSymlinks: true }), answer: await answerOf(app, bundler, { keepsLinks: true }) }).toEqual({ check: [], answer: 'log:rows' });
+  });
+
   it('the check answers the same when the compiler keeps the links', () => {
     const app = monorepo({ 'src/main.ts': EXTENDS_A_PARTIAL }, {
       '@acme/infra': {

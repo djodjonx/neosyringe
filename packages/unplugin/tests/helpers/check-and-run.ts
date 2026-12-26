@@ -60,15 +60,20 @@ export function monorepo(app: Record<string, string>, packages: Record<string, P
 
 export type Bundler = 'esbuild' | 'vite';
 
-export async function bundle(folder: string, bundler: Bundler): Promise<string> {
+export interface BundleOptions {
+  /** `preserveSymlinks: true`: the bundler reads a linked package at the path of its link. */
+  keepsLinks?: boolean;
+}
+
+export async function bundle(folder: string, bundler: Bundler, { keepsLinks = false }: BundleOptions = {}): Promise<string> {
   const entry = path.join(folder, 'src/main.ts');
   const options = { project: path.join(folder, 'tsconfig.json') };
   workspace.chdir(folder);
   if (bundler === 'esbuild') {
-    const built = await esbuild.build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', plugins: [neoSyringePlugin.esbuild(options)] });
+    const built = await esbuild.build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', preserveSymlinks: keepsLinks, plugins: [neoSyringePlugin.esbuild(options)] });
     return built.outputFiles[0].text;
   }
-  const built = await viteBuild({ root: folder, configFile: false, logLevel: 'silent', plugins: [neoSyringePlugin.vite(options)], build: { ssr: entry, write: false, minify: false } });
+  const built = await viteBuild({ root: folder, configFile: false, logLevel: 'silent', resolve: { preserveSymlinks: keepsLinks }, plugins: [neoSyringePlugin.vite(options)], build: { ssr: entry, write: false, minify: false } });
   const output = Array.isArray(built) ? built[0].output : 'output' in built ? built.output : [];
   const [chunk] = output;
   if (chunk?.type !== 'chunk') throw new Error('no chunk');
@@ -76,9 +81,9 @@ export async function bundle(folder: string, bundler: Bundler): Promise<string> 
 }
 
 /** What the bundle exports as `answer`, or the text of what went wrong: the assertion then shows it. */
-export async function answerOf(folder: string, bundler: Bundler): Promise<unknown> {
+export async function answerOf(folder: string, bundler: Bundler, options: BundleOptions = {}): Promise<unknown> {
   try {
-    const code = await bundle(folder, bundler);
+    const code = await bundle(folder, bundler, options);
     const loaded = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`) as { answer: unknown };
     return loaded.answer;
   } catch (error) {
