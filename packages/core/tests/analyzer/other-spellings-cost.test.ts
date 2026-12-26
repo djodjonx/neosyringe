@@ -96,7 +96,7 @@ export const container = defineBuilderConfig({ injections: [{ token: Service }, 
 `, `${OTHER_CALLS}export const service = container.resolve(Service);\n`],
     ['no token keyed by its class', `export class Service {}
 export const container = defineBuilderConfig({ injections: [{ token: useInterface<Service>(), provider: Service }] });
-`, `${OTHER_CALLS}// resolve\n`],
+`, `${OTHER_CALLS}const none = <T>(): T[] => [];\nexport const empty = none<number>();\n// resolve\n`],
   ])('reads no call of another file that cannot matter: %s', (_name, container, calls) => {
     const without = readsOfGraphs({ 'container.ts': `${IMPORT}${container}`, 'calls.ts': 'export const nothing = 0;\n' });
     const withCalls = readsOfGraphs({ 'container.ts': `${IMPORT}${container}`, 'calls.ts': calls });
