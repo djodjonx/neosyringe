@@ -122,7 +122,7 @@ export const infraPartial = definePartialConfig({ expects: [useInterface<Store>(
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: 'log:rows' });
   });
 
-  it.each<Bundler>(['esbuild', 'vite'])('a class of the package is one class when the bundler keeps the links (%s)', async (bundler) => {
+  it.each<Bundler>(['esbuild', 'vite', 'rollup', 'rolldown', 'webpack', 'rspack'])('a class of the package is one class when the bundler keeps the links (%s)', async (bundler) => {
     const app = monorepo({
       'src/part.ts': `import { definePartialConfig } from '@djodjonx/neosyringe';
 import { Database } from '@acme/infra';
