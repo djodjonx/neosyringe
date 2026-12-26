@@ -357,6 +357,7 @@ describe('a class token in both spellings', () => {
       export const foo = attempt(() => c.resolve(Foo) === c.resolve(useInterface<Foo>()));
       export const hidden = attempt(() => c.resolve(hiddenToken).name);
       export const hiddenByClass = attempt(() => byHidden(c));
+      export const nothing = attempt(() => c.resolve(undefined as any));
     `, {
       'foo.ts': "export class Foo { readonly name = 'foo'; }",
       'hidden.ts': `
@@ -382,6 +383,8 @@ describe('a class token in both spellings', () => {
     expect(app.foo).toBe(true);
     expect(app.hidden).toBe('hidden');
     expect(app.hiddenByClass).toContain('Service not found or token not registered: Hidden');
+    // `Ghost` has no value at run time: no key is written for it, so no key reads as `undefined`.
+    expect(app.nothing).toContain('Service not found');
   });
 
   it('resolve in another file', async () => {
