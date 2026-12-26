@@ -15,7 +15,7 @@ import {
 } from './validators';
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
-import { createOtherSpellings } from './collectors/otherSpellings';
+import { createOtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
 import { TokenResolverService } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, placeOfContainer } from './graphAdapter';
@@ -134,8 +134,9 @@ export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: S
   const seen = new Set<string>();
   const kept: E[] = [];
   for (const error of errors) {
-    // A refused import is one error too, however many configurations name it.
-    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import') {
+    // A refused import is one error too, however many configurations name it, as is a factory context call of a partial.
+    const contextSpelling = error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.context?.reason === 'other-spelling';
+    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import' && !contextSpelling) {
       kept.push(error);
       continue;
     }
@@ -145,6 +146,11 @@ export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: S
     kept.push(error);
   }
   return kept;
+}
+
+/** What the other spellings of the tokens take from the registrations the snapshot reads with `tokens`. */
+function registrationReads(syntax: Syntax, tokens: TokenResolverService): RegistrationReads {
+  return { placeOfContainer: (config) => placeOfContainer(syntax, config), namesClass: (tokenId) => tokens.namesClass(tokenId) };
 }
 
 let collectionsBuilt = 0;
@@ -162,7 +168,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
   const errorFormatter = new ErrorFormatter(syntax);
   const table = createCompilerTable();
   const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens, table);
-  const spelled = createOtherSpellings(view, context.root, (config) => placeOfContainer(syntax, config));
+  const spelled = createOtherSpellings(view, context.root, registrationReads(syntax, tokens));
   const missingDeps = new MissingDependencyValidator(syntax, dependencyAnalyzer, checker, context, spelled);
   const tokenResolver = new TokenResolver();
   const validator = new CompositeValidator([
