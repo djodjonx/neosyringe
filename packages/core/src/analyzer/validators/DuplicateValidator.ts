@@ -3,6 +3,18 @@ import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 
 /**
+ * The registrations of a builder that a parent or a partial already makes: each one is reported, at its own token.
+ * `scoped: true` marks an intentional override, and is none of them.
+ */
+export function inheritedDuplicates(config: ConfigGraph, inheritedTokens: Map<TokenId, InheritedToken>) {
+  const own = [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat()];
+  return own.flatMap((info) => {
+    const inherited = inheritedTokens.get(info.definition.tokenId);
+    return inherited && !info.isScoped ? [{ info, source: inherited.source }] : [];
+  });
+}
+
+/**
  * Validates duplicate registrations.
  * - Internal duplicates (same config)
  * - Inherited duplicates (from parent/extends) for builders
@@ -69,29 +81,6 @@ export class DuplicateValidator implements IValidator {
     config: ConfigGraph,
     inheritedTokens: Map<TokenId, InheritedToken>
   ): LocatedError[] {
-    const errors: LocatedError[] = [];
-
-    for (const [tokenId, info] of config.localInjections) {
-      if (info.isScoped) continue;
-      const inherited = inheritedTokens.get(tokenId);
-      if (inherited) {
-        errors.push(this.errorFormatter.formatDuplicateError(info, inherited.source));
-      }
-    }
-
-    // Check multi-registrations against inherited tokens
-    if (config.multiInjections) {
-      for (const [tokenId, infos] of config.multiInjections) {
-        const inherited = inheritedTokens.get(tokenId);
-        if (inherited) {
-          for (const info of infos) {
-            if (info.isScoped) continue;
-            errors.push(this.errorFormatter.formatDuplicateError(info, inherited.source));
-          }
-        }
-      }
-    }
-
-    return errors;
+    return inheritedDuplicates(config, inheritedTokens).map(({ info, source }) => this.errorFormatter.formatDuplicateError(info, source));
   }
 }

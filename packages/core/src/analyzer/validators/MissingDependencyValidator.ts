@@ -21,6 +21,7 @@ import {
 } from '../collectors/resolutionUsages';
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
+import { inheritedDuplicates } from './DuplicateValidator';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
 import {
@@ -222,20 +223,20 @@ export class MissingDependencyValidator implements IValidator {
    * Every registration a builder reads for a class with type parameters, its own, its partials' and its parents', writes the
    * token one way: the built container has one key for it, and a second spelling is read by none of them or by some only.
    */
-  private mixedSpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
+  private mixedSpellingErrors(config: ConfigGraph, { allConfigs, inheritedTokens }: ValidationContext): LocatedError[] {
+    // The one rule for a token that is already reported: `DuplicateValidator` says these, so they are not said twice.
+    const duplicates = inheritedDuplicates(config, inheritedTokens ?? new Map());
+    const reported = new Set<TokenId>(duplicates.map(({ info }) => info.definition.tokenId));
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
     const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
     const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
     const errors: LocatedError[] = [];
-    const reported = new Set<TokenId>();
     for (const source of sources) {
       for (const info of infosOf(source)) {
         const { tokenId } = info.definition;
         const { single, multi } = view.spellings;
         const spellings = new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])]);
         if (spellings.size < 2 || reported.has(tokenId)) continue;
-        // Two single registrations of the builder and its partials are already a duplicate.
-        if (sources.filter((other) => other.localInjections.has(tokenId)).length > 1) continue;
         const written = propertyExpressionOf(this.syntax, info.node, 'token');
         if (!written || genericSpellingOf(reads, written) === undefined) continue;
         reported.add(tokenId);
@@ -370,7 +371,7 @@ export class MissingDependencyValidator implements IValidator {
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
       errors.push(...this.dependencySpellingErrors(config, context.allConfigs));
-      errors.push(...this.mixedSpellingErrors(config, context.allConfigs));
+      errors.push(...this.mixedSpellingErrors(config, context));
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }
 
