@@ -16,7 +16,7 @@ import {
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { createOtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
-import { TokenResolverService } from './shared';
+import { TokenResolverService, namesClass } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, placeOfContainer } from './graphAdapter';
 import { stampErrors, stampGraph } from './shared/plainFacts';
@@ -150,7 +150,7 @@ export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: S
 
 /** What the other spellings of the tokens take from the registrations the snapshot reads with `tokens`. */
 function registrationReads(syntax: Syntax, tokens: TokenResolverService): RegistrationReads {
-  return { placeOfContainer: (config) => placeOfContainer(syntax, config), namesClass: (tokenId) => tokens.namesClass(tokenId) };
+  return { placeOfContainer: (config) => placeOfContainer(syntax, config), namesClass: (tokenId) => namesClass(tokens, tokenId) };
 }
 
 let collectionsBuilt = 0;
