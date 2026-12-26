@@ -176,6 +176,8 @@ describe('a workspace package read as built declarations, with no tokens manifes
   });
 
   it('the fix works: tokens declared in the application over the types of the package', async () => {
+    const refused = checkOf(built(consumerOf('', 'Database', 'Logger'))).join('\n');
+    expect(refused).toContain('class MyService extends PackageService {}');
     const app = built(consumerOf('class AppDatabase extends Database {}\ninterface AppLogger extends Logger {}\n', 'AppDatabase', 'AppLogger'));
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: 'log:rows' });
   });
