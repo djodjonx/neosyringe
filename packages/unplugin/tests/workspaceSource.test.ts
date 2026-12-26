@@ -1,5 +1,6 @@
 import { mkdirSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { build as viteBuild } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -235,7 +236,7 @@ describe('a refused registration of a partial', () => {
       'src/main.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './part';\nexport const container = defineBuilderConfig({ extends: [part] });\nexport const answer = 'an empty container';\n",
     }, {});
     const answer = String(await answerOf(app, 'esbuild'));
-    expect(answer.match(/src\/part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/g)).toHaveLength(1);
+    expect(answer.match(/src\/part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/g) ?? []).toHaveLength(1);
   });
 
   it('is watched by the module that reports it', () => {
@@ -249,5 +250,141 @@ describe('a refused registration of a partial', () => {
     const watched: string[] = [];
     outcome(() => workspace.vite(project).transform(path.join(dir, 'app.ts'), undefined, { addWatchFile: (file: string) => watched.push(path.basename(file)) }));
     expect(watched).toEqual(['tsconfig.json', 'partial.ts']);
+  });
+
+  const IMPORTS = "import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n";
+  /** A partial whose one registration no build can write: a token with no name. */
+  const refusedPartial = (name: string): string => `${IMPORTS}export class Known { readonly value = 'known'; }
+export const ${name} = definePartialConfig({ injections: [{ token: 'config' as never, provider: Known }] });
+`;
+  const containerOver = (name: string, from: string): string => `${IMPORTS}import { ${name} } from '${from}';
+export const container = defineBuilderConfig({ extends: [${name}] });
+`;
+
+  /** The text of each error of an esbuild build, which collects the errors of every module. */
+  async function errorsOf(app: string): Promise<string[]> {
+    try {
+      await bundle(app, 'esbuild');
+      return [];
+    } catch (error) {
+      return (error as { errors: { text: string }[] }).errors.map((one) => one.text);
+    }
+  }
+
+  it('reaches the container through a partial of a partial, at its own position', async () => {
+    const app = monorepo({
+      'src/leaf.ts': refusedPartial('leaf'),
+      'src/mid.ts': `${IMPORTS}import { leaf } from './leaf';\nexport const mid = definePartialConfig({ extends: [leaf], injections: [] });\n`,
+      'src/main.ts': `${containerOver('mid', './mid')}export const answer = 'an empty container';\n`,
+    }, {});
+    expect(await answerOf(app, 'esbuild')).toMatch(/src\/leaf\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /);
+  });
+
+  it('of a linked partial stops the container too, at its position in the package', async () => {
+    const app = monorepo(
+      { 'src/main.ts': `${containerOver('part', '@acme/infra')}export const answer = 'an empty container';\n` },
+      { '@acme/infra': { manifest: { dependencies: { '@djodjonx/neosyringe': '*' } }, files: { 'src/index.ts': refusedPartial('part') } } },
+    );
+    expect(await answerOf(app, 'esbuild')).toMatch(/infra\/src\/index\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /);
+  });
+
+  it('reports the wrong provider of a partial there, with its fix', async () => {
+    const app = monorepo({
+      'src/part.ts': `${IMPORTS}export interface Logger { log(message: string): string }
+export class Clock { now(): number { return 1; } }
+export const part = definePartialConfig({ injections: [{ token: useInterface<Logger>(), provider: Clock }] });
+`,
+      'src/main.ts': `${containerOver('part', './part')}export const answer = 'built';\n`,
+    }, {});
+    expect(await answerOf(app, 'esbuild')).toMatch(/src\/part\.ts:4:\d+ error type-mismatch\n.*\nFix: /);
+  });
+
+  it('is printed once when the imported partial is refused, and the other module still fails naming it', async () => {
+    const app = monorepo({
+      'src/leaf.ts': refusedPartial('leaf'),
+      'src/a.ts': containerOver('leaf', './leaf'),
+      'src/main.ts': "import { container } from './a';\nimport { leaf } from './leaf';\nexport const answer = [container, leaf].length;\n",
+    }, {});
+    const errors = await errorsOf(app);
+    const blocks = errors.filter((text) => /src\/leaf\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/.test(text));
+    expect({ failed: errors.length, blocks: blocks.length }).toEqual({ failed: 2, blocks: 1 });
+    expect(errors.find((text) => !blocks.includes(text))).toContain('src/leaf.ts');
+  });
+
+  it('is printed once for two containers that extend it, and the second still fails naming it', async () => {
+    const app = monorepo({
+      'src/part.ts': refusedPartial('part'),
+      'src/a.ts': containerOver('part', './part'),
+      'src/b.ts': containerOver('part', './part'),
+      'src/main.ts': "import { container as a } from './a';\nimport { container as b } from './b';\nexport const answer = [a, b].length;\n",
+    }, {});
+    const errors = await errorsOf(app);
+    const blocks = errors.filter((text) => /src\/part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/.test(text));
+    expect({ failed: errors.length, blocks: blocks.length }).toEqual({ failed: 2, blocks: 1 });
+    expect(errors.find((text) => !blocks.includes(text))).toMatch(/src\/[ab]\.ts: .*src\/part\.ts/);
+  });
+
+  it('is printed again by the next build of the same plugin', () => {
+    const dir = workspace.tempDir('neosyringe-reported-again-');
+    const project = workspace.writeTsconfig(dir);
+    workspace.writeFiles(dir, {
+      'part.ts': "import { definePartialConfig } from '@djodjonx/neosyringe';\nexport class Known {}\nexport const part = definePartialConfig({ injections: [{ token: 'config' as never, provider: Known }] });\n",
+      'a.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './part';\nexport const a = defineBuilderConfig({ extends: [part] });\n",
+      'b.ts': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nimport { part } from './part';\nexport const b = defineBuilderConfig({ extends: [part] });\n",
+    });
+    workspace.chdir(dir);
+    const hooks = workspace.vite(project);
+    const transform = (file: string): string => outcome(() => hooks.transform(path.join(dir, file)));
+    const block = /part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED/;
+    hooks.buildStart();
+    expect(transform('a.ts')).toMatch(block);
+    expect(transform('b.ts')).not.toMatch(block);
+    hooks.buildStart();
+    expect(transform('b.ts')).toMatch(block);
+  });
+
+  it('is printed by each build of a watch build, which answers once the partial is corrected', async () => {
+    const part = (registration: string, head = ''): string =>
+      `${IMPORTS}${head}import { Known } from './known';\nexport const part = definePartialConfig({ injections: [${registration}] });\n`;
+    const refused = "{ token: 'config' as never, provider: Known }";
+    const app = monorepo({
+      'src/known.ts': "export class Known { readonly value = 'known'; }\n",
+      'src/part.ts': part(refused),
+      'src/main.ts': `${containerOver('part', './part')}import { Known } from './known';\nexport const answer = container.resolve(Known).value;\n`,
+    }, {});
+    workspace.chdir(app);
+    const watcher = await viteBuild({
+      root: app,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [neoSyringePlugin.vite({ project: path.join(app, 'tsconfig.json') })],
+      build: { ssr: path.join(app, 'src/main.ts'), outDir: 'dist', minify: false, watch: {} },
+    });
+    if (!('on' in watcher)) throw new Error('no watcher');
+    const results: string[] = [];
+    let wake = (): void => undefined;
+    watcher.on('event', (event) => {
+      if (event.code === 'ERROR') results.push(event.error.message);
+      else if (event.code === 'BUNDLE_END') results.push('BUILT');
+      else return;
+      wake();
+    });
+    let read = 0;
+    /** The next build that ended: the text of its error, or `BUILT`. */
+    const next = async (): Promise<string> => {
+      while (results.length === read) await new Promise<void>((resolve) => { wake = resolve; });
+      return results[read++] ?? '';
+    };
+    try {
+      expect(await next()).toMatch(/src\/part\.ts:3:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /);
+      workspace.writeFiles(app, { 'src/part.ts': part(refused, '// one line more\n') });
+      expect(await next()).toMatch(/src\/part\.ts:4:\d+ error NEO_TOKEN_UNSUPPORTED\n.*\nFix: /);
+      workspace.writeFiles(app, { 'src/part.ts': part('{ token: Known }') });
+      expect(await next()).toBe('BUILT');
+      const built = await import(/* @vite-ignore */ pathToFileURL(path.join(app, 'dist/main.js')).href) as { answer: unknown };
+      expect(built.answer).toBe('known');
+    } finally {
+      await watcher.close();
+    }
   });
 });
