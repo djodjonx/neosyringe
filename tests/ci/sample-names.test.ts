@@ -96,25 +96,13 @@ describe('names of the samples', () => {
   });
 });
 
-/** The pages another line owns, still red. Part 2 of #554 empties this list. */
-const LATER: Readonly<Record<string, '#554'>> = {
-  'docs/api/errors.md': '#554',
-  'docs/guide/upgrading.md': '#554',
-};
-
 /** A reader of made-up files. */
 const made = (files: Readonly<Record<string, string>>): Read => (file) => files[file];
 const lines = (...text: string[]): string => text.join('\n');
 
 describe('names of the samples of every page', () => {
-  it.each(docPages().filter((page) => !(page in LATER)))('each name of a sample of %s is declared for its reader', (page) => {
+  it.each(docPages())('each sample name of %s is declared or named for its reader', (page) => {
     expect(pageProblems(page)).toEqual([]);
-  });
-
-  it('each page of LATER is still red', () => {
-    const owned = ['docs/api/errors.md', 'docs/guide/upgrading.md', 'docs/guide/registering.md', 'docs/guide/resolving.md'];
-    expect(owned).toEqual(expect.arrayContaining(Object.keys(LATER)));
-    expect(Object.keys(LATER).filter((page) => pageProblems(page).length === 0)).toEqual([]);
   });
 
   it('an unknown include name is named', () => {
