@@ -52,6 +52,7 @@ describe('a provider that does not fit its interface token', { timeout: SLOW }, 
   });
 
   it.each(SPELLINGS)('a provider that fits is accepted: %s', async (_name, token, head) => {
+    expect(checkOf(app(mainOf(token, 'provider: Clock', head)))).toEqual([REFUSED]);
     const folder = app(mainOf(token, 'provider: ConsoleLogger', head));
     expect({ check: checkOf(folder), answer: await answerOf(folder, 'esbuild') }).toEqual({ check: [], answer: 'log:hi' });
   });
