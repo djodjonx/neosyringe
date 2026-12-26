@@ -16,7 +16,7 @@ A constructor parameter marked `?`, or typed `T | undefined`, is optional. If no
 
 Resolving `Greeter` gives a greeter that returns `no telemetry`.
 
-A class with type parameters is registered the same way. The token stands for the class written with no type argument: `{ token: Box }` of `class Box<T = number>` fills a parameter typed `Box` or `Box<number>`. A parameter typed `Repo<User>` asks for a token of its own: `{ token: useInterface<Repo<User>>(), provider: Repo }`.
+A class with type parameters is registered the same way. The token stands for the class written with no type argument: `{ token: Box }` of `class Box<T = number>` fills a parameter typed `Box` or `Box<number>`. A parameter typed `Repo<User>` asks for a token of its own: `{ token: useInterface<Repo<User>>(), provider: Repo }`. Resolve the token, and list it in factory `dependencies`, the way it is registered: `resolve(useInterface<Box>())` over `{ token: Box }` is `NEO_MISSING_PROVIDER`.
 
 ## Interface
 
