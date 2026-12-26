@@ -1,5 +1,5 @@
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
-
+// #region services
 class Database {
   static closed = 0;
 
@@ -59,7 +59,7 @@ class Handler {
     return `${this.logger.prefix()} handled`;
   }
 }
-
+// #endregion services
 // #region container
 // Legacy shape: the factories declare no `dependencies` and ask the context for what they need.
 // One singleton, one async factory, one parent with its child.
@@ -100,11 +100,11 @@ export const child = defineBuilderConfig({
   ],
 });
 // #endregion container
-
+// #region code-of
 function codeOf(error: unknown): string {
   return error instanceof Error ? error.message.split(':')[0] : String(error);
 }
-
+// #endregion code-of
 // #region run
 export async function run() {
   // Singleton and test override.

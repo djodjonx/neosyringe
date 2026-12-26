@@ -261,7 +261,7 @@
       "column": 16,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
-      "containerId": "Container_23d60b58",
+      "containerId": "Container_64688b60",
       "token": "Report",
       "hint": "Register 'Report' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -273,7 +273,7 @@
       "column": 18,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
-      "containerId": "Container_23d60b58",
+      "containerId": "Container_64688b60",
       "token": "Report",
       "hint": "Register 'Report' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -285,7 +285,7 @@
       "column": 20,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
-      "containerId": "Container_23d60b58",
+      "containerId": "Container_64688b60",
       "token": "Report",
       "hint": "Register 'Report' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -297,7 +297,7 @@
       "column": 5,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
-      "containerId": "Container_23d60b58",
+      "containerId": "Container_64688b60",
       "token": "Report",
       "hint": "Register 'Report' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -309,7 +309,7 @@
       "column": 5,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
-      "containerId": "Container_18e7452a",
+      "containerId": "Container_4aab6b22",
       "token": "Client",
       "hint": "Register 'Client' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -321,7 +321,7 @@
       "column": 25,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
-      "containerId": "Container_18e7452a",
+      "containerId": "Container_4aab6b22",
       "token": "Client",
       "hint": "Register 'Client' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -333,7 +333,7 @@
       "column": 5,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
-      "containerId": "Container_18e7452a",
+      "containerId": "Container_4aab6b22",
       "token": "Client",
       "hint": "Register 'Client' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -345,7 +345,7 @@
       "column": 24,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'",
-      "containerId": "Container_1a406106",
+      "containerId": "Container_7f495cfd",
       "token": "Handler",
       "hint": "Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial."
     },
@@ -357,7 +357,7 @@
       "column": 21,
       "type": "missing",
       "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'",
-      "containerId": "Container_1a406106",
+      "containerId": "Container_7f495cfd",
       "token": "Handler",
       "hint": "Register 'Handler' in this container, in a parent container (useContainer) or in an extended partial."
     },

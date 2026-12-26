@@ -6,6 +6,13 @@ The `NEO_*` codes are the machine-readable contract. The message text may change
 
 Each code has one entry below: the **Message** (an example of the real text), the **Cause**, the **Fix** and an **Example**. The Fix is the hint the CLI, the plugin and the editor print. A cause that changes the hint has its own Fix line. A runtime error is an `Error` with a `code` property and a message that starts with the code.
 
+Most examples are fragments of an application. Several of them use these names:
+
+- `container` is a container built from `defineBuilderConfig`, and `requests` one that declares `scopeInputs`. `requestToken` is one of its input tokens.
+- `IDatabase` is an interface of the application. `Service`, `Report`, `Logger` and `Clock` are its classes. A `Report` takes a `Logger`.
+- `Plugin` is a token registered with `multi: true`.
+- `fake` and `fakeClock` are replacement objects that a test gives to `override`.
+
 NEO_IMPORT_UNRESOLVED is not emitted by any package at this revision. Do not wait for it.
 
 **Reported at build time:** [`NEO_CONFIG_UNSUPPORTED`](#neo-config-unsupported), [`NEO_FACTORY_DEPENDENCIES_REQUIRED`](#neo-factory-dependencies-required), [`NEO_ASYNC_TRANSIENT`](#neo-async-transient), [`NEO_DISPOSABLE_TRANSIENT_CAPTURED`](#neo-disposable-transient-captured), [`NEO_DUPLICATE_PROVIDER`](#neo-duplicate-provider), [`NEO_MISSING_PROVIDER`](#neo-missing-provider), [`NEO_CYCLE`](#neo-cycle), [`NEO_UNKNOWN_CONTAINER`](#neo-unknown-container), [`NEO_MULTI_REQUIRES_RESOLVE_ALL`](#neo-multi-requires-resolve-all), [`NEO_ROOT_NOT_EXPORTED`](#neo-root-not-exported), [`NEO_CLOSED_REQUIRES_STRICT`](#neo-closed-requires-strict), [`NEO_UNDECLARED_FACTORY_DEP`](#neo-undeclared-factory-dep), [`NEO_TOKEN_UNSUPPORTED`](#neo-token-unsupported), [`NEO_TOKEN_COLLISION`](#neo-token-collision), [`NEO_TOKEN_BOUNDARY_UNSUPPORTED`](#neo-token-boundary-unsupported), [`NEO_PROJECT_REFERENCES_UNSUPPORTED`](#neo-project-references-unsupported), [`NEO_TYPESCRIPT_UNSUPPORTED`](#neo-typescript-unsupported), [`NEO_BUNDLER_UNSUPPORTED`](#neo-bundler-unsupported).
@@ -92,6 +99,8 @@ Async factory for 'IDatabase' cannot use lifecycle: 'transient'. Async factories
 
 **Example**
 
+`createPool` stands for the function that opens your database.
+
 ```ts
 // ❌
 { token: useInterface<IDatabase>(), provider: async () => createPool(), useFactory: true, dependencies: [], lifecycle: 'transient' }
@@ -150,6 +159,8 @@ All registrations for a token must consistently use multi: true or not at all.
 
 **Example**
 
+`AuthService` is a class that the parent container registers, and `NewAuthService` the class that replaces it here.
+
 ```ts
 // A token already registered in the parent container
 { token: AuthService, provider: NewAuthService, scoped: true } // ✅ the override is intentional
@@ -178,6 +189,8 @@ A class with type parameters used as a token (`{ token: Repo }`) stands for the 
 **Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container cannot name the class.
 
 **Example**
+
+`UserService` takes an `IDatabase`, and `PostgresDatabase` is a class that implements it.
 
 ```ts
 export const container = defineBuilderConfig({
@@ -276,6 +289,8 @@ NEO_ROOT_NOT_EXPORTED: [<name>] token is not an exported root
 
 **Example**
 
+`IPublic` is a token of the application, and `PublicService` the class registered under it.
+
 ```ts
 export const container = defineBuilderConfig({
   optimization: { mode: 'closed', roots: [IPublic] }, // ← add the token to roots
@@ -296,6 +311,8 @@ NEO_CLOSED_REQUIRES_STRICT: closed mode requires validation: 'strict'.
 **Fix**: Use validation: 'strict' with a closed container, or set optimization.mode to 'open'.
 
 **Example**
+
+`program` is your `ts.Program`, and `root` the root folder of your project.
 
 ```ts
 // ❌ with a closed container in the program
@@ -345,7 +362,7 @@ The reason `anonymous-object` or `intersection` names a type that no interface o
 NEO_TOKEN_UNSUPPORTED: anonymous-object 'z.infer<typeof schema>': it is or holds a type that no interface or class declares, so the token has no name
 ```
 
-Declare the interface once, and use it in the token and in the constructor:
+Declare the interface once, and use it in the token and in the constructor. Here `schema` is a schema of the application, and `z` the schema library it comes from, such as Zod.
 
 ```ts
 interface Config extends z.infer<typeof schema> {}
@@ -424,6 +441,8 @@ NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
 
 **Example**
 
+`ExternalLogger` is an interface of another package and `ExternalDatabase` a class of another package. `ConsoleLogger` is a class of this project.
+
 ```ts
 // ❌ A token of another package the manifest does not list
 { token: ExternalLogger, provider: ConsoleLogger }
@@ -501,6 +520,8 @@ NEO_BUNDLER_UNSUPPORTED: @rollup/plugin-typescript compiles TypeScript before Ne
 
 **Example**
 
+`typescript` and `esbuild` are the plugins that `@rollup/plugin-typescript` and `rollup-plugin-esbuild` export.
+
 ```ts
 // ❌
 plugins: [typescript(), neoSyringePlugin.rollup()]
@@ -545,6 +566,8 @@ NEO_INIT_OPTIONS_CONFLICT: [<name>] initialize() is running with another signal
 **Fix**: Pass the same signal, or no options, to join the initialization that is running.
 
 **Example**
+
+`one` and `two` are two `AbortController`s.
 
 ```ts
 const first = container.initialize({ signal: one.signal });
@@ -607,6 +630,8 @@ NEO_FACTORY_RETURNED_PROMISE: factory <label> returned a promise, but the build 
 
 **Example**
 
+`IClient` is the token of a client, and `lib` a library with no types.
+
 ```ts
 // ❌ lib is any: the build does not see a promise
 { token: IClient, useFactory: true, dependencies: [], provider: () => lib.connect() }
@@ -667,6 +692,8 @@ NEO_SCOPE_INPUT_UNKNOWN: [<name>] scope input 'X' is not declared
 
 **Example**
 
+`other` is a token that `scopeInputs` does not list.
+
 ```ts
 requests.createScope({ values: [{ token: other, useValue: 1 }] }); // ❌ not in scopeInputs
 ```
@@ -685,6 +712,8 @@ NEO_SCOPE_INPUT_DUPLICATE: [<name>] scope input 'X' is given twice
 
 **Example**
 
+`a` and `b` are two values for the same input.
+
 ```ts
 requests.createScope({ values: [{ token: requestToken, useValue: a }, { token: requestToken, useValue: b }] }); // ❌
 ```
@@ -702,6 +731,8 @@ NEO_SCOPE_INPUT_MISSING: [<name>] scope inputs missing: A, B
 **Fix**: Give every token of `scopeInputs`, in `values`.
 
 **Example**
+
+`a` is the value given to `requestToken`, and `retries` is the token of a second input.
 
 ```ts
 requests.createScope(); // ❌ the inputs are required
@@ -723,6 +754,8 @@ The five `NEO_SCOPE_INPUT*` codes are raised before any value is stored and befo
 **Fix**: Pass `{ values: [{ token, useValue }] }` to `createScope`.
 
 **Example**
+
+`a` is the value given to `requestToken`.
 
 ```ts
 requests.createScope([requestToken]); // ❌ options is a list
@@ -798,6 +831,8 @@ NEO_OVERRIDE_ALIAS_UNSUPPORTED: [<name>] cannot override an alias: override its 
 
 **Example**
 
+`Alias` is an alias (`useExisting`) of the class `Target`.
+
 ```ts
 await container.override(Alias, () => fake); // ❌
 await container.override(Target, () => fake); // ✅ the end of the chain
@@ -816,6 +851,8 @@ NEO_OVERRIDE_DUPLICATE: [<name>] duplicate override in batch
 **Fix**: Give each token once in the batch.
 
 **Example**
+
+`a` and `b` are two replacement clocks.
 
 ```ts
 await container.overrideMany([[Clock, () => a], [Clock, () => b]]); // ❌ the same token twice
@@ -964,6 +1001,8 @@ useValue cannot be used with a class token. Use provider: MyClass to register a 
 `useValue` only works for interface tokens (`useInterface<T>()`) and property tokens (`useProperty<T>()`), which are resolved by string comparison. A class-constructor token is resolved by class identity, which a pre-built value has no way to satisfy.
 
 **Fix:** For a plain registration, use `provider: MyClass`. For a pre-built instance under a class token, use a factory instead of `useValue`:
+
+`SomeConcreteClass` is a class of the application, and `someInstance` an instance that your code built.
 
 ```typescript
 // ❌ Throws TypeMismatchError

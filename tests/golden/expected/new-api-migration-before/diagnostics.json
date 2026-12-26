@@ -4,7 +4,7 @@
     "severity": "error",
     "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Report' requires a dependencies list.",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 1163,
+    "start": 1204,
     "length": 97
   },
   {
@@ -12,7 +12,7 @@
     "severity": "error",
     "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Client' requires a dependencies list.",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 1386,
+    "start": 1427,
     "length": 229
   },
   {
@@ -20,7 +20,7 @@
     "severity": "error",
     "message": "NEO_FACTORY_DEPENDENCIES_REQUIRED: factory 'Handler' requires a dependencies list.",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 1845,
+    "start": 1886,
     "length": 97
   },
   {
@@ -28,7 +28,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2196,
+    "start": 2276,
     "length": 25
   },
   {
@@ -36,7 +36,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2377,
+    "start": 2457,
     "length": 25
   },
   {
@@ -44,7 +44,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2463,
+    "start": 2543,
     "length": 25
   },
   {
@@ -52,7 +52,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Report' is not in container 'LegacyApp'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2574,
+    "start": 2654,
     "length": 25
   },
   {
@@ -60,7 +60,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2795,
+    "start": 2875,
     "length": 24
   },
   {
@@ -68,7 +68,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 2937,
+    "start": 3017,
     "length": 24
   },
   {
@@ -76,7 +76,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Client' is not in container 'LegacyAsync'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 3050,
+    "start": 3130,
     "length": 24
   },
   {
@@ -84,7 +84,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 3243,
+    "start": 3323,
     "length": 22
   },
   {
@@ -92,7 +92,7 @@
     "severity": "error",
     "message": "NEO_MISSING_PROVIDER: 'Handler' is not in container 'LegacyChild'",
     "file": "sources/new-api-migration-before/migration-before.ts",
-    "start": 3321,
+    "start": 3401,
     "length": 22
   }
 ]
