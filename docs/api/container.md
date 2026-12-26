@@ -286,15 +286,15 @@ NEO_INIT_OPTIONS_CONFLICT: [App] initialize() is running with another signal
 
 ### What a factory sees
 
-`FactoryContext.signal` is the signal of the initialization the factory runs for. It aborts with the same reason as your signal, and with a `NEO_CONTAINER_DESTROYED` error when `destroy()` is called while the factory runs. Pass it to whatever the factory waits on:
-
 In the first sample, `clientToken` is the token of an API client, `Client` its class and `work` an async function that loads its configuration and stops on the signal.
+
+`FactoryContext.signal` is the signal of the initialization the factory runs for. It aborts with the same reason as your signal, and with a `NEO_CONTAINER_DESTROYED` error when `destroy()` is called while the factory runs. Pass it to whatever the factory waits on:
 
 <<< @/../examples/new-api/concurrency.ts#signal
 
-A factory reads the other services it needs from the same context:
+In the second sample, `ILoggedConfig` is a configuration that holds a logger, `ILogger` the logger interface and `ConsoleLogger` the class behind it.
 
-In the second, `ILoggedConfig` is a configuration that holds a logger, `ILogger` the logger interface and `ConsoleLogger` the class behind it.
+A factory reads the other services it needs from the same context:
 
 <<< @/../examples/new-api/factories.ts#typed-factory
 
