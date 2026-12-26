@@ -1,3 +1,6 @@
+import { mkdirSync, symlinkSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { answerOf, checkOf, monorepo, workspace } from './helpers/check-and-run';
 
@@ -23,6 +26,13 @@ const container = defineBuilderConfig({ injections: [{ token: Box }, { token: Ho
 export const answer = container.resolve(Holder).box === container.resolve(Box);
 void [definePartialConfig, useInterface];
 `;
+
+/** `@types/node` in the node_modules of the app, as a project on Node has it: the one Vite is installed with. */
+function linkNodeTypes(app: string): void {
+  const vite = createRequire(createRequire(import.meta.url).resolve('vite/package.json'));
+  mkdirSync(path.join(app, 'node_modules/@types'), { recursive: true });
+  symlinkSync(path.dirname(vite.resolve('@types/node/package.json')), path.join(app, 'node_modules/@types/node'), 'junction');
+}
 
 describe('a class with type parameters used as a token', { timeout: SLOW }, () => {
   it.each([
@@ -54,6 +64,20 @@ export { EventEmitter };
       'src/events.d.ts': events,
       'src/events.js': 'export class EventEmitter { emit() { return true; } }\n',
     }, {});
+    expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
+  });
+
+  it('a Node event emitter, whose class has a type parameter, is taken too', async () => {
+    const app = monorepo({
+      'src/main.ts': `/// <reference types="node" />
+import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { EventEmitter } from 'node:events';
+class Holder { constructor(readonly bus: EventEmitter) {} }
+const container = defineBuilderConfig({ injections: [{ token: EventEmitter, useFactory: true, dependencies: [], provider: () => new EventEmitter() }, { token: Holder }] });
+export const answer = container.resolve(Holder).bus === container.resolve(EventEmitter);
+`,
+    }, {});
+    linkNodeTypes(app);
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: true });
   });
 
@@ -109,6 +133,9 @@ void [definePartialConfig, useInterface, UserRepo];
   });
 
   it.each(['UserRepo', 'Repo'])('the fix works: useInterface<Repo<User>>() with its own provider, %s', async (provider) => {
+    const refused = (await read(wrongRepo)).check.join('\n');
+    expect(refused).toContain(`'Repo<User>' is another token`);
+    expect(refused).toContain('Fix: Register useInterface<Repo<User>>()');
     expect(await read(`${REPO}const container = defineBuilderConfig({ injections: [{ token: Repo }, { token: useInterface<Repo<User>>(), provider: ${provider} }, { token: Service }] });
 const { repo } = container.resolve(Service);
 export const answer = repo instanceof ${provider} && repo !== container.resolve(Repo);
