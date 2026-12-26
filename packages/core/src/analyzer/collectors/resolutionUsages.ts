@@ -8,11 +8,12 @@ import { literalTokenList } from '../shared/literalTokenList';
 import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { TokenResolverService } from '../shared/TokenResolverService';
+import type { TokenSpelling } from '../shared/tokenSpelling';
 import { child, children, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
-import { declarationNodes, valueDeclarationNode } from '../shared/plainFacts';
+import { declarationNodes, valueDeclarationNode, type InjectionInfo } from '../shared/plainFacts';
 import { readText } from '../../model/mappedFiles';
 
 /**
@@ -46,6 +47,8 @@ export interface ContainerTokenView {
   multi: Set<TokenId>;
   /** Registered on a closed ancestor, outside its exported roots. */
   closedPrivate: Set<TokenId>;
+  /** How the registrations of `single` and of `multi` write each token. A token of no registration has no entry. */
+  spellings: { single: Map<TokenId, Set<TokenSpelling>>; multi: Map<TokenId, Set<TokenSpelling>> };
 }
 
 type ReceiverTarget =
@@ -113,10 +116,19 @@ export function buildContainerTokenView(
   allConfigs: Map<string, ConfigGraph>,
   lookup?: ViewLookup,
 ): ContainerTokenView {
-  const view: ContainerTokenView = { single: new Set(), multi: new Set(), closedPrivate: new Set() };
+  const view: ContainerTokenView = {
+    single: new Set(),
+    multi: new Set(),
+    closedPrivate: new Set(),
+    spellings: { single: new Map(), multi: new Map() },
+  };
   addView(config, { syntax, allConfigs, lookup, view, seen: new Set() });
   // The inputs of this container only: a scope input is not something a child reads from its parent.
-  for (const input of config.scopeInputs ?? []) view.single.add(input.tokenId);
+  for (const input of config.scopeInputs ?? []) {
+    view.single.add(input.tokenId);
+    // A scope input is a `useInterface<T>()` or a `useProperty` token: a class is refused there.
+    spell(view.spellings.single, input.tokenId, 'interface');
+  }
   return view;
 }
 
@@ -124,7 +136,7 @@ export function buildContainerTokenView(
  * The token an expression names, or `undefined` when it names none the analyzer knows. An interface token the build
  * cannot follow is not "none": it comes back as `refused`, and the usage reports it.
  */
-function readToken(expression: ts.Expression, tokens: TokenResolverService): Pick<ResolutionUsage, 'tokenId' | 'refused'> {
+export function readToken(expression: ts.Expression, tokens: TokenResolverService): Pick<ResolutionUsage, 'tokenId' | 'refused'> {
   try {
     return { tokenId: readingAt(expression, () => tokens.resolveTokenId(expression)) ?? undefined };
   } catch (error) {
@@ -404,6 +416,25 @@ interface ViewWalk {
   seen: Set<string>;
 }
 
+function spell(spellings: Map<TokenId, Set<TokenSpelling>>, tokenId: TokenId, spelling: TokenSpelling): void {
+  spellings.set(tokenId, (spellings.get(tokenId) ?? new Set<TokenSpelling>()).add(spelling));
+}
+
+function spellingOf({ definition }: InjectionInfo): TokenSpelling {
+  return definition.isInterfaceToken ? 'interface' : 'class';
+}
+
+/** How the registrations of one config write the tokens a view reads from it: all of them, or a closed parent's roots. */
+function addSpellings(config: ConfigGraph, view: ContainerTokenView, read: Pick<ContainerTokenView, 'single' | 'multi'>): void {
+  for (const [tokenId, info] of config.localInjections) {
+    if (read.single.has(tokenId)) spell(view.spellings.single, tokenId, spellingOf(info));
+  }
+  for (const [tokenId, infos] of config.multiInjections ?? []) {
+    if (!read.multi.has(tokenId)) continue;
+    for (const info of infos) spell(view.spellings.multi, tokenId, spellingOf(info));
+  }
+}
+
 function addView(config: ConfigGraph, walk: ViewWalk): void {
   const { syntax, allConfigs, lookup, view, seen } = walk;
   const { single, multi, closedPrivate } = view;
@@ -414,6 +445,7 @@ function addView(config: ConfigGraph, walk: ViewWalk): void {
   if (config.multiInjections) {
     for (const tokenId of config.multiInjections.keys()) multi.add(tokenId);
   }
+  addSpellings(config, view, view);
   if (config.legacyParentTokens) {
     for (const tokenId of config.legacyParentTokens) single.add(tokenId);
   }
@@ -428,6 +460,7 @@ function addView(config: ConfigGraph, walk: ViewWalk): void {
   if (!parent) return;
   if (parent.optimizationMode === 'closed') {
     addClosedParent(parent, single, multi, closedPrivate);
+    addSpellings(parent, view, { single: new Set(parent.publicRoots), multi: new Set(parent.publicMultiRoots) });
     return;
   }
   addView(parent, walk);
