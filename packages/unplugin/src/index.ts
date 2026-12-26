@@ -88,6 +88,9 @@ function restoreFolded(
 
 function rollupHooks(host: PluginHost): NonNullable<UnpluginOptions['rollup']> {
   return {
+    options(input) {
+      host.state.keepsLinks = input.preserveSymlinks;
+    },
     generateBundle(outputOptions, bundle) {
       restoreFolded(host, outputOptions, bundle);
     },
@@ -102,7 +105,11 @@ function rollupHooks(host: PluginHost): NonNullable<UnpluginOptions['rollup']> {
 
 function rolldownHooks(host: PluginHost): NonNullable<UnpluginOptions['rolldown']> {
   return {
-    // Rolldown does not read the `rollup` block. A closed watch build ends the session, as for Rollup.
+    // Rolldown does not read the `rollup` block. Its `buildStart` is handed no `resolve`.
+    options(input) {
+      host.state.keepsLinks = input.resolve?.symlinks === false;
+    },
+    // A closed watch build ends the session, as for Rollup.
     closeWatcher() {
       closeInstance(host, 'free');
     },
@@ -116,6 +123,7 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & Vit
       host.flags.foldSources = config.command === 'build';
       host.flags.serve = config.command === 'serve';
       host.flags.bundlerRoot = config.root;
+      host.state.keepsLinks = config.resolve.preserveSymlinks;
     },
     generateBundle(outputOptions, bundle) {
       restoreFolded(host, outputOptions, bundle);
@@ -215,6 +223,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     webpack(compiler) {
       host.flags.bundlerRoot = compiler.context;
       if (meta.framework !== 'webpack') return;
+      host.state.keepsLinks = compiler.options.resolve?.symlinks === false;
       followCompiler(host, compiler);
       compiler.options.module.rules.unshift({
         enforce: 'pre',
@@ -224,6 +233,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     rspack(compiler) {
       host.flags.bundlerRoot = compiler.context;
       if (meta.framework !== 'rspack') return;
+      host.state.keepsLinks = compiler.options.resolve?.symlinks === false;
       followCompiler(host, compiler);
       const rspackRules = compiler.options.module?.rules;
       if (!rspackRules) return;
@@ -235,6 +245,7 @@ export const neoSyringePlugin = createUnplugin((options: NeoSyringePluginOptions
     esbuild: {
       config(options) {
         if (options.absWorkingDir) host.flags.bundlerRoot = options.absWorkingDir;
+        host.state.keepsLinks = options.preserveSymlinks;
       },
     },
     vite: viteHooks(host),
