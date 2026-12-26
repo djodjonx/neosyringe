@@ -1,5 +1,50 @@
 # @djodjonx/neosyringe-core
 
+## [4.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.2.0...neosyringe-core-v4.3.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** check a provider against a token held by a const or an object
+* **core:** a generic class token stands for its default type arguments
+* **core:** refuse linked built declarations with no manifest in every tool
+* **core:** a container reports the refused registrations of the partials it extends
+* **generator:** call the function of a partial when a copy of it would lose a name
+
+### Features
+
+* **core:** accept useValue on a property token ([dadf1be](https://github.com/djodjonx/neosyringe/commit/dadf1be70c6a808da835376a56318f7157ce9791))
+
+
+### Bug Fixes
+
+* **core:** a container reports the refused registrations of the partials it extends ([855ec56](https://github.com/djodjonx/neosyringe/commit/855ec56f7457b161e6ef9137f669ab0c28b8da9e))
+* **core:** a generic class token stands for its default type arguments ([3b802f2](https://github.com/djodjonx/neosyringe/commit/3b802f2785f97b1301da3190e2f809af8c3670f1))
+* **core:** analyse the source of a project whose TypeScript is patched, not its transformed code ([62de7cc](https://github.com/djodjonx/neosyringe/commit/62de7cc890c80b78e3d8fb5dd9b31acc5b9f7f23))
+* **core:** answer a class token in both spellings in the built program ([2515d11](https://github.com/djodjonx/neosyringe/commit/2515d11e872b2b1af99aa0bbede2b02733d2946d))
+* **core:** answer both spellings of a class with default type arguments ([2fee827](https://github.com/djodjonx/neosyringe/commit/2fee827b48a7abd005e8e543b0319cdd76e50f9f))
+* **core:** answer the class key for aliased exports, detached resolves and late classes ([b0715ca](https://github.com/djodjonx/neosyringe/commit/b0715cafba0f928212cb196a27bd1f6a3c1db194))
+* **core:** ask the other spellings only what a token of the graph can use ([307d2a1](https://github.com/djodjonx/neosyringe/commit/307d2a1ae3f016b1936807a65806a3024803b6a6))
+* **core:** check a provider against a token held by a const or an object ([b4fc4f1](https://github.com/djodjonx/neosyringe/commit/b4fc4f1a06850e979cae3a20151e042c750379db))
+* **core:** keep the class keys out of the public TokenResolverService ([3cac687](https://github.com/djodjonx/neosyringe/commit/3cac6872844184253f8a9593840e3f2524e830f0))
+* **core:** keep the spelling check inside the ratchet and give its fix line ([6b1c49f](https://github.com/djodjonx/neosyringe/commit/6b1c49f1ecc2123df168682011df2fdf2df30302))
+* **core:** name the container of a missing resolve by its name or its variable, not by its key ([7cd9df8](https://github.com/djodjonx/neosyringe/commit/7cd9df84c03392bcb5ed4148e1ab2dc9bf4ef32a))
+* **core:** name the type and the fix when no declaration names a token type ([7791da1](https://github.com/djodjonx/neosyringe/commit/7791da1b3f86a9224d9ca8bfefadb1d2b71e89d1))
+* **core:** name the type arguments a dependency list takes, with no new public member or cast ([fefb6a3](https://github.com/djodjonx/neosyringe/commit/fefb6a35ec14dfceda7c286a2cf7882b91138bc8))
+* **core:** one spelling for a generic class token, registered and called in a factory ([3d904ed](https://github.com/djodjonx/neosyringe/commit/3d904eddff0560170f0c64eedb5265d5a6443d60))
+* **core:** read a late class safely on a miss ([c382bd3](https://github.com/djodjonx/neosyringe/commit/c382bd3ce849d482965ba6579db00b5e44d3783d))
+* **core:** read a real path with the spelling of the disk, as the compiler does ([5d7b388](https://github.com/djodjonx/neosyringe/commit/5d7b388aef14c2fa38a84b5f071f2362f26b5c36))
+* **core:** refuse a generic class token written in a spelling no registration has ([60d0edc](https://github.com/djodjonx/neosyringe/commit/60d0edc4086d358c57be3a75a18750a59a35d5e8))
+* **core:** refuse linked built declarations with no manifest in every tool ([4d42a55](https://github.com/djodjonx/neosyringe/commit/4d42a55c624a83ef0426ad0b90549803e59894dc))
+* **core:** the TypeScript source of a linked workspace package has one identity ([06d8fca](https://github.com/djodjonx/neosyringe/commit/06d8fcac5654bccdbf6838daabe5580f1c1e5d26))
+* **core:** two spellings of one token are refused wherever no duplicate says it ([bd6cdce](https://github.com/djodjonx/neosyringe/commit/bd6cdcec4f1fbab558585dfd40776de5c493b7ad))
+* **generator:** a declareContainerTokens parent has the type of its container under tsc ([499ada6](https://github.com/djodjonx/neosyringe/commit/499ada60cd3a0c6400f10e3660b76675a659fee6))
+* **generator:** call the function of a partial when a copy of it would lose a name ([d94239d](https://github.com/djodjonx/neosyringe/commit/d94239d91328d60d4dae145b3c0a2645321c9834))
+* **generator:** keep the getter type of a class the file of the container declares ([af169d9](https://github.com/djodjonx/neosyringe/commit/af169d9a3863ee2b25fef997dad816640fa72724))
+* **generator:** name a file with its extension where tsc needs it ([e42e214](https://github.com/djodjonx/neosyringe/commit/e42e214139ed695acba98661b0f34917946b03fc))
+* **generator:** write what a container reads of a partial as text that tsc accepts ([1d28878](https://github.com/djodjonx/neosyringe/commit/1d28878bbcbe9cfb447c29b53e9e9adb0fd9a41d))
+* **plugin:** import linked source by its link when the bundler keeps the links ([7a8f252](https://github.com/djodjonx/neosyringe/commit/7a8f2521b95385ce431e96d2070099240649e9e0))
+
 ## [4.2.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.1.0...neosyringe-core-v4.2.0) (2026-12-25)
 
 

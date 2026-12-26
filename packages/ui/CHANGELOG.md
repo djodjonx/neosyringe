@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.2](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.1...neosyringe-ui-v0.4.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** print the Mermaid diagrams as Markdown blocks with service names ([941b4bd](https://github.com/djodjonx/neosyringe/commit/941b4bd31f88c882e917f2501ae3de0b776c6e02))
+* **ui:** derive the nonce of a standalone graph page from its data ([a29ef26](https://github.com/djodjonx/neosyringe/commit/a29ef2671b5da16e11daad4e72c3da8f70fdb9ad))
+* **ui:** print the source path as text in a browser and drop the clock digits ([2c8642a](https://github.com/djodjonx/neosyringe/commit/2c8642a5a640f0a15f36d93d402bcf326c1758ac))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.3.0
+
 ## [0.4.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.0...neosyringe-ui-v0.4.1) (2026-12-25)
 
 

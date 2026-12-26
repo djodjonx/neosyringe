@@ -1,5 +1,23 @@
 # @djodjonx/neosyringe-cli
 
+## [0.7.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.7.0...neosyringe-cli-v0.7.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** print the Mermaid diagrams as Markdown blocks with service names ([941b4bd](https://github.com/djodjonx/neosyringe/commit/941b4bd31f88c882e917f2501ae3de0b776c6e02))
+* **core:** name the container of a missing resolve by its name or its variable, not by its key ([7cd9df8](https://github.com/djodjonx/neosyringe/commit/7cd9df84c03392bcb5ed4148e1ab2dc9bf4ef32a))
+* **generator:** name a file with its extension where tsc needs it ([e42e214](https://github.com/djodjonx/neosyringe/commit/e42e214139ed695acba98661b0f34917946b03fc))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.3.0
+    * @djodjonx/neosyringe-plugin bumped to 0.10.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.2
+
 ## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.6.0...neosyringe-cli-v0.7.0) (2026-12-25)
 
 

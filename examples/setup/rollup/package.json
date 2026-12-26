@@ -7,10 +7,10 @@
     "start": "node dist/bundle.js"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "^0.6.0"
+    "@djodjonx/neosyringe": "^0.7.0"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-plugin": "^0.9.0",
+    "@djodjonx/neosyringe-plugin": "^0.10.0",
     "esbuild": "0.28.2",
     "rollup": "4.71.1",
     "rollup-plugin-esbuild": "6.2.1",
