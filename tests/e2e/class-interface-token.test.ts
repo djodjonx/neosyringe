@@ -1,0 +1,456 @@
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import { Analyzer } from '../../packages/core/src/analyzer/index';
+import { Generator } from '../../packages/core/src/generator/index';
+import { buildWithRolldown } from './helpers/bundler-builds';
+import { openProgramView } from './helpers/program-view';
+
+/**
+ * #552: a class named as a token both ways, `Foo` and `useInterface<Foo>()`, is one token in the built program.
+ * Every case builds a program with the plugin and runs it.
+ */
+
+const HEADER = "import { defineBuilderConfig, definePartialConfig, useInterface, declareContainerTokens } from '@djodjonx/neosyringe';\n";
+
+/** A read that answers the text of its error, so a refused token shows in the assertion. */
+const ATTEMPT = `export function attempt(read: () => any): any {
+  try { return read(); } catch (error) { return String(error); }
+}
+`;
+
+type Program = Record<string, any>;
+
+function execute(code: string): Program {
+  const module = { exports: {} as Program };
+  new Function('module', 'exports', 'require', code)(module, module.exports, createRequire(import.meta.url));
+  return module.exports;
+}
+
+/** Builds `files` with the plugin and runs `app.ts`. Every file but `attempt.ts` gets the NeoSyringe import. */
+async function bundle(files: Record<string, string>): Promise<{ code: string; app: Program }> {
+  const written: Record<string, string> = { 'attempt.ts': ATTEMPT };
+  for (const [name, text] of Object.entries(files)) written[name] = HEADER + "import { attempt } from './attempt';\n" + text;
+  const { code } = await buildWithRolldown(written);
+  return { code, app: execute(code) };
+}
+
+async function run(app: string, others: Record<string, string> = {}): Promise<Program> {
+  return (await bundle({ 'app.ts': app, ...others })).app;
+}
+
+/** The names of a list of services, or the text of the error that stands for it. */
+function namesOf(list: unknown): unknown {
+  return Array.isArray(list) ? list.map((value: { name: string }) => value.name) : list;
+}
+
+describe('a class token in both spellings', () => {
+  it('interface registration', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Bar { readonly name = 'bar'; }
+      const c = defineBuilderConfig({
+        injections: [
+          { token: useInterface<Foo>(), provider: Foo },
+          { token: useInterface<Bar>(), provider: Bar, lifecycle: 'transient' },
+        ],
+      });
+      export const byInterface = attempt(() => c.resolve(useInterface<Foo>()));
+      export const byClass = attempt(() => c.resolve(Foo));
+      export const bars = attempt(() => [c.resolve(Bar), c.resolve(Bar)]);
+    `);
+
+    expect(app.byClass).toBe(app.byInterface);
+    expect(app.bars.map((bar: { name: string }) => bar.name)).toEqual(['bar', 'bar']);
+    expect(app.bars[0]).not.toBe(app.bars[1]);
+  });
+
+  it('class registration', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Bar { readonly name = 'bar'; }
+      const c = defineBuilderConfig({
+        injections: [{ token: Foo }, { token: Bar, lifecycle: 'transient' }],
+      });
+      export const byClass = attempt(() => c.resolve(Foo));
+      export const byInterface = attempt(() => c.resolve(useInterface<Foo>()));
+      export const bars = attempt(() => [c.resolve(useInterface<Bar>()), c.resolve(useInterface<Bar>())]);
+    `);
+
+    expect(app.byInterface).toBe(app.byClass);
+    expect(app.bars.map((bar: { name: string }) => bar.name)).toEqual(['bar', 'bar']);
+    expect(app.bars[0]).not.toBe(app.bars[1]);
+  });
+
+  it('many and all', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Bar { readonly name = 'bar'; }
+      class Step { readonly name: string = 'step'; }
+      class Last extends Step { override readonly name: string = 'last'; }
+      class Task { readonly name: string = 'task'; }
+      const c = defineBuilderConfig({
+        injections: [
+          { token: useInterface<Foo>(), provider: Foo },
+          { token: Bar },
+          { token: useInterface<Step>(), provider: Step, multi: true },
+          { token: useInterface<Step>(), provider: Last, multi: true },
+          { token: Task, provider: Task, multi: true },
+        ],
+      });
+      export const many = attempt(() => c.resolveMany([Foo, useInterface<Foo>(), Bar, useInterface<Bar>()]));
+      export const steps = attempt(() => c.resolveAll(Step));
+      export const stepsByInterface = attempt(() => c.resolveAll(useInterface<Step>()));
+      export const tasks = attempt(() => c.resolveAll(useInterface<Task>()));
+      export const tasksByClass = attempt(() => c.resolveAll(Task));
+    `);
+
+    expect(app.many).toHaveLength(4);
+    expect(app.many[0]).toBe(app.many[1]);
+    expect(app.many[2]).toBe(app.many[3]);
+    expect(app.steps.map((step: { name: string }) => step.name)).toEqual(['step', 'last']);
+    expect(app.steps[0]).toBe(app.stepsByInterface[0]);
+    expect(app.tasks.map((task: { name: string }) => task.name)).toEqual(['task']);
+    expect(app.tasks[0]).toBe(app.tasksByClass[0]);
+  });
+
+  it('factory context', async () => {
+    const app = await run(`
+      class Dep { readonly name = 'dep'; }
+      class Other { readonly name = 'other'; }
+      class A { constructor(readonly value: unknown) {} }
+      class B { constructor(readonly value: unknown) {} }
+      class C { constructor(readonly value: unknown) {} }
+      class D { constructor(readonly value: unknown) {} }
+      const c = defineBuilderConfig({
+        injections: [
+          { token: useInterface<Dep>(), provider: Dep },
+          { token: Other },
+          { token: A, useFactory: true, dependencies: [Dep], provider: (k) => new A(attempt(() => k.resolve(Dep))) },
+          { token: B, useFactory: true, dependencies: [useInterface<Dep>()], provider: (k) => new B(attempt(() => k.resolve(Dep))) },
+          { token: C, useFactory: true, dependencies: [Other], provider: (k) => new C(attempt(() => k.resolve(useInterface<Other>()))) },
+          { token: D, useFactory: true, dependencies: [useInterface<Other>()], provider: (k) => new D(attempt(() => k.resolve(useInterface<Other>()))) },
+        ],
+      });
+      export const dep = attempt(() => c.resolve(useInterface<Dep>()));
+      export const other = attempt(() => c.resolve(Other));
+      export const a = attempt(() => c.resolve(A).value);
+      export const b = attempt(() => c.resolve(B).value);
+      export const d = attempt(() => c.resolve(C).value);
+      export const e = attempt(() => c.resolve(D).value);
+    `);
+
+    expect(app.a).toBe(app.dep);
+    expect(app.b).toBe(app.dep);
+    expect(app.d).toBe(app.other);
+    expect(app.e).toBe(app.other);
+    expect(app.dep.name).toBe('dep');
+    expect(app.other.name).toBe('other');
+  });
+
+  it('partial and parent', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Bar { readonly name = 'bar'; }
+      class Up { readonly name = 'up'; }
+      class Top { readonly name = 'top'; }
+      const part = definePartialConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
+      const parent = defineBuilderConfig({ injections: [{ token: useInterface<Up>(), provider: Up }, { token: Top }] });
+      const c = defineBuilderConfig({ useContainer: parent, extends: [part], injections: [] });
+      export const partial = attempt(() => [c.resolve(Foo), c.resolve(useInterface<Foo>()), c.resolve(useInterface<Bar>()), c.resolve(Bar)]);
+      export const inherited = attempt(() => [c.resolve(Up), c.resolve(useInterface<Up>()), c.resolve(useInterface<Top>()), c.resolve(Top)]);
+    `);
+
+    expect(namesOf(app.partial)).toEqual(['foo', 'foo', 'bar', 'bar']);
+    expect(app.partial[0]).toBe(app.partial[1]);
+    expect(app.partial[2]).toBe(app.partial[3]);
+    expect(namesOf(app.inherited)).toEqual(['up', 'up', 'top', 'top']);
+    expect(app.inherited[0]).toBe(app.inherited[1]);
+    expect(app.inherited[2]).toBe(app.inherited[3]);
+  });
+
+  it('declared parent', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      export const kept = new Foo();
+      const old = {
+        resolve(token: unknown): unknown {
+          if (token === Foo) return kept;
+          throw new Error('the old container has no ' + String(token));
+        },
+      };
+      const legacy = declareContainerTokens<{ Foo: Foo }>(old);
+      const c = defineBuilderConfig({ useContainer: legacy, injections: [] });
+      export const byClass = attempt(() => c.resolve(Foo));
+      export const byInterface = attempt(() => c.resolve(useInterface<Foo>()));
+    `);
+
+    expect(app.byInterface).toBe(app.kept);
+    expect(app.byClass).toBe(app.kept);
+  });
+
+  it('output profiles', async () => {
+    const answers: Record<string, unknown> = {};
+    const expected: Record<string, unknown> = {};
+    for (const profile of ['full', 'minimal']) {
+      for (const mode of ['open', 'closed']) {
+        for (const async of [false, true]) {
+          const optimization = mode === 'closed' ? "{ mode: 'closed', roots: [Foo, useInterface<Bar>()] }" : "{ mode: 'open' }";
+          const app = await run(`
+            class Foo { readonly name = 'foo'; }
+            class Bar { readonly name = 'bar'; }
+            const c = defineBuilderConfig({
+              runtime: { profile: '${profile}' },
+              optimization: ${optimization},
+              injections: [
+                { token: useInterface<Foo>(), ${async ? 'useFactory: true, dependencies: [], provider: async () => new Foo()' : 'provider: Foo'} },
+                { token: Bar },
+              ],
+            });
+            export async function read() {
+              ${async ? 'await c.initialize();' : ''}
+              return [
+                attempt(() => c.resolve(Foo) === c.resolve(useInterface<Foo>())),
+                attempt(() => c.resolve(Bar) === c.resolve(useInterface<Bar>())),
+              ];
+            }
+          `);
+          const name = `${profile} ${mode} ${async ? 'async' : 'sync'}`;
+          answers[name] = await app.read();
+          expected[name] = [true, true];
+        }
+      }
+    }
+    const child = await run(`
+      class Foo { readonly name = 'foo'; }
+      const parent = defineBuilderConfig({
+        optimization: { mode: 'closed', roots: [useInterface<Foo>()] },
+        injections: [{ token: Foo }],
+      });
+      const c = defineBuilderConfig({ useContainer: parent, injections: [] });
+      export const same = attempt(() => c.resolve(useInterface<Foo>()) === parent.resolve(Foo));
+    `);
+    answers['closed parent'] = child.same;
+    expected['closed parent'] = true;
+    answers.reference = await referenceAnswers();
+    expected.reference = [true, true];
+
+    expect(answers).toEqual(expected);
+  });
+
+  it('shared table', async () => {
+    const answers: unknown[] = [];
+    for (const count of [128, 129]) {
+      const names = Array.from({ length: count }, (_, index) => `S${index}`);
+      const app = await run(`
+        ${names.map((name) => `class ${name} { readonly name = '${name}'; }`).join('\n')}
+        const c = defineBuilderConfig({
+          injections: [
+            { token: useInterface<S0>(), provider: S0 },
+            ${names.slice(1).map((name) => `{ token: ${name} },`).join('\n')}
+          ],
+        });
+        export const first = attempt(() => c.resolve(S0) === c.resolve(useInterface<S0>()));
+        export const last = attempt(() => c.resolve(useInterface<S${count - 1}>()) === c.resolve(S${count - 1}));
+      `);
+      answers.push([count, app.first, app.last]);
+    }
+
+    expect(answers).toEqual([[128, true, true], [129, true, true]]);
+  });
+
+  it('two containers', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      const one = defineBuilderConfig({ name: 'one', injections: [{ token: useInterface<Foo>(), provider: Foo }] });
+      const two = defineBuilderConfig({ name: 'two', injections: [{ token: Foo }] });
+      export const first = attempt(() => [one.resolve(Foo), one.resolve(useInterface<Foo>())]);
+      export const second = attempt(() => [two.resolve(useInterface<Foo>()), two.resolve(Foo)]);
+    `);
+
+    expect([namesOf(app.first), namesOf(app.second)]).toEqual([['foo', 'foo'], ['foo', 'foo']]);
+    expect(app.first[0]).toBe(app.first[1]);
+    expect(app.second[0]).toBe(app.second[1]);
+    expect(app.first[0]).not.toBe(app.second[0]);
+  });
+
+  it('child in the other form', async () => {
+    const app = await run(`
+      class Foo { readonly name: string = 'foo'; }
+      class Fake extends Foo { override readonly name: string = 'fake'; }
+      class Step { readonly name: string = 'step'; }
+      class FakeStep extends Step { override readonly name: string = 'fake step'; }
+      const byClass = defineBuilderConfig({ injections: [{ token: Foo }, { token: Step, provider: Step, multi: true }] });
+      const overInterface = defineBuilderConfig({
+        useContainer: byClass,
+        injections: [
+          { token: useInterface<Foo>(), provider: Fake, scoped: true },
+          { token: useInterface<Step>(), provider: FakeStep, multi: true, scoped: true },
+        ],
+      });
+      const byInterface = defineBuilderConfig({
+        injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: useInterface<Step>(), provider: Step, multi: true }],
+      });
+      const overClass = defineBuilderConfig({
+        useContainer: byInterface,
+        injections: [{ token: Foo, provider: Fake, scoped: true }, { token: Step, provider: FakeStep, multi: true, scoped: true }],
+      });
+      const read = (c: any) => ({
+        single: attempt(() => [c.resolve(Foo), c.resolve(useInterface<Foo>())]),
+        all: attempt(() => [c.resolveAll(Step), c.resolveAll(useInterface<Step>())]),
+      });
+      export const first = read(overInterface);
+      export const second = read(overClass);
+    `);
+
+    for (const child of [app.first, app.second]) {
+      expect(namesOf(child.single)).toEqual(['fake', 'fake']);
+      expect(child.single[0]).toBe(child.single[1]);
+      const [byClass, byInterface] = child.all.map(namesOf);
+      expect(byClass).toContain('fake step');
+      expect(byClass).toEqual(byInterface);
+    }
+  });
+
+  it('other provider', async () => {
+    const files = {
+      'foo.ts': `
+        export class Foo { readonly name: string = 'real'; }
+        (globalThis as any).__realFooIsLoaded = 'REAL_FOO_MARK';
+      `,
+      'container.ts': `
+        import type { Foo } from './foo';
+        class Fake { readonly name: string = 'fake'; }
+        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }] });
+      `,
+    };
+    const byClass = await run(`
+      import { c } from './container';
+      import { Foo } from './foo';
+      export const name = attempt(() => c.resolve(Foo).name);
+    `, files);
+    const byInterface = await bundle({
+      'app.ts': `
+        import { c } from './container';
+        import type { Foo } from './foo';
+        export const name = attempt(() => c.resolve(useInterface<Foo>()).name);
+      `,
+      ...files,
+    });
+
+    expect(byClass.name).toBe('fake');
+    expect(byInterface.app.name).toBe('fake');
+    expect(byInterface.code).not.toContain('REAL_FOO_MARK');
+  });
+
+  it('unimportable classes', async () => {
+    const app = await run(`
+      import { c } from './container';
+      import { Foo } from './foo';
+      import { byHidden, hiddenToken } from './hidden';
+      export const foo = attempt(() => c.resolve(Foo) === c.resolve(useInterface<Foo>()));
+      export const hidden = attempt(() => c.resolve(hiddenToken).name);
+      export const hiddenByClass = attempt(() => byHidden(c));
+    `, {
+      'foo.ts': "export class Foo { readonly name = 'foo'; }",
+      'hidden.ts': `
+        class Hidden { readonly name = 'hidden'; }
+        declare class Ghost { name: string; }
+        export const hiddenToken = useInterface<Hidden>();
+        export const part = definePartialConfig({
+          injections: [
+            { token: useInterface<Hidden>(), useFactory: true, dependencies: [], provider: () => new Hidden() },
+            { token: useInterface<Ghost>(), useFactory: true, dependencies: [], provider: () => ({ name: 'ghost' }) },
+          ],
+        });
+        export function byHidden(c: any): unknown { return c.resolve(Hidden); }
+        export function neverCalled(c: any): unknown { return c.resolve(Ghost); }
+      `,
+      'container.ts': `
+        import { Foo } from './foo';
+        import { part } from './hidden';
+        export const c = defineBuilderConfig({ extends: [part], injections: [{ token: useInterface<Foo>(), provider: Foo }] });
+      `,
+    });
+
+    expect(app.foo).toBe(true);
+    expect(app.hidden).toBe('hidden');
+    expect(app.hiddenByClass).toContain('NEO_TOKEN_NOT_FOUND');
+  });
+
+  it('resolve in another file', async () => {
+    const app = await run(`
+      import { byClass } from './by-class';
+      import { byInterface } from './by-interface';
+      export const first = byClass();
+      export const second = byInterface();
+    `, {
+      'foo.ts': "export class Foo { readonly name: string = 'foo'; }\nexport class Bar { readonly name = 'bar'; }",
+      'container.ts': `
+        import type { Foo } from './foo';
+        import { Bar } from './foo';
+        class Fake { readonly name = 'fake'; }
+        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }, { token: Bar }] });
+      `,
+      'by-class.ts': `
+        import { c } from './container';
+        import { Foo } from './foo';
+        export function byClass() { return attempt(() => c.resolve(Foo).name); }
+      `,
+      'by-interface.ts': `
+        import { c } from './container';
+        import type { Bar } from './foo';
+        export function byInterface() { return attempt(() => c.resolve(useInterface<Bar>()).name); }
+      `,
+    });
+
+    expect(app.first).toBe('fake');
+    expect(app.second).toBe('bar');
+  });
+
+  it('scope input', async () => {
+    const app = await run(`
+      class Request { constructor(readonly id: string = 'none') {} }
+      const template = defineBuilderConfig({ scopeInputs: [useInterface<Request>()], injections: [] });
+      export const given = new Request('r1');
+      const scope = template.createScope({ values: [{ token: useInterface<Request>(), useValue: given }] });
+      export const byClass = attempt(() => scope.resolve(Request));
+      export const byInterface = attempt(() => scope.resolve(useInterface<Request>()));
+    `);
+
+    expect(app.byInterface).toBe(app.given);
+    expect(app.byClass).toBe(app.given);
+  });
+});
+
+/**
+ * The reference emitter, which the plugin does not offer: its class, written after the declarations of the classes and
+ * built by Rolldown, which strips the types.
+ */
+async function referenceAnswers(): Promise<unknown> {
+  const classes = 'export class Foo {}\nexport class Bar {}\n';
+  const file = path.resolve('class-interface-token-reference.ts');
+  const view = openProgramView({
+    files: {
+      [file]: `${HEADER}${classes}
+        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
+        c.resolve(Foo);
+        c.resolve(useInterface<Bar>());
+      `,
+    },
+  });
+  const graph = new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extract();
+  const generated = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: 'reference' }).generate();
+  const container = /^class (NeoContainer\w*) \{/m.exec(generated)?.[1];
+  const [foo, bar] = [...graph.nodes.keys()].map((id) => JSON.stringify(id));
+  const { code } = await buildWithRolldown({
+    'app.ts': `${ATTEMPT}${classes}${generated}
+      const c = new ${container}();
+      export const answers = [
+        attempt(() => c.resolve(Foo) === c.resolve(${foo})),
+        attempt(() => c.resolve(Bar) === c.resolve(${bar})),
+      ];
+    `,
+  });
+  return execute(code).answers;
+}
