@@ -1,48 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { backdate, build, clean, closeWatches, KINDS, syringe, watchBuild, write, type Kind, type Result } from './helpers/bundler-watch';
 import { removeTree } from './helpers/remove-tree';
 
 // webpack and Rspack on the built plugin (packages/unplugin/dist): the errors of the resolve calls belong to the compilation,
 // in a watch build, in a one-shot build and in a build that reads its modules from a cache on the disk.
-
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/package.json'));
-const loaderPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers/esbuild-ts-loader.cjs');
-const syringe = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
-
-const KINDS = ['webpack', 'rspack'] as const;
-type Kind = (typeof KINDS)[number];
-
-interface StatsError {
-  message: string;
-  moduleName?: string;
-  loc?: string;
-}
-
-interface Stats {
-  hasErrors: () => boolean;
-  toJson: (options: object) => { errors?: StatsError[] };
-}
-
-type Report = (error: Error | null, stats?: Stats) => void;
-
-interface Watching {
-  close: (done: () => void) => void;
-}
-
-interface Compiler {
-  run: (report: Report) => void;
-  watch: (options: object, report: Report) => Watching;
-  close: (done: () => void) => void;
-}
-
-interface PluginApi {
-  neoSyringePlugin: Record<Kind, (options: { project: string }) => object>;
-}
 
 const SERVICES = 'export class A { a() { return 1; } }\nexport class B { b() { return 2; } }\n';
 const container = (...tokens: string[]): string => [
@@ -61,26 +25,10 @@ const FILES = { 'app.ts': APP, 'use.ts': USE, 'services.ts': SERVICES, 'containe
 const PLAIN = 'export const container = { resolve: (token: new () => { b: () => number }) => new token() };\n';
 
 const dirs: string[] = [];
-const closing: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  for (const close of closing.splice(0)) await close();
+  await closeWatches();
   for (const dir of dirs.splice(0)) await removeTree(dir);
 });
-
-function write(dir: string, files: Record<string, string>): void {
-  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
-}
-
-/**
- * Dates the files of a project a minute ago. A bundler counts a file written just before it read it as changed, for a while:
- * it would then build the module again by chance, instead of taking it from its cache.
- */
-function backdate(dir: string): void {
-  const past = new Date(Date.now() - 60_000);
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isFile()) utimesSync(path.join(dir, entry.name), past, past);
-  }
-}
 
 function project(files: Record<string, string>): string {
   const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'usage-errors-')));
@@ -98,86 +46,6 @@ function project(files: Record<string, string>): string {
   });
   return dir;
 }
-
-function compilerOf(kind: Kind, dir: string, extra: object = {}): Compiler {
-  const { neoSyringePlugin } = pluginRequire('./dist/index.cjs') as PluginApi;
-  const create = kind === 'webpack'
-    ? pluginRequire('webpack') as (config: object) => Compiler
-    : (pluginRequire('@rspack/core') as { rspack: (config: object) => Compiler }).rspack;
-  return create({
-    // Development keeps `optimization.emitOnErrors` on: only the plugin can stop the output.
-    mode: 'development',
-    devtool: false,
-    target: 'node',
-    context: dir,
-    entry: path.join(dir, 'app.ts'),
-    output: { path: path.join(dir, 'dist'), filename: 'app.cjs', library: { type: 'commonjs2' } },
-    resolve: { extensions: ['.ts', '.js'], alias: { '@': dir } },
-    module: { rules: [{ test: /\.ts$/, use: [loaderPath] }] },
-    plugins: [neoSyringePlugin[kind]({ project: path.join(dir, 'tsconfig.json') })],
-    infrastructureLogging: { level: 'error' },
-    ...extra,
-  });
-}
-
-/** What one build gave to its callback: `fatal` is the error a bundler gives when the build itself broke. */
-interface Result {
-  fatal: string | undefined;
-  errors: StatsError[];
-}
-
-function resultOf(error: Error | null, stats: Stats | undefined): Result {
-  return { fatal: error?.message, errors: stats?.toJson({ all: false, errors: true }).errors ?? [] };
-}
-
-function build(kind: Kind, dir: string, extra?: object): Promise<Result> {
-  const compiler = compilerOf(kind, dir, extra);
-  return new Promise((resolve) => {
-    compiler.run((error, stats) => compiler.close(() => resolve(resultOf(error, stats))));
-  });
-}
-
-const DEADLINE_MS = 20_000;
-
-/**
- * A watch build. `until` writes the files again, each time with another mark, until a build gives a result `accepts`
- * takes: a write made before the watcher sees the file is lost.
- */
-function watchBuild(kind: Kind, dir: string, extra?: object): {
-  first: () => Promise<Result>;
-  quiet: () => Promise<void>;
-  until: (files: Record<string, string>, accepts: (result: Result) => boolean) => Promise<Result>;
-} {
-  const compiler = compilerOf(kind, dir, extra);
-  const results: Result[] = [];
-  const watching = compiler.watch({ aggregateTimeout: 20 }, (error, stats) => results.push(resultOf(error, stats)));
-  closing.push(() => new Promise((resolve) => watching.close(() => compiler.close(() => resolve()))));
-  const poll = async (what: string, accepts: (result: Result) => boolean, from: number, each: (round: number) => void): Promise<Result> => {
-    const end = Date.now() + DEADLINE_MS;
-    for (let round = 0; Date.now() < end; round += 1) {
-      const found = results.slice(from).find(accepts);
-      if (found) return found;
-      if (round % 10 === 0) each(round);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error(`${kind}: ${what} never came. Builds: ${JSON.stringify(results.slice(from))}`);
-  };
-  return {
-    first: () => poll('the first build', () => true, 0, () => {}),
-    quiet: async () => {
-      let seen = -1;
-      while (seen !== results.length) {
-        seen = results.length;
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
-      }
-    },
-    until: (files, accepts) => poll('the build after an edit', accepts, results.length, (round) => {
-      write(dir, Object.fromEntries(Object.entries(files).map(([name, text]) => [name, `${text}// ${round}\n`])));
-    }),
-  };
-}
-
-const clean = (result: Result): boolean => result.fatal === undefined && result.errors.length === 0;
 
 /** The one error of a resolve call of B in use.ts, line 3. */
 function expectMissing(result: Result): void {
