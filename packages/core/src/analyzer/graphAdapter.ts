@@ -567,6 +567,7 @@ export class GraphAdapter {
           message: aliasMismatchMessage(mismatch),
           node: obj,
           sourceFile: this.sourceFileOf(obj),
+          context: { reason: 'provider-type' },
         });
       }
     }
@@ -722,6 +723,7 @@ export class GraphAdapter {
       message: aliasMismatchMessage(mismatch),
       node: registrationNode,
       sourceFile: this.sourceFileOf(registrationNode),
+      context: { reason: 'provider-type' },
     });
   }
 
@@ -755,9 +757,10 @@ export class GraphAdapter {
     if (classProvides(semantics, providerInstanceType, tokenType)) return;
     this.pushError(graph, {
       type: 'type-mismatch',
-      message: `Type mismatch: Provider '${semantics.typeText(providerInstanceType)}' is not assignable to token type '${semantics.typeText(tokenType)}'.`,
+      message: aliasMismatchMessage({ expected: semantics.typeText(tokenType), actual: semantics.typeText(providerInstanceType) }),
       node: registrationNode,
       sourceFile: this.sourceFileOf(registrationNode),
+      context: { reason: 'provider-type' },
     });
   }
 

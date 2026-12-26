@@ -749,6 +749,7 @@ describe('T03 C1 every consumer reports the same normalized diagnostics', () => 
     expect(blocks).toContain([
       'container.ts:12:7 error type-mismatch',
       "Type mismatch: Provider '{ name: string; }' is not assignable to token type 'IPort'.",
+      'Fix: Give the token a provider that has every member of its type, or register the provider under a token of its own type.',
     ].join('\n'));
   });
 });
