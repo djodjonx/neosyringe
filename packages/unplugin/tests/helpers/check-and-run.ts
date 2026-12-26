@@ -14,6 +14,9 @@ import { Workspace, repoRoot } from './session-harness';
 
 export const workspace = new Workspace();
 
+/** Read once, from the folder of the run: `bundle` leaves the process in the project it built. */
+const ROOT = repoRoot();
+
 export interface Package {
   /** What follows the name in its package.json. */
   manifest?: Record<string, unknown>;
@@ -32,7 +35,7 @@ function link(target: string, at: string): void {
 /** `app` and its packages, linked as pnpm links them: each package has its own node_modules. */
 export function monorepo(app: Record<string, string>, packages: Record<string, Package>): string {
   const root = workspace.tempDir('neosyringe-workspace-source-');
-  const neosyringe = path.join(repoRoot(), 'packages/neosyringe');
+  const neosyringe = path.join(ROOT, 'packages/neosyringe');
   const folderOf = (name: string): string => path.join(root, 'packages', name.replace('@acme/', ''));
   const installed = (folder: string, links: readonly string[]): void => {
     link(neosyringe, path.join(folder, 'node_modules/@djodjonx/neosyringe'));
