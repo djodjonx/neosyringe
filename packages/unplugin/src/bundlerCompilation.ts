@@ -74,23 +74,25 @@ export function followCompiler(host: PluginHost, compiler: Compiler): void {
 
 /**
  * Makes the texts of the resolve check those of the modules of the compilation. The file no module imports any more leaves
- * them. A module a cache of the disk gave ran no loader: its text is read here, and the session of the project opened when no
- * transform did it, for the options of the tsconfig.
+ * them, and is read again when a later build takes it back from a cache. A module a cache of the disk gave ran no loader: its
+ * text is read here, and the session of the project opened when no transform did it, for the options of the tsconfig. A text
+ * the check does not take yet is read again at the next build: a module may become a container meanwhile.
  */
 export function readCompiledTexts(host: PluginHost): void {
   if (host.compiled === undefined) return;
   const { modules } = host.compiled;
   const texts = textsOf(host, undefined);
   for (const file of texts.keys()) if (!modules.has(file)) texts.delete(file);
+  for (const file of host.readFiles) if (!modules.has(file)) host.readFiles.delete(file);
   const added = new Map<string, string>();
   let session = liveSession(host.state) !== undefined;
   let reached = session;
   for (const file of modules.keys()) {
     if (host.readFiles.has(file)) continue;
-    host.readFiles.add(file);
     const text = diskFiles.read(file) ?? '';
     reached ||= text.includes('@djodjonx/neosyringe');
     if (textCallsResolve(text)) added.set(file, text);
+    else host.readFiles.add(file);
   }
   // No module of the build names NeoSyringe: none of these calls is one of a container.
   if (!reached || added.size === 0) return;
@@ -100,5 +102,9 @@ export function readCompiledTexts(host: PluginHost): void {
   } catch {
     // The tsconfig does not read. A container built with it depends on it: its transform reports that.
   }
-  if (session) for (const [file, text] of added) texts.set(file, text);
+  if (!session) return;
+  for (const [file, text] of added) {
+    texts.set(file, text);
+    host.readFiles.add(file);
+  }
 }
