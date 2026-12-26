@@ -169,10 +169,10 @@ void [definePartialConfig, Service];
   const SAME_SPELLING = 'Fix: Write the token here as its registration writes it';
 
   /** The one error of the check is at `line`, and the build says the same: the container answers one spelling. */
-  async function refusesSpelling(main: string, line: number, text: string): Promise<void> {
+  async function refusesSpelling(main: string, line: number, text: string, code = 'NEO_MISSING_PROVIDER'): Promise<void> {
     const { check, answer } = await read(`class Box<T = number> { value?: T }\n${main}void [definePartialConfig, useInterface];\n`);
     expect(check).toHaveLength(1);
-    expect(check[0]).toMatch(new RegExp(`^src/main\\.ts:${line}:\\d+ error NEO_MISSING_PROVIDER\\n`));
+    expect(check[0]).toMatch(new RegExp(`^src/main\\.ts:${line}:\\d+ error ${code}\\n`));
     expect(check[0]).toContain(text);
     expect(check[0]).toContain(SAME_SPELLING);
     expect(answer).toContain(text);
@@ -230,12 +230,63 @@ export const answer = container.resolve(Holder).box;
 `, 4, text);
   });
 
-  it('each spelling is taken where a child and its parent register one each', async () => {
-    expect(await read(`class Box<T = number> { value?: T }
-const parent = defineBuilderConfig({ injections: [{ token: Box }] });
-const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: useInterface<Box>(), provider: Box, scoped: true }] });
-export const answer = [container.resolve(Box) === parent.resolve(Box), container.resolve(useInterface<Box>()) instanceof Box];
+  /** A factory `Holder` that lists `listed` and calls `call` on its context, over the registration `entry`. */
+  const holderFactory = (entry: string, listed: string, call: string): string => `class Holder { constructor(readonly box: unknown) {} }
+const container = defineBuilderConfig({ injections: [${entry}, { token: Holder, useFactory: true, dependencies: [${listed}], provider: (k) => new Holder(${call}) }] });
+export const answer = container.resolve(Holder).box;
+`;
+
+  const LISTS_CLASS = "factory 'Holder' resolves 'useInterface<Box>()', which dependencies lists as the class Box";
+  const LISTS_INTERFACE = "factory 'Holder' resolves 'Box', which dependencies lists as useInterface<Box>()";
+
+  it.each([
+    ['resolve of useInterface<Box>()', CLASS_ENTRY, 'Box', 'k.resolve(useInterface<Box>())', LISTS_CLASS],
+    ['resolve of the class', INTERFACE_ENTRY, 'useInterface<Box>()', 'k.resolve(Box)', LISTS_INTERFACE],
+    ['resolveMany', CLASS_ENTRY, 'Box', 'k.resolveMany([useInterface<Box>()])', LISTS_CLASS],
+    ['resolveAll', '{ token: Box, multi: true }', '{ all: Box }', 'k.resolveAll(useInterface<Box>())', LISTS_CLASS],
+  ])('a call on the factory context in the other spelling is refused: %s', async (_name, entry, listed, call, text) => {
+    await refusesSpelling(holderFactory(entry, listed, call), 4, text, 'NEO_UNDECLARED_FACTORY_DEP');
+  });
+
+  const TWO_BOXES = `class Box<T = number> { value?: T; tag = 'box' }
+class A extends Box { override tag = 'a' }
+class B extends Box { override tag = 'b' }
+class H { constructor(readonly tags: unknown) {} }
+`;
+  const ONE_WAY = "'Box' is registered by the class Box and by useInterface<Box>(): write one token one way";
+  const INTERFACE = 'useInterface<Box>()';
+
+  it.each([
+    ['multi, in one container', `const container = defineBuilderConfig({ injections: [{ token: Box, provider: A, multi: true }, { token: ${INTERFACE}, provider: B, multi: true }] });`, 6],
+    ['multi, in a container and its parent', `const parent = defineBuilderConfig({ injections: [{ token: Box, provider: A, multi: true }] });
+const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: ${INTERFACE}, provider: B, multi: true }] });`, 7],
+    ['useInterface<Box>() over the class of a parent', `const parent = defineBuilderConfig({ injections: [{ token: Box, provider: A }] });
+const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: ${INTERFACE}, provider: B, scoped: true }, { token: H, useFactory: true, dependencies: [Box], provider: (k) => new H(k.resolve(Box).tag) }] });`, 7],
+    ['the class over useInterface<Box>() of a parent', `const parent = defineBuilderConfig({ injections: [{ token: ${INTERFACE}, provider: A }] });
+const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: Box, provider: B, scoped: true }, { token: H, useFactory: true, dependencies: [${INTERFACE}], provider: (k) => new H(k.resolve(${INTERFACE}).tag) }] });`, 7],
+  ])('two spellings of one token are refused: %s', async (_name, containers, line) => {
+    const { check, answer } = await read(`${TWO_BOXES}${containers}\nexport const answer = container;\nvoid definePartialConfig;\n`);
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(new RegExp(`^src/main\\.ts:${line}:\\d+ error NEO_DUPLICATE_PROVIDER\\n`));
+    expect(check[0]).toContain(ONE_WAY);
+    expect(check[0]).toContain('Fix: Write every registration of this token the same way');
+    expect(answer).toContain(ONE_WAY);
+  });
+
+  it('a token overridden in the spelling of the parent is resolved by the factory', async () => {
+    expect(await read(`${TWO_BOXES}const parent = defineBuilderConfig({ injections: [{ token: Box, provider: A }] });
+const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: Box, provider: B, scoped: true }, { token: H, useFactory: true, dependencies: [Box], provider: (k) => new H(k.resolve(Box).tag) }] });
+export const answer = container.resolve(H).tags;
+void [definePartialConfig, useInterface];
+`)).toEqual({ check: [], answer: 'b' });
+  });
+
+  it('a class with no type parameter overridden under its interface token is left as it was', async () => {
+    const { check } = await read(`class Plain {}
+const parent = defineBuilderConfig({ injections: [{ token: Plain }] });
+export const container = defineBuilderConfig({ useContainer: parent, injections: [{ token: useInterface<Plain>(), provider: Plain, scoped: true }] });
 void definePartialConfig;
-`)).toEqual({ check: [], answer: [true, true] });
+`);
+    expect(check).toEqual([]);
   });
 });
