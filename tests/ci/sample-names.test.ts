@@ -183,7 +183,10 @@ describe('names of the samples of every page', () => {
       'docs/api/made.md': lines('```ts', '{ token: TokenX, provider: ProviderY }', '```', '', '```mts', 'resolve<T>(token: Key<T>): Answer<T>', '```'),
       // Fragments beside statements: a property name stays a property name.
       'docs/api/beside.md': lines('```ts', registration, '', '{ token: TokenX, provider: ProviderY }, // one', '{', '  token: KeyZ,', '  scoped: true', '}', '', 'const kept = 1;', '```'),
+      // What a sample leaves out is no name: this guide has no text that could say one.
+      'docs/guide/elided.md': lines('```ts', '[...]', '```', '', '```ts', '{...}', '```'),
     });
+    expect(pageProblems('docs/guide/elided.md', read)).toEqual([]);
     expect(pageProblems('docs/api/beside.md', read)).toEqual([
       'docs/api/beside.md: TokenX of the fence of line 1',
       'docs/api/beside.md: ProviderY of the fence of line 1',
