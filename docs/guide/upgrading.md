@@ -90,6 +90,12 @@ Upgrade runtime and plugin together: neosyringe 0.5.0 with plugin 0.8.0.
 
 Both build one graph. They give the same values.
 
+### Shared
+
+<<< @/../examples/new-api/migration-before.ts#services
+
+<<< @/../examples/new-api/migration-before.ts#code-of
+
 ### Before
 
 <<< @/../examples/new-api/migration-before.ts#container
