@@ -58,6 +58,11 @@ describe('buildStandaloneHtml', () => {
     }
   });
 
+  it('two standalone pages are equal', () => {
+    // No nonce is given: this is the call of `neosyringe --graph`.
+    expect(buildStandaloneHtml([graphWithNode])).toBe(buildStandaloneHtml([graphWithNode]));
+  });
+
   it('includes the container name as heading', () => {
     const html = buildStandaloneHtml([graphWithNode]);
     expect(html).toContain('AppContainer');

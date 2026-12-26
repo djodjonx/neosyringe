@@ -386,11 +386,6 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(versionIn(dir, 'typescript')).toMatch(/^6\.0\./);
     expect(versionIn(dir, 'ts-patch')).toMatch(/^4\./);
     expect(versionIn(dir, '@nestjs/core')).toMatch(/^12\./);
-    // The two test runs `nest new` writes, one config each, still pass on the module of the page.
-    for (const script of ['test', 'test:e2e']) {
-      const tests = run('npm', ['run', script], dir);
-      expect(tests.status, `npm run ${script}\n${tests.output.slice(-3000)}`).toBe(0);
-    }
     await answersAndStops(dir, main);
   });
 
@@ -402,6 +397,19 @@ describe('framework examples on the packed packages of the commit', () => {
     expect(versionIn(dir, 'typescript')).toBe('5.9.3');
     expect(versionIn(dir, 'ts-patch')).toMatch(/^3\./);
     await answersAndStops(dir, variant);
+  });
+
+  it.each(['6.0', '5.9'] as const)('NestJS page keeps both test commands on TypeScript %s', { timeout: MINUTES }, (version) => {
+    const { files, commands } = recipe();
+    const lines = version === '5.9' ? variantCommands(commands) : commands.filter((line) => !VARIANT_INSTALL.test(line));
+    const dir = newNestProject(`cli-tests-${version}`, lines);
+    // The page's own commands are not asserted here: the two test runs `nest new` writes, one config each, are.
+    follow(dir, files, lines);
+    expect(versionIn(dir, 'typescript').startsWith(`${version}.`), versionIn(dir, 'typescript')).toBe(true);
+    for (const script of ['test', 'test:e2e']) {
+      const tests = run('npm', ['run', script], dir);
+      expect(tests.status, `npm run ${script}\n${tests.output.slice(-3000)}`).toBe(0);
+    }
   });
 
   it('NestJS build stops unpatched', { timeout: MINUTES }, () => {
