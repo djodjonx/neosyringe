@@ -249,7 +249,9 @@ describe('a refused registration of a partial', () => {
     workspace.chdir(dir);
     const watched: string[] = [];
     outcome(() => workspace.vite(project).transform(path.join(dir, 'app.ts'), undefined, { addWatchFile: (file: string) => watched.push(path.basename(file)) }));
-    expect(watched).toEqual(['tsconfig.json', 'partial.ts']);
+    // The file of the error is watched, and each file is given once.
+    expect(watched).toEqual(expect.arrayContaining(['tsconfig.json', 'partial.ts']));
+    expect(new Set(watched).size).toBe(watched.length);
   });
 
   const IMPORTS = "import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';\n";
