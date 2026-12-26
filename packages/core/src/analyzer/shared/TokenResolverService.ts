@@ -49,6 +49,7 @@ export class TokenResolverService {
   private readonly syntax: Syntax;
   private readonly hashFn: ((value: string) => string) | undefined;
   private readonly descriptors = new Map<string, string>();
+  private readonly classInterfaceIds = new Set<TokenId>();
   /** packageName + descriptor → contractVersion. A second contract is refused. */
   private readonly contracts = new Map<string, string>();
   /** runtimeKey → package name, or `local` when this build computed the key. */
@@ -402,7 +403,18 @@ export class TokenResolverService {
     }
 
     const typeNode = typeArguments[0];
-    return readingArgument(() => this.syntax.textOf(typeNode), () => this.getTypeId(this.semantics.typeFromTypeNode(typeNode)));
+    return readingArgument(() => this.syntax.textOf(typeNode), () => {
+      const type = this.semantics.typeFromTypeNode(typeNode);
+      const id = this.getTypeId(type);
+      const symbol = this.semantics.symbolOfType(type);
+      if (symbol !== undefined && this.semantics.symbolIs(symbol, 'class')) this.classInterfaceIds.add(id);
+      return id;
+    });
+  }
+
+  /** Whether a `useInterface<C>()` this service read gave `tokenId` to a class. */
+  namesClass(tokenId: TokenId): boolean {
+    return this.classInterfaceIds.has(tokenId);
   }
 
   /**
