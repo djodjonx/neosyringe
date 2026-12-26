@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // The Mermaid command of docs/tools/graph.md writes a Markdown file: every diagram in it is a ```mermaid block that the
 // parser of the mermaid package accepts. Needs a fresh `pnpm build`.
@@ -13,7 +13,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 let scratch: string[] = [];
 
-afterEach(() => {
+afterAll(() => {
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
   scratch = [];
 });
@@ -57,7 +57,8 @@ function followPage(): string {
 
 interface FlowDb { getVertices(): Map<string, { text?: string }>; getEdges(): { start: string; end: string }[] }
 
-// Loaded here, not in the test: the test runs the CLI, and with this import on top it passed its 5 s on Windows.
+// Loaded here, and the CLI runs in `beforeAll`: the test only reads the diagrams. With both in it, the test passed its
+// 5 s on Windows. With the CLI run still in it, it took 3963 ms of the 5 s there.
 // The one-box diagram loads the flowchart parser, which mermaid imports at its first use.
 // mermaid cleans labels with DOMPurify, which needs a browser. Labels are read as they are here: the parser is the real one.
 const fromMermaid = createRequire(createRequire(import.meta.url).resolve('mermaid'));
@@ -81,8 +82,13 @@ async function readDiagram(text: string): Promise<{ boxes: string[]; arrows: str
 }
 
 describe('neosyringe-check --mermaid', () => {
+  let markdown = '';
+
+  beforeAll(() => {
+    markdown = followPage();
+  });
+
   it('writes Markdown whose diagrams the mermaid package reads', async () => {
-    const markdown = followPage();
     const blocks = [...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((match) => match[1] ?? '');
     expect(blocks, markdown).toHaveLength(2);
     expect(await readDiagram(blocks[0]!)).toEqual({
