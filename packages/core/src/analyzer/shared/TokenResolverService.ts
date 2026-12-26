@@ -21,6 +21,14 @@ export interface TokenResolverOptions {
   syntax: Syntax;
 }
 
+/** The keys a `useInterface<C>()` gave a class, per service. Beside the class: the public one takes no member for them. */
+const classKeys = new WeakMap<TokenResolverService, Set<TokenId>>();
+
+/** Whether a `useInterface<C>()` that `service` read gave `tokenId` to a class. */
+export function namesClass(service: TokenResolverService, tokenId: TokenId): boolean {
+  return classKeys.get(service)?.has(tokenId) ?? false;
+}
+
 /**
  * Service for resolving TypeScript nodes to token IDs.
  *
@@ -49,7 +57,6 @@ export class TokenResolverService {
   private readonly syntax: Syntax;
   private readonly hashFn: ((value: string) => string) | undefined;
   private readonly descriptors = new Map<string, string>();
-  private readonly classInterfaceIds = new Set<TokenId>();
   /** packageName + descriptor → contractVersion. A second contract is refused. */
   private readonly contracts = new Map<string, string>();
   /** runtimeKey → package name, or `local` when this build computed the key. */
@@ -407,14 +414,9 @@ export class TokenResolverService {
       const type = this.semantics.typeFromTypeNode(typeNode);
       const id = this.getTypeId(type);
       const symbol = this.semantics.symbolOfType(type);
-      if (symbol !== undefined && this.semantics.symbolIs(symbol, 'class')) this.classInterfaceIds.add(id);
+      if (symbol !== undefined && this.semantics.symbolIs(symbol, 'class')) classKeys.set(this, (classKeys.get(this) ?? new Set()).add(id));
       return id;
     });
-  }
-
-  /** Whether a `useInterface<C>()` this service read gave `tokenId` to a class. */
-  namesClass(tokenId: TokenId): boolean {
-    return this.classInterfaceIds.has(tokenId);
   }
 
   /**
