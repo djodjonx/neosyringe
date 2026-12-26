@@ -110,16 +110,20 @@ export class TypeValidator implements IValidator {
   }
 
   /**
-   * Extracts the interface type T from the useInterface<T>() call in the injection object.
-   * The injection object is { token: useInterface<T>(), provider: Impl }.
+   * The `T` of the `useInterface<T>()` call the token of a registration comes from: written in place, held by a const of this
+   * file or of another one, or by a member of an object of tokens.
    */
   private getTokenType(info: InjectionInfo): TypeRef | null {
     const tokenProp = findTokenAssignment(this.syntax, info.node);
     if (!tokenProp) return null;
 
-    const tokenExpr = child<ts.Expression>(this.syntax, tokenProp, 'initializer');
-    if (tokenExpr === undefined || !this.syntax.is(tokenExpr, 'CallExpression')) return null;
-    const typeArguments = children<ts.TypeNode>(this.syntax, tokenExpr, 'typeArguments');
+    const written = child<ts.Expression>(this.syntax, tokenProp, 'initializer');
+    if (written === undefined) return null;
+    const followed = this.syntax.is(written, 'CallExpression') ? undefined : this.tokens?.resolveToInitializer(written);
+    // The parser checks a followed `useProperty<T>()` itself.
+    const call = this.tokens?.isUseInterfaceCall(followed) ? followed : written;
+    if (!this.syntax.is(call, 'CallExpression')) return null;
+    const typeArguments = children<ts.TypeNode>(this.syntax, call, 'typeArguments');
     if (typeArguments.length === 0) return null;
 
     try {

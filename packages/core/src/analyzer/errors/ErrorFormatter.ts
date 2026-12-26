@@ -81,6 +81,7 @@ export class ErrorFormatter implements IErrorFormatter {
       sourceFile: this.syntax.sourceFileOf(errorNode),
       context: {
         tokenText: injection.tokenText,
+        reason: 'provider-type',
       },
     };
   }

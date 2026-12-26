@@ -18,7 +18,7 @@ export interface ActionableDiagnostic {
   readonly message: string;
   /** The tokens from the consumer to the cause. Empty when the analyzer recorded none. */
   readonly chain: readonly string[];
-  /** One fix, written from the token and the consumer of the chain. Absent when the error has no code. */
+  /** One fix, written from the token and the consumer of the chain. Absent when the error has neither a code nor a reason. */
   readonly hint?: string;
 }
 
@@ -156,9 +156,12 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_CLOSED_REQUIRES_STRICT: () => "Use validation: 'strict' with a closed container, or set optimization.mode to 'open'.",
 };
 
-/** The fix of a diagnostic, or `undefined` when it has no stable code. Never read from the message. */
+/** The fix of a diagnostic, or `undefined` when it has no stable code and no reason of its own. Never read from the message. */
 export function fixHintOf(diagnostic: Pick<StableDiagnostic, 'code'> & HintInput): string | undefined {
-  return diagnostic.code === undefined ? undefined : HINTS[diagnostic.code](diagnostic);
+  if (diagnostic.code !== undefined) return HINTS[diagnostic.code](diagnostic);
+  return diagnostic.reason === 'provider-type'
+    ? 'Give the token a provider that has every member of its type, or register the provider under a token of its own type.'
+    : undefined;
 }
 
 /** The fix of an analysis error: `fixHintOf` over its stable fields and the `context.reason` the analyzer set. */
