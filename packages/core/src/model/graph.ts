@@ -615,9 +615,9 @@ export interface ErrorContext {
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
  * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered),
- *   `other-spelling` (a class with type parameters registered as `Box` and written `useInterface<Box>()`, or the reverse; also
- *   `NEO_DUPLICATE_PROVIDER` when both register it, and `NEO_UNDECLARED_FACTORY_DEP` when a factory context call and
- *   `dependencies` differ).
+ *   `other-spelling` (a class with type parameters registered by `useInterface<Box>()` and written `Box`, which the container
+ *   cannot name; also `NEO_UNDECLARED_FACTORY_DEP` for a factory context call that writes it, and `NEO_DUPLICATE_PROVIDER`
+ *   when both spellings register the class).
  * - `type-mismatch`, a type with no `NEO_*` code: `provider-type` (a provider that is not assignable to the type of its token).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured).

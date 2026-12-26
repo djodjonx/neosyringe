@@ -77,6 +77,9 @@ function parameterHint(input: HintInput): string | undefined {
   }
 }
 
+/** The fix of a class written over a `useInterface<T>()` registration that the container cannot name. */
+const UNNAMED_CLASS_HINT = 'Write useInterface<T>() here, as the registration does: the container cannot name the class.';
+
 /**
  * One fix per code, kept in step with the "Fix:" lines of docs/api/errors.md.
  * `Record<DiagnosticCode, ...>` makes a new code a compile error until it has a hint.
@@ -86,7 +89,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     const fix = parameterHint(input);
     if (fix !== undefined) return fix;
     const { token, chain, reason } = input;
-    if (reason === 'other-spelling') return 'Write the token here as its registration writes it: the class, or useInterface<T>().';
+    if (reason === 'other-spelling') return UNNAMED_CLASS_HINT;
     const consumer = chain?.[0];
     const where = consumer === undefined ? 'this container' : `the same container as '${consumer}'`;
     const missing = reason === 'type-arguments'
@@ -138,7 +141,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
       : `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
   NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
     reason === 'other-spelling'
-      ? 'Write the token here as its registration writes it: the class, or useInterface<T>().'
+      ? UNNAMED_CLASS_HINT
       : reason === 'undeclared-token'
       ? `Add ${token ?? 'the token'} to dependencies, or { all: ${token ?? 'the token'} } for resolveAll.`
       : 'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
