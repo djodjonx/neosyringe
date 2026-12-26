@@ -1,5 +1,6 @@
+import { resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, DependencyNode, TokenId } from '../model/graph';
-import { multiRegistrationKey, resolveTokenKey } from './FactoryEmitter';
+import { multiRegistrationKey } from './FactoryEmitter';
 import type { EmitContext, GetImport } from './emitContext';
 import { boundInitializeGuard, hasScopeInputs, inputCreateScopeMethod } from './inputEmitter';
 import { aliasPlanOf, orderingDependencies } from '../model/aliasPlan';

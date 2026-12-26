@@ -1,3 +1,4 @@
+import { forwardingLines, otherSpelledTokens } from './tokenKeys';
 import { dirname } from 'node:path';
 import { moduleSpecifier, withEmittedExtension } from './moduleSpecifier';
 import { urlOfCacheName } from '../model/mappedFiles';
@@ -591,7 +592,7 @@ export class Generator {
       eagerLines,
       dispatchLinearMax: this.dispatch?.linearMax ?? DISPATCH_LINEAR_MAX,
       stateFields: `${state.stateFields}${state.eagerField}`,
-      ...rootMembers(emitted, closed, getImport, this.containerClassName),
+      ...rootMembers(emitted, closed, getImport, context.getForeignImport, this.containerClassName),
       runtimeHelpers: runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, lifeBase !== undefined),
       debugGetters: emitDebugGetter(emitted, this.emitDebugHelpers),
       asyncDisposalBaseName: this.asyncDisposalBaseName(),
@@ -656,7 +657,7 @@ ${aliases ? `\n    ${aliases.step}` : ''}
     if (result !== undefined || this.instances.has(token)${transientTokenTest(emitted, sorted, getImport)}) {
       this.notifyResolve(token, result);
       return result;
-    }
+    }${forwardingLines(otherSpelledTokens(emitted, getImport, context.getForeignImport), hasAsync || closed ? '_resolveInternal' : 'resolve')}
 ${legacyLoop}
     throw new ${this.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${this.helperRefs.formatToken}(token)}\`);`;
 
@@ -719,7 +720,7 @@ ${legacyLoop}
     const runtimeHelpersText = runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined);
     const captureLines: Piece[] = [...captureHoists(sourceGraph, copy, hoistTypes), ...residualValueReads(sourceGraph)];
     const { resolveMethod, aliases } = this.referenceResolve(context);
-    const { rootFields, assertRootMethod } = rootMembers(emitted, closed, getImport, this.containerClassName);
+    const { rootFields, assertRootMethod } = rootMembers(emitted, closed, getImport, context.getForeignImport, this.containerClassName);
     const ctorArg = readsParentConstructorArg(emitted, sorted)
       ? `${ctorArgReadMethod(context, true, 'inline', !hasAsync && !closed ? boundGuard(emitted, 'resolve()') : '')}\n\n  `
       : '';

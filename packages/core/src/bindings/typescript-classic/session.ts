@@ -428,8 +428,8 @@ class ClassicSession implements CompilerSession {
     if (scope === undefined) return this.#viewOf('', program, `${this.#id}::${this.#clock}`, program);
     const start = this.#key(scope.entry);
     const closure = this.#closureOf(start);
-    const scoped = this.#scopedProgram(program, closure);
-    return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(closure)}`, scoped);
+    const { shown, whole } = this.#scopedProgram(program, closure);
+    return this.#viewOf(start, program, `${this.#id}:${start}:${this.#changeOf(closure)}`, shown, whole);
   }
 
   /** The keys the entry reaches through the imports it resolved, itself first. */
@@ -457,20 +457,21 @@ class ClassicSession implements CompilerSession {
   }
 
   /** The Program seen through the closure: the type checker and every root stay, `getSourceFiles` lists the closure. Declarations are left out. */
-  #scopedProgram(program: ts.Program, closure: readonly string[]): ts.Program {
+  #scopedProgram(program: ts.Program, closure: readonly string[]): { shown: ts.Program; whole: () => readonly ts.SourceFile[] } {
     const listed = new Set<ts.SourceFile>();
     for (const key of closure) {
       const source = this.#sources.get(key)?.source;
       if (source) listed.add(source);
     }
-    const files = program.getSourceFiles().filter((source) => listed.has(source));
-    return { ...program, getSourceFiles: () => files };
+    const every = program.getSourceFiles();
+    const files = every.filter((source) => listed.has(source));
+    return { shown: { ...program, getSourceFiles: () => files }, whole: () => every };
   }
 
-  #viewOf(scope: string, program: ts.Program, revision: string, shown: ts.Program): ProgramView {
+  #viewOf(scope: string, program: ts.Program, revision: string, shown: ts.Program, whole?: () => readonly ts.SourceFile[]): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision, graphOf(this.#options));
+    const view = createView(this.#compiler, shown, revision, graphOf(this.#options), whole);
     this.#views.set(scope, { program, revision, view });
     return view;
   }

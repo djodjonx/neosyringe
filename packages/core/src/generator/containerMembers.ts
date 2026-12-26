@@ -1,6 +1,6 @@
+import { resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, DependencyNode } from '../model/graph';
 import type { EmitContext, GetImport } from './emitContext';
-import { resolveTokenKey } from './FactoryEmitter';
 import { realm } from './fragments';
 import { visitServices } from './graphReading';
 import { assertParentsMethod, disposerMember, initializationJobs, initSchedulerMember, syncNeoFailMethod, touchClosedMethod } from './LifecycleEmitter';

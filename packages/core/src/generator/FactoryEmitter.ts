@@ -1,3 +1,4 @@
+import { otherSpelledTokens, parentTokenKey, resolveTokenKey } from './tokenKeys';
 import type { ClassReference, DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
 import { getSimpleName } from '../model/tokenName';
 import {
@@ -296,29 +297,6 @@ export function aliasReadExpressions(context: EmitContext): Map<TokenId, string>
   return reads;
 }
 
-/** The runtime key of a token a parent provides, the way a dependency on it is written (see `constructorArguments`). */
-export function parentTokenKey(graph: DependencyGraph, tokenId: TokenId, getForeignImport: GetImport): string {
-  if (graph.parentResolvableTokens?.has(tokenId)) return JSON.stringify(tokenId);
-  const reference = graph.parentClassTokens?.get(tokenId);
-  if (reference) return getForeignImport(reference);
-  throw new Error(
-    `[Generator] Cannot read '${getSimpleName(tokenId)}' from a parent/legacy container for an alias or a factory dependency: ` +
-    `no registration provides it, and no symbol could be captured to reference it. Register it in this container or in the parent.`,
-  );
-}
-
-/**
- * Resolves a service's runtime token key expression for use in generated code.
- * This is the value used as both the Map key (for instance caching) and the
- * token argument to `resolve()`.
- */
-export function resolveTokenKey(service: DependencyNode['service'], getImport: GetImport): string {
-  if (service.isInterfaceToken) return JSON.stringify(service.tokenId);
-  if (service.tokenClass) return getImport(service.tokenClass);
-  if (service.implementationClass) return getImport(service.implementationClass);
-  return JSON.stringify(service.tokenId);
-}
-
 function dependencyKeyExpression(
   dep: FactoryDependency,
   graph: DependencyGraph,
@@ -345,7 +323,10 @@ function factoryAllowList(
   graph: DependencyGraph,
   getImport: GetImport,
   getForeignImport: GetImport,
-): { entries: Array<[string, boolean]>; skipWarm: Map<string, boolean>; locals: Map<string, TokenId> } {
+): { entries: Array<[string, boolean]>; skipWarm: Map<string, boolean>; locals: Map<string, TokenId>; seconds: Map<string, [string, boolean]> } {
+  const spelled = otherSpelledTokens(graph, getImport, getForeignImport);
+  // By primary key: the other spelling of a declared dependency, which its context answers too.
+  const seconds = new Map<string, [string, boolean]>();
   const flags = new Map<string, boolean>();
   const skipWarm = new Map<string, boolean>();
   const locals = new Map<string, TokenId>();
@@ -355,11 +336,13 @@ function factoryAllowList(
     const previous = flags.get(key);
     const allFlag = previous || dep.all;
     flags.set(key, allFlag);
+    const other = spelled.find((token) => token.id === dep.tokenId)?.other;
+    if (other !== undefined) seconds.set(key, [other, allFlag]);
     const transientDep = isTransientDependency(dep, graph);
     const already = skipWarm.get(key);
     skipWarm.set(key, already === undefined ? transientDep : already && transientDep);
   }
-  return { entries: [...flags.entries()], skipWarm, locals };
+  return { entries: [...flags.entries()], skipWarm, locals, seconds };
 }
 
 /**
@@ -380,7 +363,8 @@ function directContextResolve(
   if (locals.length === 0 && !hasOther) return 'return undefined;';
   const lines = locals.map(([key, tokenId], index) => {
     const read = `return ${directRead(tokenId, direct, 'host')};`;
-    return !hasOther && index === locals.length - 1 ? read : `if (token === ${key}) ${read}`;
+    const second = listed.seconds.get(key)?.[0];
+    return !hasOther && index === locals.length - 1 ? read : `if (token === ${key}${second === undefined ? '' : ` || token === ${second}`}) ${read}`;
   });
   if (hasOther) lines.push(`return ${fallback()}(token);`);
   return lines.join('\n    ');
@@ -668,7 +652,7 @@ function emitFactoryBody(
     : `return ${one('host')}(token);`;
   // No declared `all` dependency: the lease refuses every resolveAll, this line is never reached. It still has to be a list.
   const resolveAllTail = direct && !allowed.some(([, isAll]) => isAll) ? 'return [];' : `return ${all('host')}(token);`;
-  const entries: PolicyEntry[] = allowed.map(([key, isAll]) => ({ keyExpression: key, mode: isAll ? 'all' : 'simple' }));
+  const entries: PolicyEntry[] = [...allowed, ...listed.seconds.values()].map(([key, isAll]) => ({ keyExpression: key, mode: isAll ? 'all' : 'simple' }));
   const members = `\n  ${emitFactoryPolicy(className, factoryId, entries, refs)}\n  ${emitFactoryRead(className, factoryId, `if (all) ${resolveAllTail}\n    ${resolveTail}`)}`;
   const declaredBody = fragment`${typedFactory} ${userFactory};
     ${emitLeaseOpen(className, factoryId, label, refs, local)}

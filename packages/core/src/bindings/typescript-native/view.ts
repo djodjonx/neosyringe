@@ -21,6 +21,8 @@ function translate(error: unknown, operation: string): unknown {
 
 /** What the owner of a view learns of the compiler process behind it. */
 export interface ViewOwner {
+  /** The names of every file of the program, when the view's program lists a part of it. */
+  whole?: () => readonly string[];
   /** A read found the process gone. */
   died?(cause: Error): void;
   /** The client lacks a part the view reads: the owner ends its process before the view throws. */
@@ -51,6 +53,11 @@ export function createView(
   };
   const sourceFiles = (): readonly SourceFileRef[] =>
     program.getSourceFileNames().flatMap((name) => program.getSourceFile(name) ?? []);
+  // Declaration files are left out before they are asked for: each one is a request to the compiler.
+  const projectFiles = (): readonly SourceFileRef[] =>
+    (owner.whole?.() ?? [])
+      .filter((name) => !/\.d(\.[^./\\]+)?\.[cm]?ts$/.test(name) && !name.includes('/node_modules/'))
+      .flatMap((name) => program.getSourceFile(name) ?? []);
   const contentHashOf = (file: SourceFileRef): string => {
     const hash: unknown = Reflect.get(file, 'contentHash');
     if (typeof hash === 'string') return hash;
@@ -76,6 +83,7 @@ export function createView(
     {
       compilerFailure,
       sourceFiles,
+      ...(owner.whole ? { projectFiles } : {}),
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,
       resolutionOf,

@@ -36,6 +36,8 @@ export interface ProgramView {
   readonly syntax: Syntax;
   readonly semantics: Semantics;
   sourceFiles(): readonly SourceFileRef[];
+  /** Every source file of the program, whatever {@link sourceFiles} lists. Absent when the two are the same. */
+  projectFiles?(): readonly SourceFileRef[];
   sourceFile(fileName: string): SourceFileRef | undefined;
   rootOf(file: SourceFileRef): NodeRef;
   /** What the program recorded for the module specifier node of an import or an export, or `undefined` when it recorded nothing. */

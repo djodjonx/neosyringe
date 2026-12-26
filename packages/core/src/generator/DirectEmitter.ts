@@ -1,3 +1,4 @@
+import { forwardingLines, otherSpelledTokens, resolveTokenKey } from './tokenKeys';
 import type { TokenId } from '../model/graph';
 import {
   concat,
@@ -25,7 +26,6 @@ import {
   readsParentConstructorArg,
   generateMultiFactories,
   factoryContextNeeds,
-  resolveTokenKey,
   type DirectReads,
 } from './FactoryEmitter';
 import {
@@ -238,11 +238,11 @@ function overrideBlock(input: OptimizedContainerInput): string {
  * The guards come before the table read: state, parents, the refused multi token, the override that wins over a
  * cached instance. A table miss falls through to the parent containers and to the not-found error.
  */
-function resolveInterior(input: OptimizedContainerInput, read: string, multiGuard: string, parents: boolean): string {
+function resolveInterior(input: OptimizedContainerInput, read: string, multiGuard: string, parents: boolean, forwards: string): string {
   return `${parentOpenCheck(input.hasAsync, input.minimal, input.reconfigurable, parents)}
     ${multiGuard}
     ${overrideBlock(input)}
-    ${read}
+    ${read}${forwards}
     ${legacyAndNotFound(input, parents)}`;
 }
 
@@ -288,8 +288,12 @@ function resolveMethods(
   const guard = `${boundGuard(input.graph, 'resolve()')}${input.hasAsync ? 'this._guardPublic();\n    ' : ''}`;
   const multiGuard = generateMultiResolveGuard(input.graph, input.getImport, input.hasAsync);
   const local = dispatchEntries(input, listLocals ? input.sorted : [], slots);
+  const spelled = otherSpelledTokens(input.graph, input.getImport, input.getForeignImport);
+  const isLocal = ({ id }: { id: TokenId }): boolean => input.graph.nodes.has(id) || input.graph.multiNodes?.has(id) === true;
+  // Without rows for the local providers, the dispatcher can only read a parent token again.
+  const internalForwards = forwardingLines(listLocals ? spelled : spelled.filter((token) => !isLocal(token)), '_resolveInternal');
   const internalMethod = `${singleOverload('private', '_resolveInternal')}
-    ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard, parents)}
+    ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard, parents, internalForwards)}
   }`;
   const internalTable = tableField(input, '__neoDispatch', local);
   if (!input.closed) {
@@ -304,10 +308,11 @@ function resolveMethods(
     };
   }
   const roots = dispatchEntries(input, input.graph.publicRoots ?? []);
+  const rootForwards = forwardingLines(spelled.filter((token) => input.graph.publicRoots?.includes(token.id)), 'resolve');
   return {
     publicMethod: fragment`${singleOverload('public', 'resolve', tokenType)}
     ${guard}this._assertRoot(token, false);
-    ${resolveInterior(input, tableRead(input, '__neoRoots', roots), '', parents)}
+    ${resolveInterior(input, tableRead(input, '__neoRoots', roots), '', parents, rootForwards)}
   }`,
     internalMethod,
     internalTable,

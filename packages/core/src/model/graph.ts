@@ -550,6 +550,13 @@ export interface DependencyGraph<E = AnalysisError> {
   multiNodes?: Map<TokenId, DependencyNode[]>;
 
   /** Absolute path of the source file this graph was extracted from. */
+  /**
+   * The tokens of this container, and of its parents, that the program also writes in the other spelling: a class registered
+   * by one of `Foo` and `useInterface<Foo>()` and named by the other. `classToken` is the class a token registered by its
+   * interface key also answers; without it, the token is registered by its class and also answers its interface key.
+   */
+  otherSpellings?: Map<TokenId, { classToken?: ClassReference }>;
+
   sourceFileName?: string;
 }
 

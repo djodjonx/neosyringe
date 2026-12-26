@@ -1,10 +1,8 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { Analyzer } from '../../packages/core/src/analyzer/index';
-import { Generator } from '../../packages/core/src/generator/index';
 import { buildWithRolldown } from './helpers/bundler-builds';
-import { openProgramView } from './helpers/program-view';
+import { openSingleFile } from './helpers/program-view';
 
 /**
  * #552: a class named as a token both ways, `Foo` and `useInterface<Foo>()`, is one token in the built program.
@@ -301,7 +299,15 @@ describe('a class token in both spellings', () => {
       });
       export const first = read(overInterface);
       export const second = read(overClass);
+      class Job { readonly name: string = 'job'; }
+      class FakeJob extends Job { override readonly name: string = 'fake job'; }
+      const jobs = defineBuilderConfig({ injections: [{ token: useInterface<Job>(), provider: Job, multi: true }] });
+      const moreJobs = defineBuilderConfig({ useContainer: jobs, injections: [{ token: Job, provider: FakeJob, multi: true, scoped: true }] });
+      export const allJobs = attempt(() => moreJobs.resolveAll(useInterface<Job>()));
     `);
+
+    // No resolve names `Job` by the class here: the list of the child still answers its interface token.
+    expect(namesOf(app.allJobs)).toEqual(['fake job']);
 
     for (const child of [app.first, app.second]) {
       expect(namesOf(child.single)).toEqual(['fake', 'fake']);
@@ -355,7 +361,7 @@ describe('a class token in both spellings', () => {
       'foo.ts': "export class Foo { readonly name = 'foo'; }",
       'hidden.ts': `
         class Hidden { readonly name = 'hidden'; }
-        declare class Ghost { name: string; }
+        export declare class Ghost { name: string; }
         export const hiddenToken = useInterface<Hidden>();
         export const part = definePartialConfig({
           injections: [
@@ -375,7 +381,7 @@ describe('a class token in both spellings', () => {
 
     expect(app.foo).toBe(true);
     expect(app.hidden).toBe('hidden');
-    expect(app.hiddenByClass).toContain('NEO_TOKEN_NOT_FOUND');
+    expect(app.hiddenByClass).toContain('Service not found or token not registered: Hidden');
   });
 
   it('resolve in another file', async () => {
@@ -429,17 +435,16 @@ describe('a class token in both spellings', () => {
  */
 async function referenceAnswers(): Promise<unknown> {
   const classes = 'export class Foo {}\nexport class Bar {}\n';
-  const file = path.resolve('class-interface-token-reference.ts');
-  const view = openProgramView({
-    files: {
-      [file]: `${HEADER}${classes}
-        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
-        c.resolve(Foo);
-        c.resolve(useInterface<Bar>());
-      `,
-    },
-  });
-  const graph = new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extract();
+  const view = openSingleFile('class-interface-token-reference.ts', `${HEADER}${classes}
+    export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }, { token: Bar }] });
+    c.resolve(Foo);
+    c.resolve(useInterface<Bar>());
+  `);
+  // The built core, as the plugin loads it.
+  const core = createRequire(path.resolve('packages/unplugin/package.json'));
+  const { Analyzer } = core('@djodjonx/neosyringe-core/analyzer') as typeof import('@djodjonx/neosyringe-core/analyzer');
+  const { Generator } = core('@djodjonx/neosyringe-core/generator') as typeof import('@djodjonx/neosyringe-core/generator');
+  const [graph] = new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAll();
   const generated = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: 'reference' }).generate();
   const container = /^class (NeoContainer\w*) \{/m.exec(generated)?.[1];
   const [foo, bar] = [...graph.nodes.keys()].map((id) => JSON.stringify(id));

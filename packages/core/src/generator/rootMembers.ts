@@ -2,8 +2,8 @@ import type { DependencyGraph, TokenId } from '../model/graph';
 import { exportedRootIds } from '../model/exportedRoots';
 import { FILL_CHUNK_MAX } from './dispatchEmitter';
 import type { GetImport } from './emitContext';
-import { resolveTokenKey } from './FactoryEmitter';
 import { realm } from './fragments';
+import { otherSpelledTokens, resolveTokenKey } from './tokenKeys';
 
 /** The exported root sets of a closed container and the guard that reads them. */
 
@@ -26,13 +26,14 @@ export function rootMembers(
   graph: DependencyGraph,
   closed: boolean,
   getImport: GetImport,
+  getForeignImport: GetImport,
   className: string,
 ): { rootFields: string; assertRootMethod: string } {
   const exported = closed ? exportedRootIds(graph) : undefined;
   const rootFields = exported
     ? `\n  private readonly _singleRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[0];\n  private readonly _multiRoots: ReadonlySet<unknown> = ${className}.__neoReadRootSets()[1];`
     : '';
-  const fill = exported ? rootSetFill(className, exported, graph, getImport) : { calls: '', members: '' };
+  const fill = exported ? rootSetFill(className, exported, graph, getImport, getForeignImport) : { calls: '', members: '' };
   const assertRootMethod = exported ? `
 
   private static __neoRootSets?: readonly [ReadonlySet<unknown>, ReadonlySet<unknown>];
@@ -68,15 +69,22 @@ function rootSetFill(
   exported: { single: readonly TokenId[]; multi: readonly TokenId[] },
   graph: DependencyGraph,
   getImport: GetImport,
+  getForeignImport: GetImport,
 ): { calls: string; members: string } {
-  const adds = (set: string, ids: readonly TokenId[]): string[] => rootKeyAdds(set, ids, graph, getImport);
-  if (exported.single.length + exported.multi.length <= FILL_CHUNK_MAX) {
-    return { calls: [...adds('__neoSingle', exported.single), ...adds('__neoMulti', exported.multi)].join('\n      '), members: '' };
+  const spelled = otherSpelledTokens(graph, getImport, getForeignImport);
+  // A root answers both spellings: the second keys come after the keys of the registrations.
+  const adds = (set: string, ids: readonly TokenId[]): string[] => [
+    ...rootKeyAdds(set, ids, graph, getImport),
+    ...spelled.filter((token) => ids.includes(token.id)).map((token) => `${set}.add(${token.other});`),
+  ];
+  const single = adds('__neoSingle', exported.single);
+  const multi = adds('__neoMulti', exported.multi);
+  if (single.length + multi.length <= FILL_CHUNK_MAX) {
+    return { calls: [...single, ...multi].join('\n      '), members: '' };
   }
   const calls: string[] = [];
   const members: string[] = [];
-  for (const [kind, set, ids] of [['Single', '__neoSingle', exported.single], ['Multi', '__neoMulti', exported.multi]] as const) {
-    const lines = adds(set, ids);
+  for (const [kind, set, lines] of [['Single', '__neoSingle', single], ['Multi', '__neoMulti', multi]] as const) {
     for (let from = 0, index = 0; from < lines.length; from += FILL_CHUNK_MAX, index += 1) {
       const name = `__neoRootSetsFill${kind}${index}`;
       calls.push(`${className}.${name}(${set});`);
