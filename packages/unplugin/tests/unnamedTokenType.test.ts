@@ -47,7 +47,10 @@ ${FIX}`;
     expect(await answerOf(app, 'esbuild')).toContain(refusal);
   });
 
-  it.each(CASES)('the fix works: %s', async (_name, _declared, _type, named, value, answer) => {
+  it.each(CASES)('the fix works: %s', async (_name, declared, type, named, value, answer) => {
+    const refused = checkOf(monorepo({ 'src/main.ts': mainOf(declared, type, value) }, {})).join('\n');
+    expect(refused).toContain(`src/main.ts:10:12 error NEO_TOKEN_UNSUPPORTED\nNEO_TOKEN_UNSUPPORTED: anonymous-object '${type}'`);
+    expect(refused).toContain(FIX);
     const app = monorepo({ 'src/main.ts': mainOf(named, 'Config', value) }, {});
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer });
   });
@@ -59,13 +62,15 @@ ${FIX}`;
     expect({ check: checkOf(app), answer: await answerOf(app, 'esbuild') }).toEqual({ check: [], answer: '{"id":1,"name":"ada"}' });
   });
 
-  it('a resolve of such a token is refused by the check too, at the token', () => {
+  it('a resolve of such a token is refused by the check too, at the token', async () => {
     const app = monorepo({ 'src/main.ts': `${HEAD}export const container = defineBuilderConfig({ injections: [] });
 export const read = () => container.resolve(useInterface<Pick<User, 'id'>>());
 void (0 as unknown as Named | typeof schema);
 ` }, {});
-    expect(checkOf(app)).toEqual([`src/main.ts:8:45 error NEO_TOKEN_UNSUPPORTED
+    const refusal = `src/main.ts:8:45 error NEO_TOKEN_UNSUPPORTED
 NEO_TOKEN_UNSUPPORTED: anonymous-object 'Pick<User, 'id'>': it is or holds a type that no interface or class declares, so the token has no name
-${FIX}`]);
+${FIX}`;
+    expect(checkOf(app)).toEqual([refusal]);
+    expect(await answerOf(app, 'esbuild')).toContain(refusal);
   });
 });
