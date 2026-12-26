@@ -142,9 +142,11 @@ All registrations for a token must consistently use multi: true or not at all.
 - Duplicate with the parent container: `scoped: true` marks the override as intentional. It fixes no other duplicate.
 - Duplicate with a partial (`extends`): remove the registration from the local container, the extended partial already provides it.
 - Mixed `multi` and non-`multi` for the same token: decide whether the token is multi or single, and apply `multi: true` (or not) consistently to all registrations.
+- A class with type parameters registered as `Box` and as `useInterface<Box>()`, with `multi` or `scoped`, in a container, its partials or its parents: write every registration one way.
 
 **Fix**: Keep one declaration of 'UserService': remove the duplicate.
 **Fix** (reason `parent-override`): Remove the duplicate registration of 'UserService', or add scoped: true to override the token of the parent.
+**Fix** (reason `other-spelling`): Write every registration of this token the same way: the class, or useInterface\<T>().
 
 **Example**
 
@@ -309,10 +311,11 @@ defineBuilderConfig({ validation: 'strict', optimization: { mode: 'closed', root
 NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared dependency: <token>
 ```
 
-**Cause**: At build time, in strict validation: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal, and `validation: 'compatible'` does not check: the run time guard catches those. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
+**Cause**: At build time, in strict validation: a factory calls `resolve` or `resolveAll` directly on a captured container instead of its context (`NEO_UNDECLARED_FACTORY_DEP: factory 'Report' resolves a captured container instead of its context.`); or a literal `resolve(T)`, `resolveAll(T)` or an element of a literal `resolveMany([...])` made on the parameter of an inline factory names a token its `dependencies` does not allow, or lists in the other spelling (`Box` and `useInterface<Box>()`), reported at the call (`factory 'Report' resolves 'Logger', which is not in its dependencies.`). `resolveAll(T)` needs `{ all: T }`. The build does not see a helper, a destructured parameter, an alias of the context, a provider that is not written inline, a token it cannot read or a list that is not a literal, and `validation: 'compatible'` does not check: the run time guard catches those. At run time the message is the one above, or `cannot resolveAll an undeclared dependency: <token>`. Its message ends with `: <token>`.
 
 **Fix**: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
 **Fix** (reason `undeclared-token`): Add the token to dependencies, or { all: the token } for resolveAll.
+**Fix** (reason `other-spelling`): Write the token here as its registration writes it: the class, or useInterface\<T>().
 
 **Example**
 

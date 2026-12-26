@@ -97,7 +97,9 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_CYCLE: () => 'Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.',
   // `scoped: true` only overrides a token of the parent container: it fixes no other duplicate.
   NEO_DUPLICATE_PROVIDER: ({ token, reason }) =>
-    reason === 'parent-override'
+    reason === 'other-spelling'
+      ? 'Write every registration of this token the same way: the class, or useInterface<T>().'
+      : reason === 'parent-override'
       ? `Remove the duplicate registration of ${quoted(token, 'the token')}, or add scoped: true to override the token of the parent.`
       : `Keep one declaration of ${quoted(token, 'the token')}: remove the duplicate.`,
   NEO_FACTORY_DEPENDENCIES_REQUIRED: () =>
@@ -135,7 +137,9 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
       ? `Register ${quoted(token, 'the token')} once without multi: true (a single provider), or read every contribution with resolveAll(${quoted(token, 'the token')}).`
       : `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
   NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
-    reason === 'undeclared-token'
+    reason === 'other-spelling'
+      ? 'Write the token here as its registration writes it: the class, or useInterface<T>().'
+      : reason === 'undeclared-token'
       ? `Add ${token ?? 'the token'} to dependencies, or { all: ${token ?? 'the token'} } for resolveAll.`
       : 'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
   NEO_FACTORY_CONTEXT_EXPIRED: () =>
