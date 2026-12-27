@@ -631,10 +631,10 @@ describe('runtime bench', () => {
       expect(run.status, run.stderr).toBe(0);
       return readJson(reportPath);
     };
-    const moduleBytes = (report: unknown): number => {
+    const moduleHash = (report: unknown): string => {
       const module = isRecord(report) && Array.isArray(report.cases) && isRecord(report.cases[0]) ? report.cases[0].module : undefined;
-      if (!isRecord(module) || typeof module.raw !== 'number') throw new Error('missing module size');
-      return module.raw;
+      if (!isRecord(module) || typeof module.sha256 !== 'string') throw new Error('missing module hash');
+      return module.sha256;
     };
     // scripts/ci/lib/performance-budget.mjs:34-38,51-58 compares `params` minus `k` and four fields of `environment`: nothing else.
     const comparable = (report: unknown): string => {
@@ -650,8 +650,10 @@ describe('runtime bench', () => {
     expect(echoed(always)).toEqual({ dispatchLinearMax: '0' });
     expect(echoed(never)).toEqual({ dispatchLinearMax: 'Infinity' });
     expect(echoed(unset)).toBeUndefined();
-    // Ten providers: the linear cases are a smaller module than the table.
-    expect(moduleBytes(never)).toBeLessThan(moduleBytes(always));
+    // Ten providers are under the default threshold: 'Infinity' is the module of an unset run, '0' writes the table.
+    expect(moduleHash(never)).toBe(moduleHash(unset));
+    expect(moduleHash(always)).not.toBe(moduleHash(never));
+    expect(moduleHash(always)).not.toBe(moduleHash(unset));
     expect(comparable(always)).toBe(comparable(unset));
     expect(comparable(never)).toBe(comparable(unset));
     for (const bad of ['abc', '-1', '1.5']) {
