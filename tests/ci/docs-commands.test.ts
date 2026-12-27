@@ -133,6 +133,13 @@ describe('commands of the Markdown pages (#576)', () => {
       ['yarn global add left-pad', 'left-pad'],
       ['bun add -d left-pad', 'left-pad'],
       ['deno add npm:left-pad', 'left-pad'],
+      // `--package` before the subcommand names what is fetched: the word after it is a bin of that package.
+      ['pnpm --package=neosyringe dlx vite', 'neosyringe'],
+      ['pnpm --package neosyringe dlx vite', 'neosyringe'],
+      ['yarn -p left-pad dlx vite', 'left-pad'],
+      ['npm --package=neosyringe exec vite', 'neosyringe'],
+      // `-w` of npm takes the workspace name.
+      ['npm -w app install left-pad', 'left-pad'],
       // A bin is no package name: only a runner that looks for an installed bin first may run it.
       ['npm install -D neosyringe-check', 'neosyringe-check'],
       ['pnpm dlx neosyringe-check', 'neosyringe-check'],
@@ -144,6 +151,7 @@ describe('commands of the Markdown pages (#576)', () => {
       [fence('yaml', '- name: check', '  run: npx left-pad --strict'), ['left-pad'], ['left-pad']],
       [fence('yaml', '- run: |', '    npm ci', '    npx left-pad', '- run: "pnpm dlx right-pad"'), ['left-pad', 'right-pad'], ['left-pad', 'right-pad']],
       [fence('yaml', 'script:', '  - npm install left-pad'), ['left-pad'], ['left-pad']],
+      [fence('yaml', '- run: "npx neosyringe check" # verify'), ['neosyringe'], ['neosyringe']],
       [scripts('npx left-pad'), ['left-pad'], ['left-pad']],
       ['Run `npx left-pad` first.', ['left-pad'], ['left-pad']],
       [sh('npm install \\', '  left-pad'), ['left-pad'], ['left-pad']],
@@ -160,6 +168,8 @@ describe('commands of the Markdown pages (#576)', () => {
       [sh('neosyringe check'), ['neosyringe'], ['neosyringe']],
       [sh('$ CI=1 neosyringe check'), ['neosyringe'], ['neosyringe']],
       [fence('yaml', '- run: neosyringe check'), ['neosyringe'], ['neosyringe']],
+      [fence('yaml', "- run: 'neosyringe check' # c"), ['neosyringe'], ['neosyringe']],
+      [fence('yaml', '- run: | # verify', '    neosyringe check'), ['neosyringe'], ['neosyringe']],
       [scripts('neosyringe check'), ['neosyringe'], ['neosyringe']],
       [scripts("x --exec 'neosyringe check'"), ['neosyringe'], ['neosyringe']],
       ['Run `neosyringe check`.', ['neosyringe'], ['neosyringe']],
