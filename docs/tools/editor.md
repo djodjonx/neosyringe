@@ -1,6 +1,6 @@
 # Editor plugin
 
-Get the same analysis as the build in your editor. It runs on each TypeScript program update. Editor latency is not measured; the build plugin's incremental session, with its scenario and machine, is in [the incremental session benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md).
+Get the same analysis as the build in your editor. It runs on each TypeScript program update. Editor latency is not measured; [the incremental session benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md) measures the build plugin.
 
 ## Set up
 
@@ -33,7 +33,7 @@ On TypeScript 5.9 and 6.0, VS Code can run this plugin and the [extension](/tool
 The plugin only works with the workspace TypeScript version.
 
 - **VS Code**: run **TypeScript: Select TypeScript Version** from the Command Palette (`Ctrl+Shift+P` or `Cmd+Shift+P`) and choose **Use Workspace Version**.
-- **JetBrains** (WebStorm, IntelliJ): in **Settings**, **Languages & Frameworks**, **TypeScript**, set the version to **Project**, or point to `node_modules/typescript`.
+- **JetBrains** (WebStorm, IntelliJ): in **Settings**, **Languages & Frameworks | TypeScript**, select **TypeScript Language Service**. On TypeScript 5.9 and 6.0, the plugin gives its errors to the TypeScript server. This project has not checked that a JetBrains editor shows them. `neosyringe-check` reports the same errors.
 - **Neovim** with nvim-lspconfig:
 
 ```lua
@@ -52,7 +52,7 @@ Then restart the TypeScript server: **TypeScript: Restart TS Server** in VS Code
 
 ## What it shows
 
-The editor reports a missing dependency, a cycle once it exists in the program, and a duplicate registration. It shows all the errors at once, not the first one only, in the Problems panel. Each error sits on the exact `token` property, even for a service imported from another file. The [build-time errors](/guide/errors) page lists the codes.
+The plugin reports a missing dependency, a cycle once it exists in the program, and a duplicate registration, all at once. VS Code lists them in the Problems panel. Each error sits on the exact `token` property, even for a service imported from another file. The [build-time errors](/guide/errors) page lists the codes.
 
 ```typescript
 export const container = defineBuilderConfig({
@@ -71,7 +71,7 @@ The plugin checks the constructor dependencies of each class, across files:
 - `defineBuilderConfig`: the local injections, the parent container (`useContainer`) and the extended partials (`extends`). A local injection with `scoped: true` overrides the rest.
 - `definePartialConfig`: the local injections only.
 
-The editor runs one analysis for each TypeScript project it opens, under the root of that project. See [Monorepos](/guide/monorepos).
+The editor runs one analysis per TypeScript project, under its root. See [Monorepos](/guide/monorepos).
 
 ## Logs
 
