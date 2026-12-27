@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const script = path.join(root, 'scripts/ci/pr-title.mjs');
 const plain = 'fix(core): refuse unreadable configuration shapes';
-const breaking = 'feat(core)!: refuse unreadable configuration shapes';
+const breaking = 'feat(core)!: [MG-13] refuse unreadable configuration shapes';
 const baseIds = Array.from({ length: 12 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`);
 /** The file that holds the `MG-nn` rows. The page of the guide that held them before is only read at the base. */
 const TABLE = 'contributing/release/breaking-changes.md';
@@ -109,6 +109,34 @@ function moved(base: { file: string; ids: string[] } | null, head: { file: strin
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-m', 'head']);
   return { dir, base: baseSha, head: git(dir, ['rev-parse', 'HEAD']) };
+}
+
+const short = (dir: string, revision: string): string => git(dir, ['rev-parse', '--short', revision]);
+const noId = (where: string, line: string, form: string): string => `no [MG-nn] at the start of the text of ${where}: "${line}". Write: ${form}\n`;
+const noRow = (id: string, where: string, line: string): string => `${id} of ${where} is not a row of ${TABLE}: "${line}"\n`;
+
+/**
+ * `main` moved after the base of the pull request: its extra commit carries a mark without an id and adds no row.
+ * The head is the merge commit that `pull_request` checks out. `row` is a row the pull request adds to the table.
+ */
+function lagging(subjects: string[], row?: string): { dir: string; base: string; head: string; main: string; own: string[] } {
+  const { dir, head: base } = rangeRepo([], baseIds);
+  const commit = (file: string, subject: string): string => {
+    writeFileSync(path.join(dir, file), `${subject}\n`);
+    git(dir, ['add', file]);
+    git(dir, ['commit', '-m', subject]);
+    return short(dir, 'HEAD');
+  };
+  git(dir, ['switch', '-q', '-c', 'work']);
+  if (row !== undefined) {
+    writeFileSync(path.join(dir, TABLE), migration([...baseIds, row]));
+    git(dir, ['commit', '-am', plain]);
+  }
+  const own = subjects.map((subject, index) => commit(`work-${index}.txt`, subject));
+  git(dir, ['switch', '-q', 'main']);
+  const main = commit('other.txt', 'fix(core)!: a break of another pull request');
+  git(dir, ['merge', '-q', '--no-ff', 'work', '-m', 'Merge work']);
+  return { dir, base, head: git(dir, ['rev-parse', 'HEAD']), main, own };
 }
 
 describe('pr-title', () => {
@@ -273,5 +301,87 @@ describe('pr-title', () => {
       expect(result.stderr, title).toBe(NO_USER_ROW);
       expect(result.status, title).toBe(1);
     }
+  });
+
+  it('a marked title or commit with no leading id fails with sha, text and form', () => {
+    const marked = 'feat(core)!: [MG-13] refuse unreadable configuration shapes';
+    const trailing = 'fix(core)!: a class token is answered from its container (MG-13)';
+    const unscoped = 'fix!: refuse [MG-13] in the middle';
+    const commits = rangeRepo([trailing, unscoped, plain]);
+    const result = runAt(commits.dir, commits.base, commits.head, marked);
+    expect(result.stderr).toBe(
+      noId(short(commits.dir, 'HEAD~2'), trailing, 'fix(core)!: [MG-nn] a class token is answered from its container (MG-13)')
+      + noId(short(commits.dir, 'HEAD~1'), unscoped, 'fix!: [MG-nn] refuse [MG-13] in the middle'),
+    );
+    expect(result.status).toBe(1);
+
+    const titled = rangeRepo([marked]);
+    const bare = runAt(titled.dir, titled.base, titled.head, 'feat(core)!: refuse shapes');
+    expect(bare.stderr).toBe(noId('title', 'feat(core)!: refuse shapes', 'feat(core)!: [MG-nn] refuse shapes'));
+    expect(bare.status).toBe(1);
+  });
+
+  it('a marked subject with an id that has no row fails', () => {
+    // MG-77 stands in the prose of the table file only: a name outside a row is not a row.
+    const { dir, base, head } = repo([...baseIds, 'MG-13'], '\nThe id MG-77 is named here.\n');
+    for (const id of ['MG-99', 'MG-77']) {
+      const title = `feat(core)!: [${id}] refuse shapes`;
+      const result = runAt(dir, base, head, title);
+      expect(result.stderr, id).toBe(noRow(id, 'title', title));
+      expect(result.status, id).toBe(1);
+    }
+    const unknown = 'fix(cli)!: [MG-14] refuse shapes';
+    const range = rangeRepo([unknown]);
+    const result = runAt(range.dir, range.base, range.head, breaking);
+    expect(result.stderr).toBe(noRow('MG-14', short(range.dir, 'HEAD'), unknown));
+    expect(result.status).toBe(1);
+  });
+
+  it('a nested block or a BREAKING CHANGE footer with no id fails', () => {
+    const block = (subject: string): string => `${plain}\n\nBEGIN_NESTED_COMMIT\n${subject}\nEND_NESTED_COMMIT`;
+    const footer = (text: string): string => `${plain}\n\nBREAKING CHANGE: ${text}`;
+    for (const [message, line, form] of [
+      [block('fix(cli)!: refuse shapes'), 'fix(cli)!: refuse shapes', 'fix(cli)!: [MG-nn] refuse shapes'],
+      [footer('pass one object'), 'BREAKING CHANGE: pass one object', 'BREAKING CHANGE: [MG-nn] pass one object'],
+    ] as const) {
+      const { dir, base, head } = rangeRepo([message], baseIds);
+      const result = runAt(dir, base, head, plain);
+      expect(result.stderr, line).toBe(noId(short(dir, head), line, form));
+      expect(result.status, line).toBe(1);
+    }
+    // With ids both pass, and a marked subject quoted in a body, outside a block, is no mark.
+    const quoted = `${plain}\n\nfix(cli)!: quoted from another commit`;
+    const named = rangeRepo([block('fix(cli)!: [MG-01] refuse shapes'), footer('[MG-02] pass one object'), quoted], baseIds);
+    const result = runAt(named.dir, named.base, named.head, plain);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('a merge head judges the ids of its PR commits only', () => {
+    const clean = lagging([plain]);
+    const passed = runAt(clean.dir, clean.base, clean.head, plain);
+    expect(passed.stderr).toBe('');
+    expect(passed.status).toBe(0);
+
+    const own = 'fix(cli)!: refuse shapes';
+    const dirty = lagging([plain, own]);
+    const refused = runAt(dirty.dir, dirty.base, dirty.head, plain);
+    expect(refused.stderr).toBe(noId(dirty.own[1] ?? '', own, 'fix(cli)!: [MG-nn] refuse shapes'));
+    expect(refused.stderr).not.toContain(dirty.main);
+    expect(refused.status).toBe(1);
+  });
+
+  it('push judges every pushed commit for its id', () => {
+    const bare = 'fix(cli)!: refuse shapes';
+    const range = rangeRepo([bare, breaking, plain]);
+    const result = runAt(range.dir, range.base, range.head, plain, ['--push']);
+    expect(result.stderr).toBe(noId(short(range.dir, 'HEAD~2'), bare, 'fix(cli)!: [MG-nn] refuse shapes'));
+    expect(result.status).toBe(1);
+
+    // A push of a merge commit holds both sides: the commit of `main` is pushed here, so it is judged.
+    const merged = lagging([plain], 'MG-13');
+    const pushed = runAt(merged.dir, merged.base, merged.head, plain, ['--push']);
+    expect(pushed.stderr).toContain(`no [MG-nn] at the start of the text of ${merged.main}: `);
+    expect(pushed.status).toBe(1);
   });
 });
