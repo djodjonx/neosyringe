@@ -71,6 +71,15 @@ Règle de version des six autres paquets, avec `"bump-minor-pre-major": true` à
 
 Aujourd'hui `packages/core` est au-dessus de `1.0` et les six autres paquets sont en `0.x` (`.release-please-manifest.json:2-8`). Une plage `^0.3.0` n'accepte pas `0.4.0` : un consommateur ne reçoit pas une rupture sans le demander.
 
+### Version de CLI et LSP sur une rupture
+
+Sur une rupture de l'analyse, CLI et LSP prennent une version mineure (majeure à partir de `1.0`). Avec un correctif, une plage caret reçoit le nouveau refus sans le demander.
+
+- Le commit de rupture change un fichier des deux paquets.
+- Sinon, un commit qui change un fichier des deux paquets porte, dans son corps, un bloc par rupture, de `BEGIN_NESTED_COMMIT` à `END_NESTED_COMMIT`. Chaque bloc contient le sujet avec son `!`.
+
+`tests/ci/release-level.test.ts` refuse un correctif de CLI ou de LSP quand la release de core qu'ils prennent contient une rupture. `release-as` n'est pas le moyen : il fixe la version à la main, et il est refusé dès qu'elle est publiée (voir « Les `release-as` »).
+
 ### Les `release-as`
 
 Les six `release-as` de `release-please-config.json` appartenaient à la release du 2026-12-17. Cette release a publié leurs versions, puis les `release-as` ont été retirés. Laissés en place, ils font reproposer la version déjà publiée.

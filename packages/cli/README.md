@@ -1,6 +1,6 @@
 # @djodjonx/neosyringe-cli
 
-CLI validator for NeoSyringe dependency graphs.
+CLI validator for NeoSyringe dependency graphs. A minor version can refuse code that the previous one accepted; a patch version does not.
 
 ## Usage
 
