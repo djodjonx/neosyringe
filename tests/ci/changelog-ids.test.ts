@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 // #69: the notes of the release of 2026-12-17 list every breaking change with its `MG-nn` id.
 
@@ -174,5 +176,260 @@ describe('the notes of the release of 2026-12-17', () => {
     const review = section(3).filter((line) =>
       ['ligne de rupture', 'CHANGELOG.md', '[MG-nn]'].every((word) => line.includes(word)));
     expect(review, 'section 3: the review of the release pull request checks the ids').toHaveLength(1);
+  });
+});
+
+// #573: a breaking line published after 2026-12-25 starts with its `[MG-nn]`, and one command corrects the release pull request.
+
+const command = path.join(root, 'scripts/ci/changelog-ids.mjs');
+const CORRECTIONS = 'contributing/release/changelog-corrections.json';
+
+/** The version of each package published on 2026-12-25: the sections up to it are not judged. */
+const PUBLISHED: Record<string, string> = {
+  neosyringe: '0.6.0',
+  core: '4.2.0',
+  unplugin: '0.9.0',
+  cli: '0.7.0',
+  lsp: '0.7.0',
+  ui: '0.4.1',
+  'vscode-extension': '0.5.0',
+};
+
+/** Numeric: 0.10.0 is above 0.9.0. */
+function isNewer(version: string, than: string): boolean {
+  return version.localeCompare(than, 'en', { numeric: true }) > 0;
+}
+
+/** The breaking lines with no leading id in the sections newer than what is published. */
+function bareNewerLines(files: Changelogs): string[] {
+  return Object.entries(files).flatMap(([name, text]) => versionSections(text)
+    .filter((section) => isNewer(section.match(/^## \[?(\d+\.\d+\.\d+)/)?.[1] ?? '', PUBLISHED[name] ?? ''))
+    .flatMap(breakingLines)
+    .filter((line) => !/^\* (\*\*[^*]+:\*\* )?\[MG-\d+\]/.test(line))
+    .map((line) => `${name}: ${line}`));
+}
+
+// Cut from the changelogs of the release pull request #556.
+
+const OVERRIDE = 'a test override in either spelling of a class reaches every consumer';
+const READS = 'a class token is answered from the reads of its container';
+const PROVIDER = 'check a provider against a token held by a const or an object';
+const GENERIC = 'a generic class token stands for its default type arguments';
+const LINKED = 'refuse linked built declarations with no manifest in every tool';
+const PARTIAL = 'a container reports the refused registrations of the partials it extends';
+const COPY = 'call the function of a partial when a copy of it would lose a name';
+
+/** A line of #556, before and after the command. */
+type Line = (id: string, text: string) => string;
+const before: Line = (id, text) => (id === 'MG-59' || id === 'MG-60' ? `${text} (${id})` : text);
+const after: Line = (id, text) => `[${id}] ${text}`;
+
+const commit = (sha: string): string => `([${sha}](https://github.com/djodjonx/neosyringe/commit/${sha}0000000000000000000000000000000000))`;
+
+function heading(component: string, from: string, to: string, date: string): string {
+  return `## [${to}](https://github.com/djodjonx/neosyringe/compare/${component}-v${from}...${component}-v${to}) (${date})\n\n\n`;
+}
+
+/** The published section under the release: a bare line, and a line that the list holds. Both stay. */
+function publishedSection(component: string, from: string, to: string): string {
+  return `${heading(component, from, to, '2026-12-25')}### ⚠ BREAKING CHANGES\n\n* **core:** check the shape of an abstract class token\n\n`
+    + `### Bug Fixes\n\n* **core:** ${READS} (MG-59) ${commit('976be9e')}\n`;
+}
+
+function coreSection(line: Line): string {
+  return `${heading('neosyringe-core', '4.2.0', '4.3.0', '2026-12-27')}### ⚠ BREAKING CHANGES\n
+* **core:** ${line('MG-60', OVERRIDE)}
+* **core:** ${line('MG-59', READS)}
+* **core:** ${line('MG-58', PROVIDER)}
+* **core:** ${line('MG-57', GENERIC)}
+* **core:** ${line('MG-55', LINKED)}
+* **core:** ${line('MG-56', PARTIAL)}
+* **generator:** ${line('MG-53', COPY)}
+
+### Features
+
+* **core:** accept useValue on a property token ${commit('dadf1be')}
+
+
+### Bug Fixes
+
+* **core:** ${line('MG-59', READS)} ${commit('976be9e')}
+* **core:** ${line('MG-56', PARTIAL)} ${commit('855ec56')}
+* **core:** ${line('MG-57', GENERIC)} ${commit('3b802f2')}
+* **core:** ${line('MG-60', OVERRIDE)} ${commit('35f7aac')}
+* **core:** ${line('MG-58', PROVIDER)} ${commit('b4fc4f1')}
+* **core:** read a late class safely on a miss ${commit('c382bd3')}
+* **core:** ${line('MG-55', LINKED)} ${commit('4d42a55')}
+* **generator:** ${line('MG-53', COPY)} ${commit('d94239d')}
+
+`;
+}
+
+function runtimeSection(line: Line): string {
+  return `${heading('neosyringe', '0.6.0', '0.7.0', '2026-12-27')}### ⚠ BREAKING CHANGES\n
+* **core:** ${line('MG-60', OVERRIDE)}
+* **core:** ${line('MG-59', READS)}
+
+### Bug Fixes
+
+* **core:** ${line('MG-59', READS)} ${commit('976be9e')}
+* **core:** ${line('MG-60', OVERRIDE)} ${commit('35f7aac')}
+
+`;
+}
+
+function pluginSection(line: Line): string {
+  return `${heading('neosyringe-plugin', '0.9.0', '0.10.0', '2026-12-27')}### ⚠ BREAKING CHANGES\n
+* **core:** ${line('MG-59', READS)}
+* **core:** ${line('MG-58', PROVIDER)}
+* **plugin:** [MG-54] webpack and Rspack put the errors of a wrong resolve call on the compilation.
+* **core:** ${line('MG-56', PARTIAL)}
+
+### Bug Fixes
+
+* **core:** ${line('MG-59', READS)} ${commit('976be9e')}
+* **core:** ${line('MG-56', PARTIAL)} ${commit('855ec56')}
+* **core:** ${line('MG-58', PROVIDER)} ${commit('b4fc4f1')}
+
+`;
+}
+
+function release556(line: Line): Changelogs {
+  return {
+    core: `# @djodjonx/neosyringe-core\n\n${coreSection(line)}${publishedSection('neosyringe-core', '4.1.0', '4.2.0')}`,
+    neosyringe: `# @djodjonx/neosyringe\n\n${runtimeSection(line)}${publishedSection('neosyringe', '0.5.0', '0.6.0')}`,
+    unplugin: `# @djodjonx/neosyringe-plugin\n\n${pluginSection(line)}${publishedSection('neosyringe-plugin', '0.8.0', '0.9.0')}`,
+  };
+}
+
+/** The body of the release pull request: one block for each package. */
+function body556(line: Line): string {
+  const block = (name: string, section: string): string => `<details><summary>${name}</summary>\n\n${section}</details>\n\n`;
+  return `:robot: I have created a release *beep* *boop*\n---\n\n\n${block('neosyringe: 0.7.0', runtimeSection(line))}`
+    + `${block('neosyringe-core: 4.3.0', coreSection(line))}${block('neosyringe-plugin: 0.10.0', pluginSection(line))}`
+    + '---\nThis PR was generated with Release Please.\n';
+}
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  dirs.length = 0;
+});
+
+/** A directory that holds these changelogs, as a checkout of the release branch does. */
+function checkout(files: Changelogs): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neosyringe-changelog-ids-'));
+  dirs.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.join(dir, 'packages', name), { recursive: true });
+    writeFileSync(path.join(dir, 'packages', name, 'CHANGELOG.md'), text);
+  }
+  return dir;
+}
+
+function written(dir: string, names: string[]): Changelogs {
+  return Object.fromEntries(names.map((name) => [name, readFileSync(path.join(dir, 'packages', name, 'CHANGELOG.md'), 'utf8')]));
+}
+
+function correct(dir: string, args: string[] = []) {
+  return spawnSync(process.execPath, [command, ...args], { cwd: dir, encoding: 'utf8' });
+}
+
+describe('the ids of the next release notes', () => {
+  it('the command corrects the newest sections only and a second run changes nothing', () => {
+    const fixtures = release556(before);
+    const dir = checkout(fixtures);
+    for (const run of ['first', 'second']) {
+      const result = correct(dir);
+      expect(result.stderr, run).toBe('');
+      expect(result.status, run).toBe(0);
+      expect(written(dir, Object.keys(fixtures)), run).toEqual(release556(after));
+    }
+  });
+
+  it('the command corrects the body file', () => {
+    // GitHub keeps the CRLF of a body edited on the site: the command leaves each line end as it was.
+    for (const end of ['\n', '\r\n']) {
+      const dir = checkout(release556(before));
+      const body = path.join(dir, 'body.md');
+      writeFileSync(body, body556(before).replaceAll('\n', end));
+      const result = correct(dir, ['--body', body]);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      expect(readFileSync(body, 'utf8')).toBe(body556(after).replaceAll('\n', end));
+    }
+    const dir = checkout(release556(before));
+    for (const args of [['--body'], ['--body', path.join(dir, 'missing.md')]]) {
+      const result = correct(dir, args);
+      expect(result.stderr, args.join(' ')).toContain('cannot read the body file');
+      expect(result.status, args.join(' ')).toBe(1);
+    }
+  });
+
+  it('the command exits 1 and names a breaking line it cannot correct', () => {
+    const bare = [
+      '* **core:** an unknown change (MG-61)',
+      '* a bare line with no scope',
+      '* **core:** an id [MG-62] in the middle',
+    ];
+    const section = (lines: string[]): string => `${heading('neosyringe-core', '4.2.0', '4.3.0', '2026-12-27')}### ⚠ BREAKING CHANGES\n\n${lines.join('\n')}\n\n`;
+    const text = section([...bare, '* [MG-29] a named line with no scope', `* **core:** ${PARTIAL}`]);
+    const dir = checkout({ core: text });
+    const body = path.join(dir, 'body.md');
+    writeFileSync(body, `<details>\n\n${section(['* a bare line of the body only'])}</details>\n`);
+    const result = correct(dir, ['--body', body]);
+    expect(result.stderr).toBe(
+      [...bare.map((line) => `packages/core/CHANGELOG.md: no [MG-nn] on the breaking line "${line}"\n`),
+        `${body}: no [MG-nn] on the breaking line "* a bare line of the body only"\n`].join(''),
+    );
+    expect(result.status).toBe(1);
+    expect(written(dir, ['core']).core, 'the listed line is corrected all the same').toContain(`* **core:** [MG-56] ${PARTIAL}\n`);
+
+    const empty = correct(checkout({}));
+    expect(empty.stderr).toContain('no packages/*/CHANGELOG.md under');
+    expect(empty.status).toBe(1);
+  });
+
+  it('newer breaking lines carry their id once the command ran', () => {
+    expect(bareNewerLines(changelogs()), 'the repository').toEqual([]);
+
+    const fixtures = release556(before);
+    const count = (name: string): number => bareNewerLines(fixtures).filter((line) => line.startsWith(`${name}: `)).length;
+    expect([count('core'), count('neosyringe'), count('unplugin')]).toEqual([7, 2, 3]);
+
+    const dir = checkout(fixtures);
+    expect(correct(dir).status).toBe(0);
+    expect(bareNewerLines(written(dir, Object.keys(fixtures)))).toEqual([]);
+
+    const list: unknown = existsSync(path.join(root, CORRECTIONS)) ? JSON.parse(read(CORRECTIONS)) : [];
+    const entries = [
+      ['MG-53', COPY], ['MG-55', LINKED], ['MG-56', PARTIAL], ['MG-57', GENERIC],
+      ['MG-58', PROVIDER], ['MG-59', READS], ['MG-60', OVERRIDE],
+    ] as const;
+    expect(list).toEqual(entries.map(([id, text]) => ({ old: before(id, text), new: after(id, text) })));
+  });
+
+  it('RELEASE.md says the check, the command and both ways', () => {
+    const release = read('RELEASE.md');
+    const section = (number: number): string =>
+      versionSections(release).find((part) => part.startsWith(`## ${number}.`)) ?? '';
+
+    const rule = section(2).split('\n').find((line) => line.includes('feat(core)!: [MG-nn]')) ?? '';
+    expect(rule, 'section 2: the check exists').toContain('`pr-title` refuse');
+    expect(section(2)).not.toContain('`pr-title` ne l\'exige pas');
+
+    const review = section(3).split('\n').find((line) => line.includes('ligne de rupture')) ?? '';
+    expect(review, 'section 3: the command').toContain('scripts/ci/changelog-ids.mjs');
+
+    const ways = section(6);
+    expect(ways).toContain('BEGIN_COMMIT_OVERRIDE');
+    expect(ways).toContain('un seul commit');
+    expect(ways).toContain(CORRECTIONS);
+    expect(ways).toContain('Ne réécrivez jamais `main`');
+    const steps = ['gh pr checkout', 'node scripts/ci/changelog-ids.mjs --body', 'git commit', 'git push', 'gh pr edit'];
+    const places = steps.map((step) => ways.indexOf(step));
+    expect(places.every((place) => place >= 0), `section 6 holds ${steps.join(', ')}`).toBe(true);
+    expect(places, 'in this order').toEqual([...places].sort((a, b) => a - b));
   });
 });
