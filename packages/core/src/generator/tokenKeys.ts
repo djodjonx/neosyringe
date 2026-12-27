@@ -122,3 +122,21 @@ export function forwardingLines(tokens: readonly OtherSpelledToken[], method: st
     : '';
   return listed + tokens.filter((token) => token.late).map((token) => `\n    if (${isOtherKey(token)}) return this.${method}(${token.primary});`).join('');
 }
+
+/** The static member `override()` and `overrideMany` read every token with. */
+export const OVERRIDE_KEY = '__neoOverrideKey';
+
+/**
+ * The primary key of a token in either spelling, a token of no second key as it is: an override is stored under the key
+ * the services read. It asks the list of {@link secondKeyMember}, then the late classes. Empty without a second key.
+ */
+export function overrideKeyMember(tokens: readonly OtherSpelledToken[], className: string): string {
+  if (tokens.length === 0) return '';
+  const listed = tokens.some((token) => !token.late)
+    ? `\n    const __neoPrimary = ${className}.__neoKey(token);\n    if (__neoPrimary !== undefined) return __neoPrimary;`
+    : '';
+  const late = tokens.filter((token) => token.late).map((token) => `\n    if (${isOtherKey(token)}) return ${token.primary};`).join('');
+  return `private static ${OVERRIDE_KEY}(token: unknown): unknown {${listed}${late}
+    return token;
+  }`;
+}

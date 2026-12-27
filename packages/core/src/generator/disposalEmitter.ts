@@ -1,4 +1,4 @@
-import { resolveTokenKey } from './tokenKeys';
+import { OVERRIDE_KEY, otherSpelledTokens, overrideKeyMember, resolveTokenKey } from './tokenKeys';
 import type { DependencyGraph, DependencyNode, ServiceDefinition, TokenId } from '../model/graph';
 import { multiRegistrationKey } from './FactoryEmitter';
 import type { EmitContext, GetImport } from './emitContext';
@@ -527,6 +527,10 @@ export function generateOverrideMethods(context: EmitContext, names: ManyNames |
     ? `this._failure = __neoReconfigureError; this._state = 'failed';`
     : `this._failure = __neoReconfigureError; this._reconfiguring = false;`;
   const multiGuard = overrideTokenChecks(graph, getImport, 'reject');
+  // A minimal container reads no override: nothing of the second keys is written for it.
+  const spelled = names === undefined ? [] : otherSpelledTokens(graph, getImport, context.getForeignImport);
+  const keyMember = overrideKeyMember(spelled, context.className);
+  const keyOf = keyMember === '' ? '' : `${context.className}.${OVERRIDE_KEY}`;
   const failureBlock = collected.slots.length === 0
     ? ''
     : `if (__neoErrors.length > 0) {
@@ -537,10 +541,10 @@ export function generateOverrideMethods(context: EmitContext, names: ManyNames |
 
   const overrideMany = names === undefined
     ? ''
-    : `${emitOverrideMany({ gates: throwGates, tokenChecks: overrideTokenChecks(graph, getImport, 'throw'), arm }, names)}\n\n  `;
+    : `${emitOverrideMany({ gates: throwGates, keyOf, tokenChecks: overrideTokenChecks(graph, getImport, 'throw'), arm }, names)}\n\n  `;
 
   return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(token: unknown, factory: () => unknown): Promise<void> {
-    ${rejectGates}
+    ${rejectGates}${keyOf === '' ? '' : `\n    token = ${keyOf}(token);`}
     ${multiGuard}
     ${arm}
     return this._reconfigure(() => { this.overrides.set(token, factory); });
@@ -552,7 +556,7 @@ export function generateOverrideMethods(context: EmitContext, names: ManyNames |
     return this._reconfigure(() => { this.overrides.clear(); });
   }
 
-  ${overrideMany}private async _reconfigure(apply: () => void): Promise<void> {
+  ${keyMember === '' ? '' : `${keyMember}\n\n  `}${overrideMany}private async _reconfigure(apply: () => void): Promise<void> {
     const __neoMocks: unknown[] = [];
     for (const __neoToken of this.overrides.keys()) {
       if (this.instances.has(__neoToken)) __neoMocks.push(this.instances.get(__neoToken));

@@ -51,6 +51,12 @@ function infosOf(config: ConfigGraph): InjectionInfo[] {
   return [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat()];
 }
 
+/** How the registrations `view` reads write `tokenId`. `undefined` for a token of no registration. */
+function spellingsOf({ spellings: { single, multi } }: ContainerTokenView, tokenId: TokenId): ReadonlySet<TokenSpelling> | undefined {
+  if (!single.has(tokenId) && !multi.has(tokenId)) return undefined;
+  return new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])]);
+}
+
 /**
  * Validates that all required dependencies are available in the container.
  * - For partialConfig: checks only local injections
@@ -85,6 +91,10 @@ export class MissingDependencyValidator implements IValidator {
     const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context, this.syntax);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
+      if (usage.kind === 'override') {
+        errors.push(...this.overrideErrors(usage, sourceFile, allConfigs, views));
+        continue;
+      }
       if (!usage.containerKey) {
         errors.push(this.unknownContainer(usage.at, sourceFile, usage.dynamicList === true));
         continue;
@@ -163,6 +173,24 @@ export class MissingDependencyValidator implements IValidator {
       });
     }
     return errors;
+  }
+
+  /**
+   * An override is refused for one thing only: a class the built container cannot map to a token it registers by
+   * `useInterface<T>()`. What else `resolve` refuses, an override accepts or refuses at run time.
+   */
+  private overrideErrors(
+    { containerKey, tokenId, written, at }: ResolutionUsage,
+    sourceFile: SourceFileRef,
+    allConfigs: Map<string, ConfigGraph>,
+    views: Map<string, ContainerTokenView>,
+  ): LocatedError[] {
+    const config = containerKey === undefined ? undefined : allConfigs.get(containerKey);
+    const view = config && this.viewFor(allConfigs, config, containerKey!, views);
+    if (!view || tokenId === undefined || written === undefined) return [];
+    if (this.tokens.isUseInterfaceCall(this.tokens.resolveToInitializer(written) ?? written)) return [];
+    const refused = this.spellingError(tokenId, written, spellingsOf(view, tokenId), { config, allConfigs });
+    return refused ? [refused(at, sourceFile, containerKey)] : [];
   }
 
   /**
@@ -252,11 +280,7 @@ export class MissingDependencyValidator implements IValidator {
     let view: ContainerTokenView | undefined;
     const unnamed = (tokenId: TokenId, expression: ts.Expression) => {
       view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
-      const { single, multi } = view.spellings;
-      const registered = single.has(tokenId) || multi.has(tokenId)
-        ? new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])])
-        : undefined;
-      return this.spellingError(tokenId, expression, registered, { config, allConfigs });
+      return this.spellingError(tokenId, expression, spellingsOf(view, tokenId), { config, allConfigs });
     };
     for (const source of [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)]) {
       for (const info of infosOf(source)) {

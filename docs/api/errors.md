@@ -179,7 +179,7 @@ NEO_MISSING_PROVIDER: root 'IReport' is not registered.
 
 A class with type parameters used as a token (`{ token: Repo }`) stands for the class written with no type argument: `Repo`, or `Repo<X>` when `X` is the default of the parameter. A constructor parameter `repo: Repo<User>` asks for another token, and the message says so. Register that token on its own: `{ token: useInterface<Repo<User>>(), provider: Repo }`.
 
-`Box` and `useInterface<Box>()` are one token. A container registered by the class answers both. A container registered by `useInterface<Box>()` answers the class `Box` only when it reads it (a `provider`, an entry of a factory's `dependencies`, or a parent that holds or answers it) and its file can import or declare it. A `resolve` call and a `roots` entry do not count. Otherwise `resolve`, a `resolveMany` item, `resolveAll` and the factory context refuse the class (reason `other-spelling`). `useInterface<T>()` of a class of a `declareContainerTokens` parent that generated code cannot import is refused the same way: export the class as a value, or register it in the container.
+`Box` and `useInterface<Box>()` are one token. A container registered by the class answers both. A container registered by `useInterface<Box>()` answers the class `Box` only when it reads it (a `provider`, an entry of a factory's `dependencies`, or a parent that holds or answers it) and its file can import or declare it. A `resolve` call and a `roots` entry do not count. Otherwise `resolve`, a `resolveMany` item, `resolveAll`, `override`, a literal `overrideMany` entry and the factory context refuse the class (reason `other-spelling`). `useInterface<T>()` of a class of a `declareContainerTokens` parent that generated code cannot import is refused the same way: export the class as a value, or register it in the container.
 
 **Fix**: Register 'IDatabase' in this container, in a parent container (useContainer) or in an extended partial.
 **Fix** (reason `primitive`): Register a property token for the parameter with its value: { token: useProperty(Class, 'parameter'), useValue: value }.
@@ -808,7 +808,7 @@ neoSyringePlugin.vite({ testOverrides: true }) // ✅ in the build of your tests
 NEO_OVERRIDE_MULTI_UNSUPPORTED: [<name>] cannot override a multi token
 ```
 
-**Cause**: `override` of a `multi` token, or a `multi` token in an `overrideMany` batch.
+**Cause**: `override` of a `multi` token, or a `multi` token in an `overrideMany` batch. A class and `useInterface<T>()` of that class are one token: both spellings are refused.
 
 **Fix**: Override a token that is not `multi`.
 
@@ -826,7 +826,7 @@ await container.override(Plugin, () => fake); // ❌ Plugin is multi
 NEO_OVERRIDE_ALIAS_UNSUPPORTED: [<name>] cannot override an alias: override its target 'X'
 ```
 
-**Cause**: `override` of an alias (`useExisting`), or an alias in an `overrideMany` batch. Nothing is invoked, disposed or changed. The message names the target to override instead: `cannot override an alias: override its target 'X'`, where `X` is the end of the chain.
+**Cause**: `override` of an alias (`useExisting`), or an alias in an `overrideMany` batch. Nothing is invoked, disposed or changed. A class and `useInterface<T>()` of that class are one token: both spellings of the alias are refused. The message names the target to override instead: `cannot override an alias: override its target 'X'`, where `X` is the end of the chain.
 
 **Fix**: Override the target the message names.
 
@@ -847,7 +847,7 @@ await container.override(Target, () => fake); // ✅ the end of the chain
 NEO_OVERRIDE_DUPLICATE: [<name>] duplicate override in batch
 ```
 
-**Cause**: The same token twice in one `overrideMany` batch. Nothing is invoked, disposed or changed.
+**Cause**: The same token twice in one `overrideMany` batch. A class and `useInterface<T>()` of that class are one token: a batch with both is refused. Nothing is invoked, disposed or changed.
 
 **Fix**: Give each token once in the batch.
 
