@@ -6,29 +6,41 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 
 ## Unreleased
 
+```sh
+# On Node 22.12+, leave out the packages you do not use. One by one, npm stops with ERESOLVE.
+npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djodjonx/neosyringe-cli@latest @djodjonx/neosyringe-lsp@latest
+```
+
 ```text
 # A class of a parent container that its module exports as a type only fails the build: NEO_TOKEN_UNSUPPORTED.
-# Export it as a value, or register it in the parent under useInterface<T>().
+# Export the class from its module as a value, or register it in the parent under useInterface<T>().
 
-# webpack and Rspack give the errors of resolve calls to the compilation, not to the callback error.
-# A build script reads stats.hasErrors() too.
+# With webpack or Rspack, a wrong resolve call is an error of the compilation, not of the callback.
+# A build script or a CI step that reads only the error of the callback: read stats.hasErrors() too.
 
 # The check, the editor and tsc refuse, as the build does, a linked package read as built declarations
-# with no tokens manifest.
+# with no tokens manifest. Export the TypeScript source of the package, publish a tokens manifest
+# for its interfaces, or declare the token in the application over the type: a manifest lists no class.
 
-# A refused registration of a partial fails the build of the container that extends it. Correct the partial.
+# A refused registration of a partial fails the build of the container that extends it.
+# Correct the registration in the partial.
 
 # A class whose type arguments are all defaults is one token with useInterface<Class>(): registering both is
-# NEO_DUPLICATE_PROVIDER. A package that publishes such a token regenerates its manifest.
-
-# The class of a useInterface<T>() registration is refused, other-spelling, when the container does not read it or
-# cannot name it. So is resolveAll of that class, and useInterface<T>() of an old container's class you cannot import.
+# NEO_DUPLICATE_PROVIDER. Keep one of the two registrations. A package that publishes such a token
+# regenerates its tokens manifest.
 
 # A provider or a factory is checked under a token held by a const or an object: type-mismatch.
+# Give the token a provider or a factory that returns every member of its type, or register it under its own type.
+
+# The class of a useInterface<T>() registration is refused, other-spelling, when the container does not read it
+# or cannot name it. So is resolveAll of that class. Write useInterface<T>(), or list the class in a factory's
+# dependencies. For useInterface<T>() of an old container's class you cannot import, export its class as a value
+# or register it in this container.
 
 # override and overrideMany read a class and its useInterface<T>() as one token. A mock that changed
-# nothing before now reaches the services. A multi token, an alias or both spellings in one batch are
-# refused. A class the container cannot map fails the check and the build: other-spelling.
+# nothing before now reaches the services. Override a token that is not multi and not an alias, once per
+# batch. A class the container cannot map is refused, other-spelling: write useInterface<T>(), or list the
+# class in a factory's dependencies.
 ```
 
 ## 0.5 → 0.6

@@ -58,7 +58,7 @@ Tant que la pull request de release n'est pas fusionnée, release-please ouvre u
 
 release-please écrit aussi les versions des exemples dans la pull request de release, par les `extra-files` de `release-please-config.json`. Personne ne les modifie à la main. Un nouvel exemple demande ses entrées `extra-files` : `tests/ci/example-pins.test.ts` nomme celle qui manque.
 
-Une release qui monte la version mineure du runtime (`@djodjonx/neosyringe`) demande sa section `## X.Y → X.Y` sur la page `docs/guide/upgrading.md`. Elle s'écrit sur la pull request de release, juste avant la fusion, car release-please met cette pull request à jour à chaque push sur `main`.
+Une release qui monte la version mineure du runtime (`@djodjonx/neosyringe`) demande sa section `## X.Y → X.Y` sur la page `docs/guide/upgrading.md`. Son texte s'écrit sur `main`, sous `## Unreleased`, avec chaque rupture. Sur la pull request de release, juste avant la fusion, seul ce titre est renommé.
 
 `packages/core` porte `"versioning": "always-bump-minor"` dans `release-please-config.json` : un `!` ou un `feat` donne une version mineure, et un `fix` donne aussi une version mineure (`5.0.0` -> `5.1.0`). Core ne promet aucune compatibilité entre deux versions : les paquets qui l'utilisent épinglent une version exacte (`workspace:*`, vérifié par `scripts/ci/core-pin.mjs`).
 
@@ -94,11 +94,28 @@ Les pages de référence de `docs/api/` datent leurs API avec une ligne `**Since
 
 Ne modifiez jamais les versions à la main dans la pull request de release. release-please réécrit sa branche à chaque push sur `main` et efface la modification. Corrigez la source : le titre du commit (section 6) ou la configuration.
 
+Étapes sur la pull request de release, dans cet ordre :
+
+1. Ne fusionnez plus rien sur `main`.
+2. Attendez que release-please ait mis la pull request à jour.
+3. Récupérez sa branche : `gh pr checkout <n> --force`.
+4. Corrigez les notes (section 6) : ici, seulement les lignes `gh pr view` et `node scripts/ci/changelog-ids.mjs` de son bloc.
+5. Si le runtime monte sa version mineure, renommez `## Unreleased` en `## X.Y → X.Y` sur `docs/guide/upgrading.md`.
+6. Remplacez chaque `Since: unreleased` (règle des pages de référence, ci-dessus).
+7. Committez et poussez : `git commit -am "chore: prepare the release"`, puis `git push`.
+8. Mettez à jour le corps de la pull request : `gh pr edit <n> --body-file /tmp/release-body.md`.
+9. Attendez les checks requis.
+10. Lancez `pnpm release:gate` sur cette révision et postez son rapport en commentaire (ci-dessous).
+11. Relisez les versions et les fichiers CHANGELOG.md (ci-dessous).
+12. Fusionnez.
+
+Un push sur `main` avant la fusion efface le travail des étapes 3 et suivantes : refaites-les, après l'étape 2.
+
 Avant de fusionner, le mainteneur lance la barrière de performance à la main, sur la dernière révision de la pull request de release et sur une machine sans autre charge : `pnpm release:gate`. La commande refuse un arbre modifié, puis écrit `release-gate-report.md` et `release-gate-report.json` dans le dossier de `--out`. Le dernier mot qu'elle affiche est le chemin du rapport. Le rapport doit dire `verdict pass`. Postez son contenu en commentaire de la pull request de release : `gh pr comment <n> --body-file <rapport>`. L'arbre du rapport doit être celui de la révision publiée (`git rev-parse <sha publié>^{tree}`). Un autre arbre, ou un autre verdict, bloque la release. Le workflow `Release gate` reste, à titre d'information : il ne décide rien.
 
-Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
+Fusionner la pull request de release est une action de mainteneur.
 
-Dans cette relecture, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez-le selon la section 6 : pour des commits fusionnés un par un, la commande `scripts/ci/changelog-ids.mjs` l'écrit dans les notes.
+Dans la relecture de l'étape 11, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez-le selon la section 6 : pour des commits fusionnés un par un, la commande `scripts/ci/changelog-ids.mjs` l'écrit dans les notes.
 
 ### Peer du plugin sur le runtime
 
