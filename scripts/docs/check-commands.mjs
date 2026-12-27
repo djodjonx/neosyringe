@@ -173,9 +173,16 @@ function fetched(words, inner) {
     if (head === 'npx' || head === 'bunx') return runnerPackages(words.slice(at + 1), head, inner)
     if (!Object.hasOwn(MANAGERS, head)) continue
     let next = at + 1
+    // `--package` may stand before `dlx` or `exec`.
+    const picked = []
     while (next < words.length) {
       const { text } = words[next]
-      if (VALUE_FLAGS.has(text)) next += 2
+      if (text === '-p' || text === '--package') {
+        picked.push(...words.slice(next, next + 2))
+        next += 2
+      } else if (text.startsWith('--package=')) picked.push(words[next++])
+      // `-w` of npm takes the workspace name, that of pnpm takes nothing.
+      else if (VALUE_FLAGS.has(text) || (head === 'npm' && text === '-w')) next += 2
       else if (head === 'yarn' && text === 'workspace') next += 2
       else if (text.startsWith('-') || (head === 'yarn' && text === 'global')) next += 1
       else break
@@ -185,7 +192,7 @@ function fetched(words, inner) {
     const kind = MANAGERS[head][sub]
     const rest = words.slice(next + 1)
     const via = `${head} ${sub}`
-    if (kind === 'exec' || kind === 'dlx') return runnerPackages(rest, kind === 'exec' && head === 'npm' ? 'npm exec' : via, inner)
+    if (kind === 'exec' || kind === 'dlx') return runnerPackages([...picked, ...rest], kind === 'exec' && head === 'npm' ? 'npm exec' : via, inner)
     const specs = operands(rest)
     if (kind === 'install') return specs.map((spec) => ({ via, spec, bin: false }))
     return specs.slice(0, 1).map((spec) => ({ via, spec, bin: false, create: true }))
@@ -236,6 +243,13 @@ function continued(lines) {
   return joined
 }
 
+/** A quoted YAML scalar without its quotes and its trailing comment; any other value as it is. */
+function unquoted(value) {
+  const match = /^(?:"((?:\\.|[^"\\])*)"|'((?:''|[^'])*)')(?:\s+#.*)?$/.exec(value)
+  if (!match) return value
+  return match[1] === undefined ? match[2].replaceAll("''", "'") : match[1].replace(/\\(["\\])/g, '$1')
+}
+
 /** The `run:` commands of a YAML block, then its other lines, which may still name a runner. */
 function yamlLines(lines) {
   const runs = []
@@ -248,8 +262,8 @@ function yamlLines(lines) {
       continue
     }
     const value = run[2].trim()
-    if (!/^[|>][-+]?$/.test(value)) {
-      runs.push([number, /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value])
+    if (!/^[|>][-+]?(?:\s+#.*)?$/.test(value)) {
+      runs.push([number, unquoted(value)])
       continue
     }
     const block = []
