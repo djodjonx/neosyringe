@@ -78,7 +78,8 @@ function parameterHint(input: HintInput): string | undefined {
 }
 
 /** The fix of a class written over a `useInterface<T>()` registration that the container cannot name. */
-const UNNAMED_CLASS_HINT = 'Write useInterface<T>() here, as the registration does: the container cannot name the class.';
+const UNNAMED_CLASS_HINT = 'Write useInterface<T>() here, as the registration does: the container does not read the class or cannot name it. '
+  + 'A class it can name is also read from the dependencies of a factory.';
 
 /**
  * One fix per code, kept in step with the "Fix:" lines of docs/api/errors.md.

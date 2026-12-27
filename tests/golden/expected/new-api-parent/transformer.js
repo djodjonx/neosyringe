@@ -386,6 +386,9 @@ class NeoContainer_f9aa558b1eb3814ce4bfc030 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_f9aa558b1eb3814ce4bfc030.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -613,6 +616,9 @@ class NeoContainer_d03b044a1dbe284651c443f4 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_d03b044a1dbe284651c443f4.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -983,6 +989,9 @@ class NeoContainer_a71e7b64e5db603226cfd391 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_a71e7b64e5db603226cfd391.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -1210,6 +1219,9 @@ class NeoContainer_c1c63a43a230ac8e32b629b1 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_c1c63a43a230ac8e32b629b1.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {

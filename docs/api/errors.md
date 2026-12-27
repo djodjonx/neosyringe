@@ -186,7 +186,8 @@ A class with type parameters used as a token (`{ token: Repo }`) stands for the 
 **Fix** (reason `array`): Register each element with multi: true, then register the class under the same token with a factory (useFactory: true) whose dependencies hold { all: ... }.
 **Fix** (reason `object-literal`): Declare an interface for the type of the parameter, type the parameter with it and register it with useInterface\<T>(). For an array, do so for the element: register it with multi: true and give the class a factory whose dependencies hold { all: ... }.
 **Fix** (reason `type-arguments`): Register useInterface\<T>() with its own provider in this container, in a parent container (useContainer) or in an extended partial.
-**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container cannot name the class.
+**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container does not read the class or cannot name it. A class it can name is also read from the dependencies of a factory.
+**Fix** (reason `other-spelling`, a class of a `declareContainerTokens` parent): Write the class here, export it as a value from its module, or register it in this container.
 
 **Example**
 
@@ -334,7 +335,7 @@ NEO_UNDECLARED_FACTORY_DEP: factory <label> cannot resolve an undeclared depende
 
 **Fix**: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
 **Fix** (reason `undeclared-token`): Add the token to dependencies, or { all: the token } for resolveAll.
-**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container cannot name the class.
+**Fix** (reason `other-spelling`): Write useInterface\<T>() here, as the registration does: the container does not read the class or cannot name it. A class it can name is also read from the dependencies of a factory.
 
 **Example**
 

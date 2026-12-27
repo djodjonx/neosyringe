@@ -308,7 +308,8 @@ function legacyResolveAll(notify = true, parents = true): string {
 export function generateResolveAllMethod(context: EmitContext): string {
   const { graph, getImport, hasAsync, closed, reconfigurable, parents } = context;
   const tokenType = context.manyNames.token;
-  const spelled = otherSpelledTokens(graph, getImport, context.getForeignImport).filter((token) => graph.multiNodes?.has(token.id));
+  // A list of a parent is asked by its primary key too: a child forwards every second key it holds, not only its own lists'.
+  const spelled = otherSpelledTokens(graph, getImport, context.getForeignImport).filter((token) => parents || graph.multiNodes?.has(token.id));
   const forwards = forwardingLines(spelled, hasAsync || closed ? '_resolveAllInternal' : 'resolveAll', context.className);
   const tail = `${forwards === '' ? '' : `${forwards.trimStart()}\n    `}${legacyResolveAll(true, parents)}`;
   const open = parentOpenCheck(hasAsync, false, reconfigurable, parents);
@@ -738,7 +739,7 @@ export function generateDirectResolveAll(
   const listed = new Set(internalIds), internalLists = readersFor(listed);
   const internalMethod = `${listOverload('private', '_resolveAllInternal')}
     ${open}
-    ${readFor(internalLists, '__neoLists')}${forwardingLines(spelled.filter((token) => listed.has(token.id)), '_resolveAllInternal', className)}
+    ${readFor(internalLists, '__neoLists')}${forwardingLines(spelled.filter((token) => parents || listed.has(token.id)), '_resolveAllInternal', className)}
     ${tail}
   }`;
   if (!closed) {
