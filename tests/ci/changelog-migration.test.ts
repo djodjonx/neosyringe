@@ -370,7 +370,7 @@ describe('B10 changelog and migration', () => {
     const [registering = ''] = lines('docs/guide/registering.md', 'A class with type parameters', 'useInterface');
     const [usage = ''] = lines('packages/neosyringe/USAGE.md', '- ', 'both spellings');
     const errors = read('docs/api/errors.md');
-    const fix = '**Fix** (reason `other-spelling`): Write useInterface\\<T>() here, as the registration does: the container cannot name the class.';
+    const fix = '**Fix** (reason `other-spelling`): Write useInterface\\<T>() here, as the registration does: the container does not read the class or cannot name it. A class it can name is also read from the dependencies of a factory.';
 
     for (const [page, text] of Object.entries({ entry, row, unreleased, registering })) {
       expect(text, `${page} says the one case still refused`).toContain('cannot name');
@@ -379,6 +379,11 @@ describe('B10 changelog and migration', () => {
     expect(usage, 'USAGE.md names the class with defaults').toContain('all defaults');
     expect(errors.split('\n').filter((line) => line === fix), 'the missing provider and the undeclared dependency').toHaveLength(2);
     expect(errors).not.toContain('or lists in the other spelling');
+  });
+
+  it('errors.md gives the fix of a class of an old container', () => {
+    const declared = '**Fix** (reason `other-spelling`, a class of a `declareContainerTokens` parent): Write the class here, export it as a value from its module, or register it in this container.';
+    expect(read('docs/api/errors.md').split('\n').filter((line) => line === declared)).toHaveLength(1);
   });
 
   it('errors.md names the abstract token mismatch', () => {
