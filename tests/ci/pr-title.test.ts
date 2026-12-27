@@ -349,12 +349,62 @@ describe('pr-title', () => {
       expect(result.stderr, line).toBe(noId(short(dir, head), line, form));
       expect(result.status, line).toBe(1);
     }
-    // With ids both pass, and a marked subject quoted in a body, outside a block, is no mark.
-    const quoted = `${plain}\n\nfix(cli)!: quoted from another commit`;
-    const named = rangeRepo([block('fix(cli)!: [MG-01] refuse shapes'), footer('[MG-02] pass one object'), quoted], baseIds);
+    // With ids both pass.
+    const named = rangeRepo([block('fix(cli)!: [MG-01] refuse shapes'), footer('[MG-02] pass one object')], baseIds);
     const result = runAt(named.dir, named.base, named.head, plain);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
+  });
+
+  it('a BREAKING CHANGE footer with no space or with its text on the next line is refused', () => {
+    const tight = `${plain}\n\nBREAKING CHANGE:pass one object`;
+    const below = `${plain}\n\nBREAKING CHANGE:\npass one object`;
+    const range = rangeRepo([tight, below], baseIds);
+    const result = runAt(range.dir, range.base, range.head, plain);
+    expect(result.stderr).toBe(
+      noId(short(range.dir, 'HEAD~1'), 'BREAKING CHANGE:pass one object', 'BREAKING CHANGE: [MG-nn] pass one object')
+      + noId(short(range.dir, 'HEAD'), 'BREAKING CHANGE:', 'BREAKING CHANGE: [MG-nn] ...'),
+    );
+    expect(result.status).toBe(1);
+
+    const named = rangeRepo([`${plain}\n\nBREAKING CHANGE:[MG-01] pass one object`], baseIds);
+    const passed = runAt(named.dir, named.base, named.head, plain);
+    expect(passed.stderr).toBe('');
+    expect(passed.status).toBe(0);
+  });
+
+  // The bodies below were read by `parseConventionalCommits` of release-please 17.3.0.
+  it('a marked subject in the footer block of a body with no id fails', () => {
+    const quoted = 'fix(cli)!: quoted from another commit';
+    const read = [
+      quoted,
+      `intro:\n${quoted}`,
+      `${quoted}\n\nSigned-off-by: A <a@example.com>`,
+      // release-please cuts the message before `fix: `: the quoted line then ends the first part.
+      `${quoted}\n\nfix: a second change\n\nprose after.`,
+      // And it takes a nested block out of the message around it.
+      `${quoted}\nBEGIN_NESTED_COMMIT\nfix: nested\nprose of the nested commit\nEND_NESTED_COMMIT`,
+      // The block leaves an empty line: the message is then cut before `fix: `, which follows it.
+      `${quoted}\nBEGIN_NESTED_COMMIT\nfix: nested\nEND_NESTED_COMMIT\nfix: a second change\nprose after.`,
+    ].map((body) => `${plain}\n\n${body}`);
+    const range = rangeRepo(read, baseIds);
+    const result = runAt(range.dir, range.base, range.head, plain);
+    expect(result.stderr).toBe(
+      read.map((_, index) => noId(short(range.dir, `HEAD~${read.length - 1 - index}`), quoted, 'fix(cli)!: [MG-nn] quoted from another commit')).join(''),
+    );
+    expect(result.status).toBe(1);
+
+    // With its id the line passes. Before prose, or indented, release-please reads no mark.
+    const ignored = [
+      'fix(cli)!: [MG-01] quoted from another commit',
+      `${quoted}\n\nprose after.`,
+      `prose before.\n\n${quoted}\nprose after.`,
+      `  ${quoted}`,
+    ].map((body) => `${plain}\n\n${body}`);
+    const other = rangeRepo(ignored, baseIds);
+    const passed = runAt(other.dir, other.base, other.head, plain);
+    expect(passed.stderr).toBe('');
+    expect(passed.status).toBe(0);
   });
 
   it('a merge head judges the ids of its PR commits only', () => {
