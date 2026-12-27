@@ -3,6 +3,7 @@
 // The title must be a conventional commit. A breaking marker in that title and a new MG-nn id in
 // contributing/release/breaking-changes.md go together: one without the other fails.
 // With --push, a breaking marker on any subject of base..head counts as that marker.
+// Then every breaking mark of the title and of the commits starts its text with the [MG-nn] of a table row.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,6 +72,49 @@ function rangeSubjects(from, to) {
   return logged.stdout.split('\n').filter((line) => line !== '');
 }
 
+// release-please copies the text of each mark into the notes: a marked subject, or a footer.
+const markedSubject = /^([a-z]+(?:\([^)]+\))?!: )(.*)$/;
+const markedFooter = /^(BREAKING CHANGE: )(.*)$/;
+
+// A marked subject counts on the first line and in a nested block, a footer on any line of the body.
+function marksOf(message) {
+  const [subject, ...body] = message.split(/\r?\n/);
+  const marks = [subject.match(markedSubject)];
+  let nested = false;
+  for (const line of body) {
+    if (line === 'BEGIN_NESTED_COMMIT') nested = true;
+    else if (line === 'END_NESTED_COMMIT') nested = false;
+    else marks.push(line.match(markedFooter) ?? (nested ? line.match(markedSubject) : null));
+  }
+  return marks.filter((mark) => mark !== null);
+}
+
+// The head of `pull_request` is a merge commit and its base can lag behind `main`: base..head then holds
+// commits of other pull requests. head^1..head^2 is the pull request alone. A push judges all it pushes.
+function commitsOf(from, to) {
+  const merge = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${to}^2`], { cwd: process.cwd() });
+  const range = !push && merge.status === 0 ? `${to}^1..${to}^2` : `${from}..${to}`;
+  const logged = spawnSync('git', ['log', '--reverse', '-z', '--format=%h%n%B', range], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (logged.status !== 0) {
+    console.error(`cannot read the commits of ${range}`);
+    process.exit(1);
+  }
+  return logged.stdout.split('\0').filter((entry) => entry !== '').map((entry) => {
+    const end = entry.indexOf('\n');
+    return { where: entry.slice(0, end), message: entry.slice(end + 1) };
+  });
+}
+
+// An id named in the prose of the file is not a row.
+function rowIds(sha) {
+  const rows = (fileAt(sha, TABLE) ?? '').split('\n').filter((line) => line.startsWith('|'));
+  return new Set(idsOf(rows.join('\n')));
+}
+
 const push = process.argv.includes('--push');
 const title = flag('--title');
 const base = flag('--base');
@@ -100,5 +144,22 @@ if (added.length > 0 && !marked) {
 }
 if (marked && added.length === 0) {
   console.error(`breaking marker without a user row: add an MG-nn row to ${TABLE}, or use a title without "!"`);
+  process.exit(1);
+}
+
+const rows = rowIds(head);
+const problems = [];
+for (const { where, message } of [{ where: 'title', message: title }, ...commitsOf(base, head)]) {
+  for (const [line, prefix, text] of marksOf(message)) {
+    const id = text.match(/^\[(MG-\d+)\]/)?.[1];
+    if (id === undefined) {
+      problems.push(`no [MG-nn] at the start of the text of ${where}: "${line}". Write: ${prefix}[MG-nn] ${text}`);
+    } else if (!rows.has(id)) {
+      problems.push(`${id} of ${where} is not a row of ${TABLE}: "${line}"`);
+    }
+  }
+}
+if (problems.length > 0) {
+  console.error(problems.join('\n'));
   process.exit(1);
 }
