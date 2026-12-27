@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 // neosyringe: dossier-test
@@ -56,6 +56,52 @@ function migrationIds(migration: string): string[] {
     .split('\n')
     .filter((line) => line.startsWith('|'))
     .flatMap((line) => [...line.matchAll(/\((MG-\d+)\)/g)].map((match) => match[1] ?? ''));
+}
+
+/** A breaking change of the table: the release that publishes it, and words of its `what to do` cell that its note holds. */
+interface Change {
+  id: string;
+  release: string;
+  phrases: string[];
+}
+
+const CHANGES: readonly Change[] = [
+  { id: 'MG-53', release: '0.7', phrases: ['register it in the parent under `useInterface<T>()`'] },
+  { id: 'MG-54', release: '0.7', phrases: ['read `stats.hasErrors()` too'] },
+  { id: 'MG-55', release: '0.7', phrases: ['declare the token in the application over the type'] },
+  { id: 'MG-56', release: '0.7', phrases: ['Correct the registration in the partial'] },
+  { id: 'MG-57', release: '0.7', phrases: ['Keep one of the two registrations'] },
+  { id: 'MG-58', release: '0.7', phrases: ['returns every member of its type'] },
+  { id: 'MG-59', release: '0.7', phrases: ['export its class as a value or register it in this container'] },
+  { id: 'MG-60', release: '0.7', phrases: ['Override a token that is not `multi` and not an alias, once per batch'] },
+];
+
+const CHANGE_IDS = CHANGES.map((change) => change.id);
+
+/** A row of the table for a change the tests do not know. */
+const LATER_ROW = '| A later break. (MG-61) | It is refused. | Do the later action. |';
+
+interface UpgradingScript {
+  releaseSection?: (page: string, release: string) => string;
+  renameUnreleased?: (page: string) => string;
+  notesOf?: (section: string) => string[];
+  missingChanges?: (page: string, table: string, changes: readonly Change[]) => string[];
+}
+
+/** `scripts/docs/check-upgrading.mjs`. A function it lacks answers nothing, so the assertion that reads it fails. */
+async function upgradingScript(): Promise<UpgradingScript> {
+  const file = path.join(root, 'scripts/docs/check-upgrading.mjs');
+  return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as UpgradingScript;
+}
+
+/** The Upgrading page as it is, and with the heading the release pull request renames, each with its 0.7 section. */
+async function upgradingPages(): Promise<{ label: string; page: string; section: string }[]> {
+  const { releaseSection, renameUnreleased } = await upgradingScript();
+  const page = read('docs/guide/upgrading.md');
+  return [
+    { label: 'the page as it is', page },
+    { label: 'the page renamed', page: renameUnreleased?.(page) ?? '' },
+  ].map((entry) => ({ ...entry, section: releaseSection?.(entry.page, '0.7') ?? '' }));
 }
 
 describe('B10 changelog and migration', () => {
@@ -309,7 +355,7 @@ describe('B10 changelog and migration', () => {
     for (const name of ['abstract class', 'type-mismatch']) expect(page, `upgrading.md names ${name}`).toContain(name);
   });
 
-  it('B10 MG-53', () => {
+  it('B10 MG-53', async () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
     const named = ['NEO_TOKEN_UNSUPPORTED', 'parent', 'type only', 'useInterface'];
@@ -320,15 +366,13 @@ describe('B10 changelog and migration', () => {
     expect(row).toHaveLength(1);
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
     // The page of the site tells the same without the id, in the section of the release to come, above the published steps.
-    const page = read('docs/guide/upgrading.md');
-    const start = page.indexOf('\n## Unreleased\n');
-    const published = page.indexOf('\n## 0.5 → 0.6\n');
-    expect(start, 'a section `## Unreleased`').toBeGreaterThanOrEqual(0);
-    expect(start, 'above the newest published step').toBeLessThan(published);
-    for (const name of named) expect(page.slice(start, published), `the section names ${name}`).toContain(name);
+    for (const { label, page, section } of await upgradingPages()) {
+      for (const name of named) expect(section, `${label}: the 0.7 section names ${name}`).toContain(name);
+      expect(page.indexOf(section), `${label}: above the newest published step`).toBeLessThan(page.indexOf('\n## 0.5 → 0.6\n'));
+    }
   });
 
-  it('B10 MG-54', () => {
+  it('B10 MG-54', async () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
     const named = ['webpack', 'Rspack', 'stats.hasErrors()'];
@@ -338,10 +382,9 @@ describe('B10 changelog and migration', () => {
     const row = migration.split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-54)'));
     expect(row).toHaveLength(1);
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
-    const page = read('docs/guide/upgrading.md');
-    const start = page.indexOf('\n## Unreleased\n');
-    const published = page.indexOf('\n## 0.5 → 0.6\n');
-    for (const name of named) expect(page.slice(start, published), `the section \`## Unreleased\` names ${name}`).toContain(name);
+    for (const { label, section } of await upgradingPages()) {
+      for (const name of named) expect(section, `${label}: the 0.7 section names ${name}`).toContain(name);
+    }
   });
 
   it.each([
@@ -349,19 +392,116 @@ describe('B10 changelog and migration', () => {
     ['MG-56', ['partial', 'container', 'build'], ['@djodjonx/neosyringe-core', '@djodjonx/neosyringe-plugin']],
     ['MG-57', ['type arguments', 'useInterface', 'NEO_DUPLICATE_PROVIDER', 'manifest'], ['@djodjonx/neosyringe-core']],
     ['MG-58', ['type-mismatch', 'const', 'factory', 'provider'], ['@djodjonx/neosyringe-core']],
-  ])('B10 %s', (id, named, packages) => {
+  ])('B10 %s', async (id, named, packages) => {
     const entry = read('contributing/release/candidate-changelog.md').split('\n').filter((line) => line.startsWith('- ') && line.includes(`**Breaking** [${id}]`));
     expect(entry).toHaveLength(1);
     for (const name of [...named, ...packages]) expect(entry[0], `changelog names ${name}`).toContain(name);
     const row = read(TABLE).split('\n').filter((line) => line.startsWith('|') && line.includes(`(${id})`));
     expect(row).toHaveLength(1);
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
-    const page = read('docs/guide/upgrading.md');
-    const unreleased = page.slice(page.indexOf('\n## Unreleased\n'), page.indexOf('\n## 0.5 → 0.6\n'));
-    for (const name of named) expect(unreleased, `the section \`## Unreleased\` names ${name}`).toContain(name);
+    for (const { label, section } of await upgradingPages()) {
+      for (const name of named) expect(section, `${label}: the 0.7 section names ${name}`).toContain(name);
+    }
   });
 
-  it('B10 MG-60 both spellings', () => {
+  it('B10 MG-59', async () => {
+    const entry = read('contributing/release/candidate-changelog.md').split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-59]'));
+    expect(entry).toHaveLength(1);
+    for (const name of ['resolveAll', 'useInterface', 'NEO_MISSING_PROVIDER', '@djodjonx/neosyringe-core']) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = read(TABLE).split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-59)'));
+    expect(row).toHaveLength(1);
+    for (const name of ['resolveAll', 'useInterface', 'other-spelling', 'declareContainerTokens']) expect(row[0], `migration row names ${name}`).toContain(name);
+    for (const { label, section } of await upgradingPages()) {
+      for (const name of ['resolveAll', 'useInterface', 'other-spelling', 'old container', 'register it in this container']) {
+        expect(section, `${label}: the 0.7 section names ${name}`).toContain(name);
+      }
+    }
+  });
+
+  it('each change after MG-52 has its action in the 0.7 section', async () => {
+    const { missingChanges } = await upgradingScript();
+    for (const { label, page } of await upgradingPages()) {
+      expect(missingChanges?.(page, read(TABLE), CHANGES), label).toEqual([]);
+    }
+  });
+
+  it('the MG-55 note gives the three remedies', async () => {
+    const { notesOf } = await upgradingScript();
+    for (const { label, section } of await upgradingPages()) {
+      const notes = (notesOf?.(section) ?? []).filter((note) => note.includes('linked package'));
+      expect(notes, `${label}: one note on a linked package`).toHaveLength(1);
+      for (const remedy of ['export the typescript source', 'publish a tokens manifest', 'declare the token in the application over the type']) {
+        expect(notes[0], `${label}: ${remedy}`).toContain(remedy);
+      }
+    }
+  });
+
+  it('Unreleased is renamed only on a page without 0.6 → 0.7', async () => {
+    const { releaseSection, renameUnreleased, missingChanges } = await upgradingScript();
+    const open = '# Upgrading\n\n```md\n## 0.6 → 0.7\n```\n\n## Unreleased\n\nnew\n\n## 0.5 → 0.6\n\nold\n';
+    const released = open.replace('## Unreleased', '## 0.6 → 0.7');
+    expect(renameUnreleased?.(open), 'the heading in the fence does not count').toBe(released);
+    expect(renameUnreleased?.(released)).toBe(released);
+    const later = released.replace('## 0.6 → 0.7\n\nnew', '## Unreleased\n\nlater\n\n## 0.6 → 0.7\n\nnew');
+    expect(renameUnreleased?.(later), 'a later `## Unreleased` keeps its name').toBe(later);
+
+    expect(releaseSection?.(open, '0.7')).toBe('## Unreleased\n\nnew\n');
+    expect(releaseSection?.(later, '0.7')).toBe('## 0.6 → 0.7\n\nnew\n');
+    expect(releaseSection?.(later, '0.8')).toBe('## Unreleased\n\nlater\n');
+    // A page with neither heading has no section, so every change is missing.
+    const neither = '## 0.5 → 0.6\n\nold\n';
+    expect(releaseSection?.(neither, '0.7')).toBe('');
+    expect(missingChanges?.(neither, read(TABLE), CHANGES)).toEqual(CHANGE_IDS);
+  });
+
+  it('a later break under a new Unreleased above 0.6 → 0.7 passes', async () => {
+    const { renameUnreleased, missingChanges } = await upgradingScript();
+    const released = renameUnreleased?.(read('docs/guide/upgrading.md')) ?? '';
+    const later = released.replace('\n## 0.6 → 0.7\n', '\n## Unreleased\n\n```text\n# A later break. Do the later action.\n```\n\n## 0.6 → 0.7\n');
+    expect(later).not.toBe(released);
+    const table = `${read(TABLE)}\n${LATER_ROW}\n`;
+    const changes = [...CHANGES, { id: 'MG-61', release: '0.8', phrases: ['Do the later action'] }];
+    expect(missingChanges?.(later, table, changes)).toEqual([]);
+    // Without its note, the later change is not satisfied by the section of 0.7.
+    expect(missingChanges?.(released, table, changes)).toEqual(['MG-61']);
+  });
+
+  it('a breaking row with no entry in the list fails with its id', async () => {
+    const { missingChanges } = await upgradingScript();
+    const page = read('docs/guide/upgrading.md');
+    const table = read(TABLE);
+    expect(missingChanges?.(page, `${table}\n${LATER_ROW}\n`, CHANGES)).toEqual(['MG-61']);
+    expect(missingChanges?.(page, table, [])).toEqual(CHANGE_IDS);
+
+    // A phrase counts when it is in the `what to do` cell of the row and in exactly one note of its section.
+    const small = '## Unreleased\n\n```text\n# Do `THE` later\n# action.\n\n# Another note. It is refused.\n```\n';
+    const one = (phrase: string): Change[] => [{ id: 'MG-61', release: '0.7', phrases: [phrase] }];
+    expect(missingChanges?.(small, LATER_ROW, one('do the later action')), 'case, backticks, `#` and wraps').toEqual([]);
+    expect(missingChanges?.(small, LATER_ROW, one('Another note')), 'not in the cell').toEqual(['MG-61']);
+    expect(missingChanges?.(small, LATER_ROW, one('It is refused')), 'in another cell').toEqual(['MG-61']);
+    expect(missingChanges?.(small, LATER_ROW, one('')), 'an empty phrase').toEqual(['MG-61']);
+    const twice = small.replace('# Another note.', '# Do the later action.');
+    expect(missingChanges?.(twice, LATER_ROW, one('Do the later action')), 'in two notes').toEqual(['MG-61']);
+  });
+
+  it('removing the note of each change in turn gives exactly its id', async () => {
+    const { releaseSection, notesOf, missingChanges } = await upgradingScript();
+    for (const { label, page } of await upgradingPages()) {
+      for (const { id, release, phrases } of CHANGES) {
+        const phrase = notesOf?.(phrases[0] ?? '')[0] ?? '';
+        const blocks = (releaseSection?.(page, release) ?? '')
+          .split(/\n[ \t]*\n/)
+          .filter((block) => phrase !== '' && (notesOf?.(block) ?? []).some((note) => note.includes(phrase)));
+        expect(blocks, `${label}: the note of ${id}`).toHaveLength(1);
+        const block = blocks[0] ?? '';
+        // The fence lines of the block stay, so the rest of the page keeps its headings.
+        const without = page.replace(block, () => block.split('\n').filter((line) => line.startsWith('```')).join('\n'));
+        expect(missingChanges?.(without, read(TABLE), CHANGES), `${label}: without the note of ${id}`).toEqual([id]);
+      }
+    }
+  });
+
+  it('B10 MG-60 both spellings', async () => {
     const named = ['override', 'overrideMany', 'useInterface', 'other-spelling', 'NEO_OVERRIDE_DUPLICATE'];
     const entry = read('contributing/release/candidate-changelog.md').split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-60]'));
     expect(entry).toHaveLength(1);
@@ -369,9 +509,9 @@ describe('B10 changelog and migration', () => {
     const row = read(TABLE).split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-60)'));
     expect(row).toHaveLength(1);
     for (const name of named) expect(row[0], `migration row names ${name}`).toContain(name);
-    const page = read('docs/guide/upgrading.md');
-    const unreleased = page.slice(page.indexOf('\n## Unreleased\n'), page.indexOf('\n## 0.5 → 0.6\n'));
-    for (const name of ['override', 'useInterface', 'other-spelling']) expect(unreleased, `the section \`## Unreleased\` names ${name}`).toContain(name);
+    for (const { label, section } of await upgradingPages()) {
+      for (const name of ['override', 'useInterface', 'other-spelling']) expect(section, `${label}: the 0.7 section names ${name}`).toContain(name);
+    }
     expect(read('docs/api/container.md')).toContain('one token for `override` and `overrideMany`');
     const errors = read('docs/api/errors.md');
     for (const code of ['NEO_OVERRIDE_MULTI_UNSUPPORTED', 'NEO_OVERRIDE_ALIAS_UNSUPPORTED', 'NEO_OVERRIDE_DUPLICATE']) {
@@ -381,18 +521,17 @@ describe('B10 changelog and migration', () => {
     }
   });
 
-  it('B10 MG-57 accepts both spellings', () => {
+  it('B10 MG-57 accepts both spellings', async () => {
     const lines = (file: string, start: string, id: string): string[] => read(file).split('\n').filter((line) => line.startsWith(start) && line.includes(id));
     const [entry = ''] = lines('contributing/release/candidate-changelog.md', '- ', '**Breaking** [MG-57]');
     const [row = ''] = lines(TABLE, '|', '(MG-57)');
-    const upgrading = read('docs/guide/upgrading.md');
-    const unreleased = upgrading.slice(upgrading.indexOf('\n## Unreleased\n'), upgrading.indexOf('\n## 0.5 → 0.6\n'));
+    const [asIs, renamed] = (await upgradingPages()).map((page) => page.section);
     const [registering = ''] = lines('docs/guide/registering.md', 'A class with type parameters', 'useInterface');
     const [usage = ''] = lines('packages/neosyringe/USAGE.md', '- ', 'both spellings');
     const errors = read('docs/api/errors.md');
     const fix = '**Fix** (reason `other-spelling`): Write useInterface\\<T>() here, as the registration does: the container does not read the class or cannot name it. A class it can name is also read from the dependencies of a factory.';
 
-    for (const [page, text] of Object.entries({ entry, row, unreleased, registering })) {
+    for (const [page, text] of Object.entries({ entry, row, asIs, renamed, registering })) {
       expect(text, `${page} says the one case still refused`).toContain('cannot name');
       expect(text, `${page} refuses no other case`).not.toMatch(/stays `NEO_MISSING_PROVIDER`|stays refused|`\{ token: Box \}` is `NEO_MISSING_PROVIDER`/);
     }
