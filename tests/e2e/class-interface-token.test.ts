@@ -728,6 +728,20 @@ describe('a class token in both spellings', () => {
       class Foo { readonly name = 'foo'; }
       class Up { readonly name = 'up'; }
       class Old { readonly name = 'old'; }
+      class Step { readonly name: string = 'step'; }
+      class First { readonly name: string = 'first'; }
+      class Second { readonly name: string = 'second'; }
+      class Uses { constructor(readonly value: unknown) {} }
+      interface Other { readonly name: string }
+      const lists = defineBuilderConfig({ name: 'lists', injections: [
+        { token: useInterface<Step>(), provider: First, multi: true },
+        { token: useInterface<Step>(), provider: Second, multi: true },
+      ] });
+      // One child reads the class from the dependencies of a factory, the other as the provider of another token.
+      const listed = defineBuilderConfig({ name: 'listed', useContainer: lists, injections: [
+        { token: Uses, useFactory: true, dependencies: [{ all: Step }], provider: (k) => new Uses(k.resolveAll(Step).map((step) => step.name)) },
+      ] });
+      const provided = defineBuilderConfig({ name: 'provided', useContainer: lists, injections: [{ token: useInterface<Other>(), provider: Step }] });
       export const kept = new Old();
       const part = definePartialConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }] });
       const top = defineBuilderConfig({ name: 'top', injections: [{ token: useInterface<Up>(), provider: Up }] });
@@ -740,7 +754,12 @@ describe('a class token in both spellings', () => {
         },
       });
       const over = defineBuilderConfig({ name: 'over', useContainer: legacy, injections: [] });
-      const classes: any[] = [Foo, Up, Old];
+      const classes: any[] = [Foo, Up, Old, Step];
+      export const context = attempt(() => listed.resolve(Uses).value);
+      export const many = [
+        attempt(() => listed.resolveAll(classes[3]).map((step: any) => step.name)),
+        attempt(() => provided.resolveAll(classes[3]).map((step: any) => step.name)),
+      ];
       export const answers = [
         attempt(() => c.resolve(classes[0]).name),
         attempt(() => c.resolve(classes[1]).name),
@@ -749,6 +768,49 @@ describe('a class token in both spellings', () => {
     `);
 
     expect(app.answers).toEqual(['foo', 'up', 'old']);
+    expect(app.context).toEqual(['first', 'second']);
+    expect(app.many).toEqual([['first', 'second'], ['first', 'second']]);
+  });
+
+  it('unwritten, parent lists in every mode', async () => {
+    const variants = ['full', 'minimal'].flatMap((profile) => ['open', 'closed'].flatMap((mode) =>
+      ['sync', 'async'].map((flavor) => ({ profile, mode, async: flavor === 'async', name: `c_${profile}_${mode}_${flavor}` }))));
+    const app = await run(`
+      class Step { readonly name: string = 'step'; }
+      class First { readonly name: string = 'first'; }
+      class Uses { constructor(readonly value: unknown) {} }
+      class Slow {}
+      const lists = defineBuilderConfig({ name: 'lists', injections: [{ token: useInterface<Step>(), provider: First, multi: true }] });
+      const classes: any[] = [Step];
+      ${variants.map(({ profile, mode, async, name }) => `
+      const ${name} = defineBuilderConfig({
+        name: '${name}',
+        useContainer: lists,
+        runtime: { profile: '${profile}' },
+        optimization: ${mode === 'closed' ? `{ mode: 'closed', roots: [Uses${async ? ', Slow' : ''}] }` : "{ mode: 'open' }"},
+        injections: [
+          { token: Uses, useFactory: true, dependencies: [{ all: Step }], provider: (k) => new Uses(k.resolveAll(Step).map((step) => step.name)) },
+          ${async ? '{ token: Slow, useFactory: true, dependencies: [], provider: async () => new Slow() },' : ''}
+        ],
+      });`).join('')}
+      export async function read() {
+        const answers: Record<string, unknown> = {};
+        ${variants.map(({ mode, async, name }) => `
+        ${async ? `await ${name}.initialize();` : ''}
+        answers['${name}'] = [
+          attempt(() => ${name}.resolve(Uses).value),
+          ${mode === 'open' ? `attempt(() => ${name}.resolveAll(classes[0]).map((step: any) => step.name)),` : ''}
+        ];`).join('')}
+        return answers;
+      }
+    `);
+
+    // A closed child cannot export a list of its parent: its factory is the one reader.
+    expect(await app.read()).toEqual(Object.fromEntries(variants.map(({ mode, name }) => [name, mode === 'open' ? [['first'], ['first']] : [['first']]])));
+  });
+
+  it('unwritten, parent lists, reference output', async () => {
+    expect(await referenceLists()).toEqual([['first'], ['first']]);
   });
 });
 
@@ -777,6 +839,41 @@ async function referenceAnswers(): Promise<unknown> {
       export const answers = [
         attempt(() => c.resolve(Foo) === c.resolve(${foo})),
         attempt(() => c.resolve(Bar) === c.resolve(${bar})),
+      ];
+    `,
+  });
+  return execute(code).answers;
+}
+
+/** The reference emitter on a multi token of a parent whose class only the child reads. Each container in its own scope. */
+async function referenceLists(): Promise<unknown> {
+  const classes = `export class Step { readonly name: string = 'step'; }
+export class First { readonly name: string = 'first'; }
+export class Uses { constructor(readonly value: unknown) {} }
+`;
+  const view = openSingleFile('class-interface-token-lists.ts', `${HEADER}${classes}
+    export const lists = defineBuilderConfig({ name: 'lists', injections: [{ token: useInterface<Step>(), provider: First, multi: true }] });
+    export const child = defineBuilderConfig({ name: 'child', useContainer: lists, injections: [
+      { token: Uses, useFactory: true, dependencies: [{ all: Step }], provider: (k) => new Uses(k.resolveAll(Step).map((step) => step.name)) },
+    ] });
+  `);
+  const core = createRequire(path.resolve('packages/unplugin/package.json'));
+  const { Analyzer } = core('@djodjonx/neosyringe-core/analyzer') as typeof import('@djodjonx/neosyringe-core/analyzer');
+  const { Generator } = core('@djodjonx/neosyringe-core/generator') as typeof import('@djodjonx/neosyringe-core/generator');
+  const graphs = new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAll();
+  const written = (name: string, legacy: string): string => {
+    const graph = graphs.find((found) => found.containerName === name);
+    if (graph === undefined) throw new Error(`no container ${name}`);
+    const generated = new Generator(graph, { directSymbolNames: true, debugHelpers: false, testOverrides: false, emitter: 'reference' }).generate();
+    const container = /^class (NeoContainer\w*) \{/m.exec(generated)?.[1];
+    return `const ${name} = (() => {\n${generated}\nreturn new ${container}(${legacy});\n})();\n`;
+  };
+  const { code } = await buildWithRolldown({
+    'app.ts': `${ATTEMPT}${classes}${written('lists', '')}${written('child', '[lists]')}
+      const asked: any[] = [Step];
+      export const answers = [
+        attempt(() => child.resolve(Uses).value),
+        attempt(() => child.resolveAll(asked[0]).map((step: any) => step.name)),
       ];
     `,
   });

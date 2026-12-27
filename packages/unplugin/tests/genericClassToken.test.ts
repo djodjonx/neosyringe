@@ -272,7 +272,8 @@ void defineBuilderConfig;
   });
 
   const NOT_NAMED = "'Box' is registered by useInterface<Box>(), and the class Box is written here";
-  const WRITE_INTERFACE = 'Fix: Write useInterface<T>() here, as the registration does: the container cannot name the class.';
+  const WRITE_INTERFACE = 'Fix: Write useInterface<T>() here, as the registration does: the container does not read the class or cannot name it. '
+    + 'A class it can name is also read from the dependencies of a factory.';
   const BOX_ENTRY = `{ token: ${INTERFACE}, provider: Box }`;
   const HOLDER = 'export class Holder { constructor(readonly box: unknown) {} }\n';
 
