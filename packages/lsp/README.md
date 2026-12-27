@@ -25,13 +25,13 @@ Add to `tsconfig.json`:
 ### VS Code ✅
 Works automatically. Select "Use Workspace Version" for TypeScript. The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](https://djodjonx.github.io/neosyringe/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
 
-### IntelliJ IDEA / WebStorm ⚠️
-**Requires manual activation:**
-1. Settings → Languages & Frameworks → TypeScript
-2. Check "TypeScript Language Service"
-3. Restart TypeScript Service
+### IntelliJ IDEA / WebStorm
 
-⚠️ IntelliJ Community Edition NOT supported.
+On TypeScript 5.9 and 6.0, the plugin gives its errors to the TypeScript server. This project has not checked that a JetBrains editor shows them. `neosyringe-check` reports the same errors.
+
+1. In **Settings**, open **Languages & Frameworks | TypeScript**.
+2. Select **TypeScript Language Service** (selected by default).
+3. Keep the field **TypeScript** on the project's `typescript`.
 
 **See [INTELLIJ.md](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/INTELLIJ.md) for details.**
 
