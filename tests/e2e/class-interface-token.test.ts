@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { buildWithRolldown, buildWithWebpack } from './helpers/bundler-builds';
+import { buildWithRolldown, buildWithWebpack, rolldownBuildErrors } from './helpers/bundler-builds';
 import { openSingleFile } from './helpers/program-view';
 
 /**
@@ -571,6 +571,159 @@ describe('a class token in both spellings', () => {
 
     expect(app.byInterface).toBe(app.given);
     expect(app.byClass).toBe(app.given);
+  });
+
+  // The project includes `**/*.ts`. `outside.tsx` is imported through an alias of the bundler alone, so no file of the program
+  // imports it, and it is reached two imports below the entry: the container is compiled before the plugin has seen it.
+  const fromOutside = async (container: string, read: string): Promise<unknown> => {
+    const { code } = await buildWithRolldown({
+      'attempt.ts': ATTEMPT,
+      'container.ts': HEADER + container,
+      'outside.tsx': HEADER + "import { attempt } from './attempt';\n" + read,
+      'step.ts': "// @ts-ignore: an alias of the bundler\nexport { answer } from '#outside';\n",
+      'app.ts': "import './container';\nexport { answer } from './step';\n",
+    }, { alias: { '#outside': './outside.tsx' } });
+    return execute(code).answer;
+  };
+
+  it('outside, by class', async () => {
+    const answer = await fromOutside(`
+      export class Foo { readonly name = 'foo'; }
+      export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }] });
+    `, `
+      import { c, Foo } from './container';
+      export const answer = attempt(() => c.resolve(Foo).name);
+    `);
+
+    expect(answer).toBe('foo');
+  });
+
+  it('outside, by interface', async () => {
+    const answer = await fromOutside(`
+      export class Bar { readonly name = 'bar'; }
+      export const c = defineBuilderConfig({ injections: [{ token: Bar }] });
+    `, `
+      import { c } from './container';
+      import type { Bar } from './container';
+      export const answer = attempt(() => c.resolve(useInterface<Bar>()).name);
+    `);
+
+    expect(answer).toBe('bar');
+  });
+
+  it('declared parent without value', async () => {
+    const errorsOf = (declaration: string) => rolldownBuildErrors({
+      'foo.ts': declaration,
+      'app.ts': `${HEADER}
+        import type { Foo } from './foo';
+        const old = { resolve(token: unknown): unknown { return token; } };
+        const legacy = declareContainerTokens<{ Foo: Foo }>(old);
+        const c = defineBuilderConfig({ useContainer: legacy, injections: [] });
+        export const value = c.resolve(useInterface<Foo>());
+      `,
+    });
+
+    const refusal = "'Foo' is a class of the old container that generated code cannot import, and useInterface<Foo>() is written here";
+
+    expect(await errorsOf('class Foo {}\nexport type { Foo };')).toContain(refusal);
+    expect(await errorsOf('export declare class Foo {}')).toContain(refusal);
+  });
+
+  it('fake: interface only', async () => {
+    const { code, app } = await bundle({
+      'app.ts': `
+        import { c } from './container';
+        import type { Foo } from './foo';
+        export const name = attempt(() => c.resolve(useInterface<Foo>()).name);
+      `,
+      'foo.ts': `
+        export class Foo { readonly name: string = 'real'; }
+        (globalThis as any).__realFooIsLoaded = 'REAL_FOO_MARK';
+      `,
+      'container.ts': `
+        import type { Foo } from './foo';
+        class Fake { readonly name: string = 'fake'; }
+        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }] });
+      `,
+      // Another container of the program holds the real class. The bundle does not import this file.
+      'real.ts': `
+        import { Foo } from './foo';
+        export const real = defineBuilderConfig({ injections: [{ token: Foo }] });
+        export const read = () => real.resolve(Foo);
+      `,
+    });
+
+    expect(app.name).toBe('fake');
+    expect(code).not.toContain('REAL_FOO_MARK');
+  });
+
+  it('unwritten, modes', async () => {
+    const variants = ['full', 'minimal'].flatMap((profile) => ['open', 'closed'].flatMap((mode) =>
+      ['sync', 'async'].map((flavor) => ({ profile, mode, async: flavor === 'async', name: `c_${profile}_${mode}_${flavor}` }))));
+    const app = await run(`
+      import { barId } from './outside';
+      import { Bar } from './bar';
+      class Foo { readonly name = 'foo'; }
+      class Slow { readonly name = 'slow'; }
+      // Read through lists: no line of the program writes these spellings.
+      const classes: any[] = [Foo];
+      const ids: any[] = [barId];
+      ${variants.map(({ profile, mode, async, name }) => `
+      const ${name} = defineBuilderConfig({
+        name: '${name}',
+        runtime: { profile: '${profile}' },
+        optimization: ${mode === 'closed' ? '{ mode: \'closed\', roots: [useInterface<Foo>(), Bar] }' : "{ mode: 'open' }"},
+        injections: [
+          { token: useInterface<Foo>(), provider: Foo },
+          { token: Bar },
+          ${async ? "{ token: Slow, useFactory: true, dependencies: [], provider: async () => new Slow() }," : ''}
+        ],
+      });`).join('')}
+      export async function read() {
+        const answers: Record<string, unknown> = {};
+        ${variants.map(({ async, name }) => `
+        ${async ? `await ${name}.initialize();` : ''}
+        answers['${name}'] = [attempt(() => ${name}.resolve(classes[0]).name), attempt(() => ${name}.resolve(ids[0]).name)];`).join('')}
+        return answers;
+      }
+    `, {
+      // Outside the program: the one place that writes the interface spelling of \`Bar\`.
+      'bar.ts': "export class Bar { readonly name = 'bar'; }",
+      'outside.tsx': `
+        import type { Bar } from './bar';
+        export const barId = useInterface<Bar>();
+      `,
+    });
+
+    expect(await app.read()).toEqual(Object.fromEntries(variants.map(({ name }) => [name, ['foo', 'bar']])));
+  });
+
+  it('unwritten, parents', async () => {
+    const app = await run(`
+      class Foo { readonly name = 'foo'; }
+      class Up { readonly name = 'up'; }
+      class Old { readonly name = 'old'; }
+      export const kept = new Old();
+      const part = definePartialConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo }] });
+      const top = defineBuilderConfig({ name: 'top', injections: [{ token: useInterface<Up>(), provider: Up }] });
+      const middle = defineBuilderConfig({ name: 'middle', useContainer: top, injections: [] });
+      const c = defineBuilderConfig({ name: 'c', useContainer: middle, extends: [part], injections: [] });
+      const legacy = declareContainerTokens<{ Old: Old }>({
+        resolve(token: unknown): unknown {
+          if (token === Old) return kept;
+          throw new Error('the old container has no ' + String(token));
+        },
+      });
+      const over = defineBuilderConfig({ name: 'over', useContainer: legacy, injections: [] });
+      const classes: any[] = [Foo, Up, Old];
+      export const answers = [
+        attempt(() => c.resolve(classes[0]).name),
+        attempt(() => c.resolve(classes[1]).name),
+        attempt(() => over.resolve(classes[2]).name),
+      ];
+    `);
+
+    expect(app.answers).toEqual(['foo', 'up', 'old']);
   });
 });
 

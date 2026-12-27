@@ -108,6 +108,17 @@ export class Service {}
 export const container = defineBuilderConfig({ injections: [{ token: useInterface<Box>(), provider: Box }, { token: Service }] });
 `;
 
+  it('other files free', () => {
+    const without = readsOfGraphs({ 'container.ts': CONTAINER, 'calls.ts': 'export const nothing = 0;\n' });
+    const withCalls = readsOfGraphs({
+      'container.ts': CONTAINER,
+      'calls.ts': `${IMPORT}import { Box, Service, container } from './container';
+export const both = [container.resolve(Box), container.resolve(useInterface<Service>())];
+`,
+    });
+    expect(withCalls).toBe(without);
+  });
+
   it('reads another file for a token that needs it', () => {
     const { snapshot } = analysis({
       'container.ts': CONTAINER,
