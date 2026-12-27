@@ -69,11 +69,27 @@ function section(text: string, heading: string): string {
 
 type CheckUpgrading = (page: string, runtimeVersion: string) => string[];
 
+interface UpgradingScript {
+  checkUpgrading?: CheckUpgrading;
+  releaseSection?: (page: string, release: string) => string;
+  renameUnreleased?: (page: string) => string;
+}
+
+/** The exports of `scripts/docs/check-upgrading.mjs`, none while the script is not there. */
+async function upgradingScript(): Promise<UpgradingScript> {
+  const file = path.join(root, 'scripts/docs/check-upgrading.mjs');
+  if (!existsSync(file)) return {};
+  return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as UpgradingScript;
+}
+
 /** `checkUpgrading` of the script, or undefined while the script is not there. */
 async function versionCheck(): Promise<CheckUpgrading | undefined> {
-  const file = path.join(root, 'scripts/docs/check-upgrading.mjs');
-  if (!existsSync(file)) return undefined;
-  return ((await import(/* @vite-ignore */ pathToFileURL(file).href)) as { checkUpgrading?: CheckUpgrading }).checkUpgrading;
+  return (await upgradingScript()).checkUpgrading;
+}
+
+/** The published packages a project installs by name. */
+function installedPackages(): string[] {
+  return ['neosyringe', 'unplugin', 'cli', 'lsp'].map((folder) => (JSON.parse(read(`packages/${folder}/package.json`)) as { name: string }).name);
 }
 
 describe('the Upgrading page and the breaking changes table', () => {
@@ -172,10 +188,18 @@ describe('the Upgrading page and the breaking changes table', () => {
   it('0.5 to 0.6 gives one install command with every package', () => {
     const commands = [...section(read(UPGRADING), '0.5 → 0.6').matchAll(/^npm install .*$/gm)].map(([line]) => line);
     expect(commands, 'npm refuses one package at a time with ERESOLVE').toHaveLength(1);
-    // The published packages a project installs by name.
-    const installed = ['neosyringe', 'unplugin', 'cli', 'lsp'].map((folder) => (JSON.parse(read(`packages/${folder}/package.json`)) as { name: string }).name);
-    for (const name of installed) expect(commands[0]?.split(' '), name).toContain(`${name}@latest`);
+    for (const name of installedPackages()) expect(commands[0]?.split(' '), name).toContain(`${name}@latest`);
     expect(section(read(UPGRADING), '0.5 → 0.6')).toContain('ERESOLVE');
+  });
+
+  it('the 0.7 section gives one install command with every package', async () => {
+    const { releaseSection, renameUnreleased } = await upgradingScript();
+    const page = read(UPGRADING);
+    for (const [label, text] of [['the page as it is', page], ['the page renamed', renameUnreleased?.(page) ?? '']] as const) {
+      const commands = [...(releaseSection?.(text, '0.7') ?? '').matchAll(/^npm install .*$/gm)].map(([line]) => line);
+      expect(commands, label).toHaveLength(1);
+      for (const name of installedPackages()) expect(commands[0]?.split(' '), `${label}: ${name}`).toContain(`${name}@latest`);
+    }
   });
 
   it('0.5 to 0.6 names the three declared entries a service cannot take', () => {
@@ -254,6 +278,45 @@ describe('the Upgrading page and the breaking changes table', () => {
     expect(paragraph).toContain('monte la version mineure du runtime');
     expect(paragraph).toContain('pull request de release');
     expect(paragraph).toContain('juste avant la fusion');
+  });
+
+  it('the release guide says the upgrading text is written on main', () => {
+    const release = read('RELEASE.md');
+    const guide = release.slice(release.indexOf('\n## 3.'), release.indexOf('\n## 4.'));
+    const paragraph = guide.split('\n\n').find((text) => text.includes(UPGRADING)) ?? '';
+    for (const words of ["s'écrit sur `main`", 'sous `## Unreleased`', 'avec chaque rupture', 'seul ce titre est renommé']) {
+      expect(paragraph).toContain(words);
+    }
+    expect(paragraph).not.toContain("s'écrit sur la pull request de release");
+  });
+
+  it('RELEASE.md section 3 lists the steps of the release pull request in order', () => {
+    const release = read('RELEASE.md');
+    const guide = release.slice(release.indexOf('\n## 3.'), release.indexOf('\n## 4.'));
+    const lists = guide.split('\n\n').filter((block) => block.startsWith('1. '));
+    expect(lists, 'one numbered list').toHaveLength(1);
+    const steps = (lists[0] ?? '').split('\n');
+    const expected = [
+      ['Ne fusionnez plus rien sur `main`'],
+      ['release-please', 'à jour'],
+      ['gh pr checkout'],
+      ['section 6', 'gh pr view', 'changelog-ids.mjs'],
+      ['`## Unreleased`', '`## X.Y → X.Y`', 'version mineure'],
+      ['`Since: unreleased`'],
+      ['git commit', 'git push'],
+      ['gh pr edit'],
+      ['checks requis'],
+      ['`pnpm release:gate`', 'cette révision', 'commentaire'],
+      ['Relisez'],
+      ['Fusionnez'],
+    ];
+    expect(steps, 'one line per step').toHaveLength(expected.length);
+    expected.forEach((words, index) => {
+      expect(steps[index]?.startsWith(`${index + 1}. `), `step ${index + 1} is numbered`).toBe(true);
+      for (const word of words) expect(steps[index], `step ${index + 1}`).toContain(word);
+    });
+    const redo = guide.split('\n\n').find((block) => block.startsWith('Un push sur `main`')) ?? '';
+    for (const words of ['efface', 'étapes 3 et suivantes', 'refaites']) expect(redo).toContain(words);
   });
 
   it('the sidebar links Upgrading', async () => {
