@@ -240,6 +240,19 @@ describe('a class token in both spellings', () => {
     expect(app.same).toBe(true);
   });
 
+  it('override in another file', async () => {
+    const errors = await rolldownBuildErrors({
+      'container.ts': `${HEADER}
+        export class Foo { readonly name: string = 'foo'; }
+        class Fake { readonly name: string = 'fake'; }
+        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }] });
+      `,
+      'app.ts': "import { c, Foo } from './container';\nexport const mock = () => c.override(Foo, () => new Foo());\n",
+    });
+
+    expect(errors).toContain("NEO_MISSING_PROVIDER: 'Foo' is registered by useInterface<Foo>(), and the class Foo is written here");
+  });
+
   it('reference output', async () => {
     expect(await referenceAnswers()).toEqual([true, true]);
   });
