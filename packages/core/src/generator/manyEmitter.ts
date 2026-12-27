@@ -96,6 +96,8 @@ export function emitResolveMany(entryGuard: string, names: ManyNames): string {
 export interface OverrideManyInput {
   /** The refusals of the container state, in the `throw` form: the try block makes them rejections. Run twice. */
   readonly gates: string;
+  /** The function that gives the primary key of a token, run on each entry first. Empty when no token has a second key. */
+  readonly keyOf: string;
   /** The refusals of one token (a multi token), in the `throw` form, inside the loop. Empty when the graph has none. */
   readonly tokenChecks: string;
   /** The first statement of a transition, exactly the one `override` runs before `_reconfigure`. */
@@ -133,11 +135,12 @@ export function overrideSignatures(names: ManyNames): string {
  */
 export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): string {
   const checks = input.tokenChecks === '' ? '' : `\n        ${input.tokenChecks}`;
+  const key = input.keyOf === '' ? 'token' : `${input.keyOf}(token)`;
   return `${overrideManySignatures(names)}
   public overrideMany(entries: readonly ${names.overrideEntry}[]): Promise<void> {
     try {
       ${input.gates}
-      const __neoEntries: readonly (readonly [unknown, () => unknown])[] = entries.map(([token, factory]) => [token, factory] as const);
+      const __neoEntries: readonly (readonly [unknown, () => unknown])[] = entries.map(([token, factory]) => [${key}, factory] as const);
       const __neoNext = new ${realm('Map')}(this.overrides);
       const __neoSeen = new ${realm('Set')}<unknown>();
       for (const [token, factory] of __neoEntries) {

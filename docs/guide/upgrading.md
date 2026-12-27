@@ -25,6 +25,10 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # cannot name it. So is resolveAll of that class, and useInterface<T>() of an old container's class you cannot import.
 
 # A provider or a factory is checked under a token held by a const or an object: type-mismatch.
+
+# override and overrideMany read a class and its useInterface<T>() as one token. A mock that changed
+# nothing before now reaches the services. A multi token, an alias or both spellings in one batch are
+# refused. A class the container cannot map fails the check and the build: other-spelling.
 ```
 
 ## 0.5 → 0.6

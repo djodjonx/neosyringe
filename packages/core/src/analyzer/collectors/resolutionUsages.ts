@@ -21,11 +21,14 @@ import { readText } from '../../model/mappedFiles';
  * `node` is the call. `at` is where a diagnostic about this usage points: the call for `resolve` and `resolveAll`,
  * the element for a token of a literal `resolveMany` list, the list for a `resolveMany` list that is not literal.
  * A `resolveMany` token is a `resolve` usage; an empty literal list makes none.
+ *
+ * `override` is a token of `override` or of a literal `overrideMany` entry on a known container, at the call or at the
+ * token of the entry. Only its spelling is checked.
  */
 export interface ResolutionUsage {
   node: ts.CallExpression;
   at: ts.Node;
-  kind: 'resolve' | 'resolveAll';
+  kind: 'resolve' | 'resolveAll' | 'override';
   containerKey?: string;
   tokenId?: string;
   /** The token is an interface token the build cannot follow to its `useInterface<T>()` call: refused, at the token. */
@@ -85,13 +88,13 @@ type ReceiverTarget =
 
 const NEO_CONTAINER_NAMES = new Set(['Container', 'CoreContainer', 'AsyncContainer', 'ContainerFor', 'ContainerTemplate', 'BoundContainer']);
 
-/** True when the text calls `resolve`, `resolveAll` or `resolveMany`, including `resolve<T>(`. */
+/** True when the text calls `resolve`, `resolveAll`, `resolveMany`, `override` or `overrideMany`, including `resolve<T>(`. */
 export function textCallsResolve(text: string): boolean {
-  return /\.resolve(All|Many)?\s*[<(]/.test(text);
+  return /\.(resolve(All|Many)?|override(Many)?)\s*[<(]/.test(text);
 }
 
 /**
- * `resolve` / `resolveAll` calls in one file, and the tokens of `resolveMany` calls.
+ * `resolve` / `resolveAll` calls in one file, and the tokens of `resolveMany`, `override` and `overrideMany` calls.
  * A receiver that is not a NeoSyringe container is omitted (`ignore`).
  * The public `collectResolutionUsages` of a classic checker is in the bindings.
  */
@@ -116,14 +119,20 @@ export function collectResolutionUsagesWith(
       }
       const callee = child<ts.Expression>(syntax, node, 'expression');
       const kind = resolutionKind(syntax, callee);
+      const receiver = isKind(syntax, callee, 'PropertyAccessExpression')
+        ? child<ts.Expression>(syntax, callee, 'expression')
+        : undefined;
       if (kind) {
-        const receiver = isKind(syntax, callee, 'PropertyAccessExpression')
-          ? child<ts.Expression>(syntax, callee, 'expression')
-          : undefined;
         let target: ReceiverTarget = receiver ? classifyReceiver(syntax, receiver, semantics, root) : { kind: 'ignore' };
         if (target.kind === 'ignore') return;
         if (kind === 'resolveMany') found.push(...manyUsages(syntax, node, target, tokens));
         else found.push(toUsage(syntax, node, kind, target, tokens));
+      } else if (receiver) {
+        // Its arguments are walked below: a factory of an override may resolve.
+        const name = textOfName(syntax, child(syntax, callee!, 'name'));
+        if (name === 'override' || name === 'overrideMany') {
+          found.push(...overrideUsages(syntax, node, name, classifyReceiver(syntax, receiver, semantics, root), tokens));
+        }
       }
     }
     syntax.forEachChild(node, visit);
@@ -202,7 +211,7 @@ function manyUsages(
   target: ReceiverTarget,
   tokens: TokenResolverService,
 ): ResolutionUsage[] {
-  const arg = children<ts.Expression>(syntax, node, 'arguments')[0];
+  const arg = firstArgument(syntax, node);
   if (!arg) return [];
   if (target.kind !== 'container') return [{ node, at: node, kind: 'resolve' }];
   const list = literalTokenList(syntax, arg);
@@ -215,6 +224,34 @@ function manyUsages(
     written: element,
     ...readToken(element, tokens),
   }));
+}
+
+/**
+ * The tokens of one `override` or `overrideMany` call on a known container. Any other receiver, a list that is not
+ * literal and an entry that is not an array literal give none.
+ */
+function overrideUsages(
+  syntax: Syntax,
+  node: ts.CallExpression,
+  name: 'override' | 'overrideMany',
+  target: ReceiverTarget,
+  tokens: TokenResolverService,
+): ResolutionUsage[] {
+  if (target.kind !== 'container') return [];
+  const arg = firstArgument(syntax, node);
+  if (!arg) return [];
+  const usage = (written: ts.Expression, at: ts.Node): ResolutionUsage =>
+    ({ node, at, kind: 'override', containerKey: target.containerKey, written, ...readToken(written, tokens) });
+  if (name === 'override') return [usage(arg, node)];
+  const elementsOf = (list: ts.Expression): readonly ts.Expression[] => {
+    const read = literalTokenList(syntax, list);
+    return read.kind === 'literal' ? read.elements : [];
+  };
+  return elementsOf(arg).flatMap((entry) => elementsOf(entry).slice(0, 1).map((token) => usage(token, token)));
+}
+
+function firstArgument(syntax: Syntax, node: ts.CallExpression): ts.Expression | undefined {
+  return children<ts.Expression>(syntax, node, 'arguments')[0];
 }
 
 export function resolutionKind(syntax: Syntax, expr: ts.Expression | undefined): 'resolve' | 'resolveAll' | 'resolveMany' | undefined {
