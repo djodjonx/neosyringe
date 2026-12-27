@@ -33,7 +33,7 @@ Le marqueur `!` veut dire : un développeur d'application doit agir. Un changeme
 - La ligne utilisateur `MG-nn` : ce projet doit agir. Une ligne qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
 - La ligne interne `IN-nn` : le changement casse seulement l'intérieur du dépôt. Elle va dans la section « Internal rows », à la fin du fichier. Le titre n'a pas de `!`.
 
-Le titre d'une rupture porte son id : `feat(core)!: [MG-nn] ...`. release-please copie le sujet dans les notes. Le job `pr-title` refuse une rupture sans cet id au début du texte, ou avec un id sans ligne dans le tableau : le titre, chaque commit de la pull request, les blocs `BEGIN_NESTED_COMMIT` et les lignes `BREAKING CHANGE:`.
+Le titre d'une rupture porte son id : `feat(core)!: [MG-nn] ...`. release-please copie le sujet dans les notes. Le job `pr-title` refuse une rupture sans cet id au début du texte, ou avec un id sans ligne dans le tableau : le titre, chaque commit de la pull request, les blocs `BEGIN_NESTED_COMMIT`, les lignes `BREAKING CHANGE:` et un sujet marqué dans les lignes de pied qui terminent un corps (release-please le lit comme un commit).
 
 Règles vérifiées :
 
