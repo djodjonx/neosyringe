@@ -1,5 +1,4 @@
-import { isOtherKey, otherSpelledTokens, parentTokenKey, resolveTokenKey } from './tokenKeys';
-import type { OtherSpelledToken } from './tokenKeys';
+import { isOtherKey, otherSpelledTokens, parentTokenKey, primaryTokenKey, type OtherSpelledToken } from './tokenKeys';
 import type { ClassReference, DependencyGraph, DependencyNode, FactoryDependency, TokenId } from '../model/graph';
 import { getSimpleName } from '../model/tokenName';
 import {
@@ -304,9 +303,7 @@ function dependencyKeyExpression(
   getImport: GetImport,
   getForeignImport: GetImport,
 ): string {
-  const service = graph.nodes.get(dep.tokenId)?.service ?? graph.multiNodes?.get(dep.tokenId)?.[0]?.service;
-  if (service) return resolveTokenKey(service, getImport);
-  return parentTokenKey(graph, dep.tokenId, getForeignImport);
+  return primaryTokenKey(graph, dep.tokenId, getImport, getForeignImport);
 }
 
 function isTransientDependency(dep: FactoryDependency, graph: DependencyGraph): boolean {

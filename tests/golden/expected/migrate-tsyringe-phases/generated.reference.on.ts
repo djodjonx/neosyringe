@@ -1,5 +1,5 @@
 
-
+import * as Import_0 from '../../sources/migrate-tsyringe-phases/phases.ts';
 
 
 type __NeoToken<T> =
@@ -77,6 +77,19 @@ class NeoContainer {
     error.code = code;
     if (arguments.length >= 3) error.cause = cause;
     return error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", Import_0.ServiceA, "ServiceB_d1544941", Import_0.ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -160,6 +173,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
 
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always
@@ -375,6 +390,19 @@ class NeoContainer {
     return NeoContainer.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["NewServiceD_ef54d81b", Import_0.NewServiceD, "ServiceA_33674915", Import_0.ServiceA, "ServiceB_d1544941", Import_0.ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -456,6 +484,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
 
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always
@@ -728,6 +758,19 @@ class NeoContainer {
     return NeoContainer.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", Import_0.ServiceA, "NewServiceD_ef54d81b", Import_0.NewServiceD, "ServiceB_d1544941", Import_0.ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -809,6 +852,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
 
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always
@@ -1042,6 +1087,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", Import_0.ServiceA, "NewServiceD_ef54d81b", Import_0.NewServiceD];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -1122,6 +1180,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
 
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }

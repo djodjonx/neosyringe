@@ -153,6 +153,19 @@ class NeoContainer_5188e75e579f8baf99b1fefd {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_5188e75e579f8baf99b1fefd.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Settings_456fdb97", Settings, "ParentOnly_45b02815", ParentOnly];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_5188e75e579f8baf99b1fefd.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -210,6 +223,9 @@ class NeoContainer_5188e75e579f8baf99b1fefd {
             return this.$a();
         if (token === ParentOnly)
             return this.$b();
+        const __neoPrimary = NeoContainer_5188e75e579f8baf99b1fefd.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_5188e75e579f8baf99b1fefd(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
@@ -300,7 +316,7 @@ class NeoContainer_fc9f279a3285a1bdc36bd2d4 {
         const __neoStored = NeoContainer_fc9f279a3285a1bdc36bd2d4.$O$p;
         if (__neoStored !== undefined)
             return __neoStored;
-        const __neoRows = [[Settings, "simple"]];
+        const __neoRows = [[Settings, "simple"], ["Settings_456fdb97", "simple"]];
         const __neoPolicy = __neoSharedPolicyOf(__neoRows);
         if (__neoRows.every((__neoRow) => __neoRow[0] !== undefined))
             NeoContainer_fc9f279a3285a1bdc36bd2d4.$O$p = __neoPolicy;
@@ -381,6 +397,7 @@ class NeoContainer_fc9f279a3285a1bdc36bd2d4 {
             const __neoSingle = new Set();
             const __neoMulti = new Set();
             __neoSingle.add(Api);
+            __neoSingle.add("Api_210fe22c");
             __neoSets = [__neoSingle, __neoMulti];
             if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined))
                 NeoContainer_fc9f279a3285a1bdc36bd2d4.__neoRootSets = __neoSets;
@@ -393,6 +410,19 @@ class NeoContainer_fc9f279a3285a1bdc36bd2d4 {
         const error = new Error('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root');
         error.code = 'NEO_ROOT_NOT_EXPORTED';
         throw error;
+    }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_fc9f279a3285a1bdc36bd2d4.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Api_210fe22c", Api, "Settings_456fdb97", Settings, "ParentOnly_45b02815", ParentOnly];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_fc9f279a3285a1bdc36bd2d4.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
     }
     initialize(options) {
         if (this._touchClosed(false))
@@ -446,6 +476,9 @@ class NeoContainer_fc9f279a3285a1bdc36bd2d4 {
         this._assertParents();
         if (token === Api)
             return this.$a();
+        const __neoPrimary = NeoContainer_fc9f279a3285a1bdc36bd2d4.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this.resolve(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
@@ -470,6 +503,9 @@ class NeoContainer_fc9f279a3285a1bdc36bd2d4 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_fc9f279a3285a1bdc36bd2d4.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {

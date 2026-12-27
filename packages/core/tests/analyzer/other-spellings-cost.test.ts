@@ -9,8 +9,8 @@ import { TSContext } from '../../src/TSContext';
 import { createFastProgram, warmLibCache } from '../fastProgram';
 
 /**
- * The other spelling of a token is read from every file of the program: a file is asked only what one of the tokens of the
- * graph can use. The reads of the compiler are counted, not timed (#552).
+ * The other spelling of a token is read from the reads of the container alone: another file costs the graphs no request of
+ * the compiler. The reads are counted, not timed (#552, #574).
  */
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -69,7 +69,7 @@ function readsOfGraphs(files: Record<string, string>): number {
   return reads() - collected;
 }
 
-/** `#552`, `resolve`, `dependencies`, `useInterface`: the words that make the other spellings read a file. */
+/** A file of calls, none of them a read of a container. */
 const OTHER_CALLS = `import { container, Service } from './container';
 const items: number[] = [];
 const twice = (value: number): number => value * 2;
@@ -119,7 +119,7 @@ export const both = [container.resolve(Box), container.resolve(useInterface<Serv
     expect(withCalls).toBe(without);
   });
 
-  it('reads another file for a token that needs it', () => {
+  it('answers both spellings from the registrations alone', () => {
     const { snapshot } = analysis({
       'container.ts': CONTAINER,
       'calls.ts': `${IMPORT}import { Box, Service, container } from './container';
@@ -132,7 +132,10 @@ export const both = [container.resolve(Box), container.resolve(useInterface<Serv
 
   it('counts no dependencies of an object that is no registration', () => {
     const { snapshot } = analysis({
-      'container.ts': CONTAINER,
+      'container.ts': `${IMPORT}export class Box<T = number> { value?: T }
+class Fake {}
+export const container = defineBuilderConfig({ injections: [{ token: useInterface<Box>(), provider: Fake }] });
+`,
       'meta.ts': `import { Box } from './container';
 export const meta = { dependencies: [Box] };
 export const listed = { token: 'meta', dependencies: [Box] };

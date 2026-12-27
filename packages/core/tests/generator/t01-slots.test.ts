@@ -473,7 +473,8 @@ describe('T01 slots', () => {
 
   it('S11 128 rows are the linear cases, 129 rows are slots', async () => {
     // At the threshold nothing moves: no table, no slot, the output of a build that never has one.
-    const same = (code: string): string => code.replace(/case-\d+/g, 'case');
+    // A token id holds the hash of its file: the list of second keys writes the ids.
+    const same = (code: string): string => code.replace(/case-\d+/g, 'case').replace(/("K\d+)_[0-9a-f]{8}"/g, '$1"');
     const at = render(openSource(128), DEFAULT);
     expect(same(at)).toBe(same(render(openSource(128), { linearMax: Infinity })));
     expect(at).not.toContain('__neoDispatch');

@@ -87,6 +87,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Settings_456fdb97", Import_0.Settings, "ParentOnly_45b02815", Import_0.ParentOnly];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -157,6 +170,8 @@ class NeoContainer {
     
     if (token === Import_0.Settings) return this.$a();
     if (token === Import_0.ParentOnly) return this.$b();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -290,7 +305,7 @@ class NeoContainer {
   private static $O$g(): ReturnType<typeof NeoContainer.__neoPolicyOf> {
     const __neoStored = NeoContainer.$O$p;
     if (__neoStored !== undefined) return __neoStored;
-    const __neoRows: Array<readonly [unknown, 'simple' | 'all']> = [[Import_0.Settings, "simple"]];
+    const __neoRows: Array<readonly [unknown, 'simple' | 'all']> = [[Import_0.Settings, "simple"], ["Settings_456fdb97", "simple"]];
     const __neoPolicy = NeoContainer.__neoPolicyOf(__neoRows);
     if (__neoRows.every((__neoRow) => __neoRow[0] !== undefined)) NeoContainer.$O$p = __neoPolicy;
     return __neoPolicy;
@@ -371,6 +386,7 @@ class NeoContainer {
       const __neoSingle = new Set<unknown>();
       const __neoMulti = new Set<unknown>();
       __neoSingle.add(Import_0.Api);
+      __neoSingle.add("Api_210fe22c");
       __neoSets = [__neoSingle, __neoMulti];
       if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer.__neoRootSets = __neoSets;
     }
@@ -382,6 +398,19 @@ class NeoContainer {
     const error = new Error('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
     error.code = 'NEO_ROOT_NOT_EXPORTED';
     throw error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Api_210fe22c", Import_0.Api, "Settings_456fdb97", Import_0.Settings, "ParentOnly_45b02815", Import_0.ParentOnly];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -509,6 +538,8 @@ class NeoContainer {
     
     
     if (token === Import_0.Api) return this.$a();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -535,6 +566,8 @@ class NeoContainer {
     
     
     
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

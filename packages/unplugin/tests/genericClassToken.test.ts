@@ -204,7 +204,9 @@ const container = defineBuilderConfig({ useContainer: parent });
 const container = defineBuilderConfig({ useContainer: parent });
 `, own, other],
     // A scope input is declared by `useInterface<T>()` only.
-    ...(own === INTERFACE ? [[`of a scope input, ${name}`, `const root = defineBuilderConfig({ scopeInputs: [${own}] });
+    // The class of a scope input is answered when a factory of the template reads it (#574).
+    ...(own === INTERFACE ? [[`of a scope input, ${name}`, `class Uses {}
+const root = defineBuilderConfig({ scopeInputs: [${own}], injections: [{ token: Uses, scoped: true, useFactory: true, dependencies: [${other}], provider: () => new Uses() }] });
 const container = root.createScope({ values: [{ token: ${own}, useValue: new Box() }] });
 `, own, other] as const] : []),
   ]))('other spelling reads the registration %s', async (_name, containers, own, other) => {

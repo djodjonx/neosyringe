@@ -117,6 +117,7 @@ class NeoContainer_00fbdbc2281318c4bbe6b20f {
       const __neoSingle = new Set<unknown>();
       const __neoMulti = new Set<unknown>();
       __neoSingle.add(Report);
+      __neoSingle.add("Report_f3e69b5c");
       __neoSets = [__neoSingle, __neoMulti];
       if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined)) NeoContainer_00fbdbc2281318c4bbe6b20f.__neoRootSets = __neoSets;
     }
@@ -128,6 +129,19 @@ class NeoContainer_00fbdbc2281318c4bbe6b20f {
     const error = new Error('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root') as Error & { code: string };
     error.code = 'NEO_ROOT_NOT_EXPORTED';
     throw error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_00fbdbc2281318c4bbe6b20f.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Clock_d614bff7", Clock, "Report_f3e69b5c", Report];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_00fbdbc2281318c4bbe6b20f.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -194,6 +208,8 @@ class NeoContainer_00fbdbc2281318c4bbe6b20f {
     
     
     if (token === Report) return this.$b();
+    const __neoPrimary = NeoContainer_00fbdbc2281318c4bbe6b20f.__neoKey(token);
+    if (__neoPrimary !== undefined) return this.resolve(__neoPrimary);
     throw new NeoServiceNotFoundError_00fbdbc2281318c4bbe6b20f(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 

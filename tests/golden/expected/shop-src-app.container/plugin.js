@@ -224,6 +224,19 @@ class NeoContainer_d7eb2184b823c2aac4b3ea91 {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_d7eb2184b823c2aac4b3ea91.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Clock_d2495e68", Clock, "Database_6a5f898c", Database, "Mailer_f136e359", Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_d7eb2184b823c2aac4b3ea91.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainer_d7eb2184b823c2aac4b3ea91Signal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
@@ -452,6 +465,8 @@ class NeoContainer_d7eb2184b823c2aac4b3ea91 {
     if (token === Clock) return this.$c();
     if (token === Database) return this.$d();
     if (token === Mailer) return this.$e();
+    const __neoPrimary = NeoContainer_d7eb2184b823c2aac4b3ea91.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError_d7eb2184b823c2aac4b3ea91(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 

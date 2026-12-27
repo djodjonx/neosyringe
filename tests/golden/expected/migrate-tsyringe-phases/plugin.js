@@ -121,6 +121,19 @@ class NeoContainer_1ca83828ad62cc3f89b714d8 {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_1ca83828ad62cc3f89b714d8.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", ServiceA, "ServiceB_d1544941", ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_1ca83828ad62cc3f89b714d8.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -191,6 +204,8 @@ class NeoContainer_1ca83828ad62cc3f89b714d8 {
     
     
     
+    const __neoPrimary = NeoContainer_1ca83828ad62cc3f89b714d8.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -402,6 +417,19 @@ class NeoContainer_992baa9f762302cbdeeb8a93 {
     return NeoContainer_992baa9f762302cbdeeb8a93.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_992baa9f762302cbdeeb8a93.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["NewServiceD_ef54d81b", NewServiceD, "ServiceA_33674915", ServiceA, "ServiceB_d1544941", ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_992baa9f762302cbdeeb8a93.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -473,6 +501,8 @@ class NeoContainer_992baa9f762302cbdeeb8a93 {
     
     if (token === "BPort_8354411e") return this.$a();
     if (token === NewServiceD) return this.$b();
+    const __neoPrimary = NeoContainer_992baa9f762302cbdeeb8a93.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -731,6 +761,19 @@ class NeoContainer_624fff897ca1253a64d31e0a {
     return NeoContainer_624fff897ca1253a64d31e0a.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_624fff897ca1253a64d31e0a.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", ServiceA, "NewServiceD_ef54d81b", NewServiceD, "ServiceB_d1544941", ServiceB];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_624fff897ca1253a64d31e0a.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -803,6 +846,8 @@ class NeoContainer_624fff897ca1253a64d31e0a {
     if (token === ServiceA) return this.$b();
     if (token === "BPort_8354411e") return this.$a();
     if (token === NewServiceD) return this.$c();
+    const __neoPrimary = NeoContainer_624fff897ca1253a64d31e0a.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -1006,6 +1051,19 @@ class NeoContainer_06993b5136afc668b43ab37a {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_06993b5136afc668b43ab37a.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ServiceA_33674915", ServiceA, "NewServiceD_ef54d81b", NewServiceD];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_06993b5136afc668b43ab37a.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -1077,6 +1135,8 @@ class NeoContainer_06993b5136afc668b43ab37a {
     if (token === ServiceA) return this.$b();
     if (token === "BPort_8354411e") return this.$a();
     if (token === NewServiceD) return this.$c();
+    const __neoPrimary = NeoContainer_06993b5136afc668b43ab37a.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError_06993b5136afc668b43ab37a(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 

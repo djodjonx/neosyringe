@@ -204,12 +204,14 @@ describe('a class token in both spellings', () => {
     const app = await run(`
       class Foo { readonly name = 'foo'; }
       class Bar { readonly name = 'bar'; }
+      class Uses {}
       const c = defineBuilderConfig({
         runtime: { profile: '${profile}' },
         optimization: ${optimization},
         injections: [
           { token: useInterface<Foo>(), ${async ? 'useFactory: true, dependencies: [], provider: async () => new Foo()' : 'provider: Foo'} },
           { token: Bar },
+          ${async ? '{ token: Uses, useFactory: true, dependencies: [Foo], provider: async () => new Uses() },' : ''}
         ],
       });
       export async function read() {
@@ -332,11 +334,11 @@ describe('a class token in both spellings', () => {
         export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }] });
       `,
     };
-    const byClass = await run(`
-      import { c } from './container';
-      import { Foo } from './foo';
-      export const name = attempt(() => c.resolve(Foo).name);
-    `, files);
+    const byClass = await rolldownBuildErrors({
+      'app.ts': "import { c } from './container';\nimport { Foo } from './foo';\nexport const name = c.resolve(Foo).name;\n",
+      'foo.ts': files['foo.ts'],
+      'container.ts': HEADER + files['container.ts'],
+    });
     const byInterface = await bundle({
       'app.ts': `
         import { c } from './container';
@@ -346,7 +348,7 @@ describe('a class token in both spellings', () => {
       ...files,
     });
 
-    expect(byClass.name).toBe('fake');
+    expect(byClass).toContain("'Foo' is registered by useInterface<Foo>(), and the class Foo is written here");
     expect(byInterface.app.name).toBe('fake');
     expect(byInterface.code).not.toContain('REAL_FOO_MARK');
   });
@@ -398,10 +400,14 @@ describe('a class token in both spellings', () => {
     `, {
       'foo.ts': "export class Foo { readonly name: string = 'foo'; }\nexport class Bar { readonly name = 'bar'; }",
       'container.ts': `
-        import type { Foo } from './foo';
-        import { Bar } from './foo';
+        import { Foo, Bar } from './foo';
         class Fake { readonly name = 'fake'; }
-        export const c = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }, { token: Bar }] });
+        class Holder {}
+        export const c = defineBuilderConfig({ injections: [
+          { token: useInterface<Foo>(), provider: Fake },
+          { token: Bar },
+          { token: Holder, useFactory: true, dependencies: [Foo], provider: () => new Holder() },
+        ] });
       `,
       'by-class.ts': `
         import { c } from './container';
@@ -475,14 +481,26 @@ describe('a class token in both spellings', () => {
       'fallback.ts': "class Fallback { readonly name: string = 'fallback'; }\nexport default Fallback;",
       'inner.ts': "class Inner { readonly name: string = 'inner'; }\nexport { Inner as Outer };",
       'barrel.ts': "export { Outer as Renamed } from './inner';",
+      'listed.ts': `
+        import { Named } from './named';
+        import Fallback from './fallback';
+        import { Renamed } from './barrel';
+        class Holder {}
+        export const listed = definePartialConfig({
+          expects: [useInterface<Named>(), useInterface<Fallback>(), useInterface<Renamed>()],
+          injections: [{ token: Holder, useFactory: true, dependencies: [Named, Fallback, Renamed], provider: () => new Holder() }],
+        });
+      `,
       'container.ts': `
         import type { Named } from './named';
         import type Fallback from './fallback';
         import type { Renamed } from './barrel';
+        import { listed } from './listed';
         class FakeNamed { readonly name: string = 'fake named'; }
         class FakeFallback { readonly name: string = 'fake fallback'; }
         class FakeRenamed { readonly name: string = 'fake renamed'; }
         export const c = defineBuilderConfig({
+          extends: [listed],
           injections: [
             { token: useInterface<Named>(), provider: FakeNamed },
             { token: useInterface<Fallback>(), provider: FakeFallback },
@@ -513,12 +531,16 @@ describe('a class token in both spellings', () => {
         injections: [
           { token: useInterface<Only>(), provider: Fake },
           { token: Bar },
-          { token: Uses, useFactory: true, dependencies: [useInterface<Only>(), Bar], provider: (k) => new Uses(k.resolve(Bar).name) },
+          { token: Uses, useFactory: true, dependencies: [Only, Bar], provider: (k) => new Uses(k.resolve(Bar).name) },
         ],
       });
       class Up { readonly name = 'up'; }
       const parent = defineBuilderConfig({ name: 'parent', injections: [{ token: Up }] });
-      const child = defineBuilderConfig({ name: 'child', useContainer: parent, injections: [{ token: useInterface<Later>(), provider: Fake }] });
+      class Holder {}
+      const child = defineBuilderConfig({ name: 'child', useContainer: parent, injections: [
+        { token: useInterface<Later>(), provider: Fake },
+        { token: Holder, useFactory: true, dependencies: [Later], provider: () => new Holder() },
+      ] });
       // Read before the classes below are declared: none of these reads may touch them.
       // A class the parent holds is a miss of the child: it passes every key of the child.
       export const upEarly = attempt(() => child.resolve(Up).name);
@@ -562,7 +584,10 @@ describe('a class token in both spellings', () => {
   it('scope input', async () => {
     const app = await run(`
       class Request { constructor(readonly id: string = 'none') {} }
-      const template = defineBuilderConfig({ scopeInputs: [useInterface<Request>()], injections: [] });
+      class Uses {}
+      const template = defineBuilderConfig({ scopeInputs: [useInterface<Request>()], injections: [
+        { token: Uses, scoped: true, useFactory: true, dependencies: [Request], provider: () => new Uses() },
+      ] });
       export const given = new Request('r1');
       const scope = template.createScope({ values: [{ token: useInterface<Request>(), useValue: given }] });
       export const byClass = attempt(() => scope.resolve(Request));

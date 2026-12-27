@@ -1,6 +1,6 @@
 
-import * as Import_0 from '../../sources/setup-deno-src-container/services/logger.ts';
-import * as Import_1 from '../../sources/setup-deno-src-container/services/user.service.ts';
+import * as Import_0 from '../../sources/setup-deno-src-container/services/user.service.ts';
+import * as Import_1 from '../../sources/setup-deno-src-container/services/logger.ts';
 
 
 type __NeoToken<T> =
@@ -53,23 +53,23 @@ class NeoContainer {
 
   // -- Accessors --
   
-  private _get_ILogger_c6b23f88(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("ILogger_c6b23f88") as InstanceType<typeof Import_0.ConsoleLogger>;
+  private _get_ILogger_c6b23f88(): InstanceType<typeof Import_1.ConsoleLogger> {
+    let __neoValue: InstanceType<typeof Import_1.ConsoleLogger> = this.instances.get("ILogger_c6b23f88") as InstanceType<typeof Import_1.ConsoleLogger>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.ConsoleLogger();
+      __neoValue = new Import_1.ConsoleLogger();
       this.instances.set("ILogger_c6b23f88", __neoValue);
     }
     this.notifyResolve("ILogger_c6b23f88", __neoValue);
     return __neoValue;
   }
   
-  private _get_UserService_21483322(): InstanceType<typeof Import_1.UserService> {
-    let __neoValue: InstanceType<typeof Import_1.UserService> = this.instances.get(Import_1.UserService) as InstanceType<typeof Import_1.UserService>;
+  private _get_UserService_21483322(): InstanceType<typeof Import_0.UserService> {
+    let __neoValue: InstanceType<typeof Import_0.UserService> = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.UserService(this._get_ILogger_c6b23f88());
-      this.instances.set(Import_1.UserService, __neoValue);
+      __neoValue = new Import_0.UserService(this._get_ILogger_c6b23f88());
+      this.instances.set(Import_0.UserService, __neoValue);
     }
-    this.notifyResolve(Import_1.UserService, __neoValue);
+    this.notifyResolve(Import_0.UserService, __neoValue);
     return __neoValue;
   }
 
@@ -86,6 +86,19 @@ class NeoContainer {
     error.code = code;
     if (arguments.length >= 3) error.cause = cause;
     return error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["UserService_21483322", Import_0.UserService];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -157,7 +170,9 @@ class NeoContainer {
     
     
     if (token === "ILogger_c6b23f88") return this._get_ILogger_c6b23f88();
-    if (token === Import_1.UserService) return this._get_UserService_21483322();
+    if (token === Import_0.UserService) return this._get_UserService_21483322();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 

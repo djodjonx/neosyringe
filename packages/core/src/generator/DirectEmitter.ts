@@ -95,7 +95,7 @@ function mockMethod(): string {
  * `on()` of the full profile. In open mode a box starts on a listener set shared by every box of the class, which stays
  * empty: `on()` gives the box a set of its own before it adds the first listener.
  */
-function eventMembers(className: string, sharedListeners: boolean): string {
+function eventMembers(className: string, sharedListeners: boolean, returns: boolean): string {
   const own = sharedListeners
     ? `if (this.resolveListeners === ${className}.__neoNoListeners) this.resolveListeners = new ${realm('Set')}();\n    `
     : '';
@@ -111,15 +111,15 @@ function eventMembers(className: string, sharedListeners: boolean): string {
     return () => { this.resolveListeners.delete(listener); };
   }
 
-  private notifyResolve(token: unknown, instance: unknown): void {
-    if (this.resolveListeners.size === 0) return;
+  private notifyResolve${returns ? '<T>(token: unknown, instance: T): T' : '(token: unknown, instance: unknown): void'} {
+    if (this.resolveListeners.size === 0) return${returns ? ' instance' : ''};
     for (const listener of this.resolveListeners) {
       try {
         listener(token, instance);
       } catch {
         // A listener's own bug must never break the resolution it's observing.
       }
-    }
+    }${returns ? '\n    return instance;' : ''}
   }`;
 }
 
@@ -157,7 +157,7 @@ function slotField(slots: ReadonlyMap<TokenId, number>): string {
  * services already has 1019 (measured: one member more tripled the warm resolve). An async container journals the key while it initializes.
  */
 function setMethod(className: string, hasAsync: boolean): string {
-  return `private static __neoSet<T>(__neoBox: ${className}, __neoKey: unknown, __neoValue: T): T {
+  return `private static $$<T>(__neoBox: ${className}, __neoKey: unknown, __neoValue: T): T {
     __neoBox.instances.set(__neoKey, __neoValue);${hasAsync ? `
     if (__neoBox._initRunning) __neoBox._initJournal.push(__neoKey);` : ''}
     return __neoValue;
@@ -291,7 +291,7 @@ function resolveMethods(
   const spelled = otherSpelledTokens(input.graph, input.getImport, input.getForeignImport);
   const isLocal = ({ id }: { id: TokenId }): boolean => input.graph.nodes.has(id) || input.graph.multiNodes?.has(id) === true;
   // Without rows for the local providers, the dispatcher can only read a parent token again.
-  const internalForwards = forwardingLines(listLocals ? spelled : spelled.filter((token) => !isLocal(token)), '_resolveInternal');
+  const internalForwards = forwardingLines(listLocals ? spelled : spelled.filter((token) => !isLocal(token)), '_resolveInternal', input.className);
   const internalMethod = `${singleOverload('private', '_resolveInternal')}
     ${resolveInterior(input, tableRead(input, '__neoDispatch', local), multiGuard, parents, internalForwards)}
   }`;
@@ -308,7 +308,7 @@ function resolveMethods(
     };
   }
   const roots = dispatchEntries(input, input.graph.publicRoots ?? []);
-  const rootForwards = forwardingLines(spelled.filter((token) => input.graph.publicRoots?.includes(token.id)), 'resolve');
+  const rootForwards = forwardingLines(spelled.filter((token) => input.graph.publicRoots?.includes(token.id)), 'resolve', input.className);
   return {
     publicMethod: fragment`${singleOverload('public', 'resolve', tokenType)}
     ${guard}this._assertRoot(token, false);
@@ -400,6 +400,8 @@ interface ClassBuild {
   resolveAll: ReturnType<typeof generateDirectResolveAll>;
   resolveAllPublic: Fragment;
   linked: ReadonlyMap<HelperId, Helper>;
+  /** An accessor stores through the static `$$` of the class. */
+  stores: boolean;
 }
 
 /** The members of the container class after its accessors, in the order they are written. */
@@ -428,7 +430,8 @@ function classMembers(input: OptimizedContainerInput, build: ClassBuild): Piece[
   }
   if (!minimal) {
     members.push(generateOverrideMethods(input, manyNames, slots.size > 0));
-    members.push(eventMembers(input.className, unified));
+    // A fused accessor returns what it notifies.
+    members.push(eventMembers(input.className, unified, build.stores));
   }
   if (honourOverrides) members.push(mockMethod());
   members.push(resolve.publicMethod);
@@ -437,7 +440,7 @@ function classMembers(input: OptimizedContainerInput, build: ClassBuild): Piece[
   if (single) members.push(single);
   if (input.shared === undefined) members.push(formatTokenMember());
   else input.shared.claim('formatToken');
-  if (slots.size > 0) members.push(setMethod(input.className, hasAsync));
+  if (build.stores) members.push(setMethod(input.className, hasAsync));
   members.push(destroy, resolveAllPublic);
   if (readsParentForAlias(graph)) members.push(parentReadMethod(input.notFoundErrorClassName, input.className, refs.formatToken));
   if (readsParentConstructorArg(graph, sorted)) {
@@ -560,6 +563,7 @@ export function emitOptimizedContainer(input: OptimizedContainerInput): Fragment
     selectHelpers([...creators, withNeeds(fragment``, inlinedNeeds), resolve.publicMethod, resolveAllPublic], catalog).map((helper) => [helper.id, helper]),
   );
 
-  const members = classMembers(input, { unified, honourOverrides, slots, resolve, resolveAll, resolveAllPublic, linked });
+  const stores = accessors.some((accessor) => String(accessor).includes('.$$(this, '));
+  const members = classMembers(input, { unified, honourOverrides, slots, resolve, resolveAll, resolveAllPublic, linked, stores });
   return containerClass(input, { creators, accessors, slots, unified, members });
 }

@@ -99,6 +99,19 @@ class NeoContainer_55cd09082b7892a4218cb1ea {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_55cd09082b7892a4218cb1ea.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["UserService_089da3fe", UserService];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_55cd09082b7892a4218cb1ea.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -169,6 +182,8 @@ class NeoContainer_55cd09082b7892a4218cb1ea {
     
     if (token === "ILogger_1a33f3fc") return this.$a();
     if (token === UserService) return this.$b();
+    const __neoPrimary = NeoContainer_55cd09082b7892a4218cb1ea.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError_55cd09082b7892a4218cb1ea(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 

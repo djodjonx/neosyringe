@@ -1,8 +1,8 @@
 
-import * as Import_0 from '../../sources/shop-src-checkout-checkout.container/shared/logger.ts';
-import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/shared/clock.ts';
+import * as Import_0 from '../../sources/shop-src-checkout-checkout.container/shared/clock.ts';
+import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/shared/database.ts';
 import * as Import_2 from '../../sources/shop-src-checkout-checkout.container/shared/mailer.ts';
-import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/shared/database.ts';
+import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/shared/logger.ts';
 import type { Config as __neo_Type_Config } from '../../sources/shop-src-checkout-checkout.container/shared/config.ts';
 const __neoCapture_Container_302920a2_0: __neo_Type_Config = config;
 
@@ -66,7 +66,7 @@ class NeoContainer {
   }
   
   private create_Database_02c69833(): unknown {
-    const userFactory: () => Import_3.Database | PromiseLike<Import_3.Database> = () => Database.connect();
+    const userFactory: () => Import_1.Database | PromiseLike<Import_1.Database> = () => Database.connect();
     
     this._syncInit = (this._syncInit ?? 0) + 1;
     try {
@@ -93,30 +93,30 @@ class NeoContainer {
     return __neoValue;
   }
   
-  private _get_Logger_60625d22(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("Logger_60625d22") as InstanceType<typeof Import_0.ConsoleLogger>;
+  private _get_Logger_60625d22(): InstanceType<typeof Import_3.ConsoleLogger> {
+    let __neoValue: InstanceType<typeof Import_3.ConsoleLogger> = this.instances.get("Logger_60625d22") as InstanceType<typeof Import_3.ConsoleLogger>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.ConsoleLogger();
+      __neoValue = new Import_3.ConsoleLogger();
       this.instances.set("Logger_60625d22", __neoValue); if (this._initRunning) this._initJournal.push("Logger_60625d22");
     }
     this.notifyResolve("Logger_60625d22", __neoValue);
     return __neoValue;
   }
   
-  private _get_Clock_e89c6d13(): InstanceType<typeof Import_1.Clock> {
-    let __neoValue: InstanceType<typeof Import_1.Clock> = this.instances.get(Import_1.Clock) as InstanceType<typeof Import_1.Clock>;
+  private _get_Clock_e89c6d13(): InstanceType<typeof Import_0.Clock> {
+    let __neoValue: InstanceType<typeof Import_0.Clock> = this.instances.get(Import_0.Clock) as InstanceType<typeof Import_0.Clock>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.Clock();
-      this.instances.set(Import_1.Clock, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.Clock);
+      __neoValue = new Import_0.Clock();
+      this.instances.set(Import_0.Clock, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.Clock);
     }
-    this.notifyResolve(Import_1.Clock, __neoValue);
+    this.notifyResolve(Import_0.Clock, __neoValue);
     return __neoValue;
   }
   
-  private _get_Database_02c69833(): Import_3.Database {
-    if (!this.instances.has(Import_3.Database)) throw new Error('async singleton is not prepared: ' + NeoContainer.formatToken(Import_3.Database));
-    const __neoValue: Import_3.Database = this.instances.get(Import_3.Database) as Import_3.Database;
-    this.notifyResolve(Import_3.Database, __neoValue);
+  private _get_Database_02c69833(): Import_1.Database {
+    if (!this.instances.has(Import_1.Database)) throw new Error('async singleton is not prepared: ' + NeoContainer.formatToken(Import_1.Database));
+    const __neoValue: Import_1.Database = this.instances.get(Import_1.Database) as Import_1.Database;
+    this.notifyResolve(Import_1.Database, __neoValue);
     return __neoValue;
   }
   
@@ -210,6 +210,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Clock_e89c6d13", Import_0.Clock, "Database_02c69833", Import_1.Database, "Mailer_30fd5672", Import_2.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -309,7 +322,7 @@ class NeoContainer {
     try {
       this._neoCheck();
       if (this._neoCheck()) return;
-      if (!this.overrides.has(Import_3.Database)) { try { const __neoValue = await this.create_Database_02c69833(); this.instances.set(Import_3.Database, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.Database); } catch (__neoThrown) { this._neoFailedAt ??= Import_3.Database; throw __neoThrown; } }
+      if (!this.overrides.has(Import_1.Database)) { try { const __neoValue = await this.create_Database_02c69833(); this.instances.set(Import_1.Database, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.Database); } catch (__neoThrown) { this._neoFailedAt ??= Import_1.Database; throw __neoThrown; } }
       if (this._neoCheck()) return;
       if (this._state === 'initializing') this._state = 'ready';
     } catch (__neoInitError) {
@@ -437,9 +450,11 @@ class NeoContainer {
     
     if (token === "Config_a19b3706") return this._get_Config_a19b3706();
     if (token === "Logger_60625d22") return this._get_Logger_60625d22();
-    if (token === Import_1.Clock) return this._get_Clock_e89c6d13();
-    if (token === Import_3.Database) return this._get_Database_02c69833();
+    if (token === Import_0.Clock) return this._get_Clock_e89c6d13();
+    if (token === Import_1.Database) return this._get_Database_02c69833();
     if (token === Import_2.Mailer) return this._get_Mailer_30fd5672();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -483,7 +498,7 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     const __neoPending: unknown[] = [];
-    try { const __neoG = this._neoTake(__neoK = Import_3.Database, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
+    try { const __neoG = this._neoTake(__neoK = Import_1.Database, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();
@@ -558,12 +573,13 @@ export const app = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoConta
 
 
 import * as Import_0 from '../../sources/shop-src-checkout-checkout.container/store/products.ts';
-import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/shared/database.ts';
-import * as Import_2 from '../../sources/shop-src-checkout-checkout.container/store/prices.ts';
-import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/store/stock.ts';
-import * as Import_4 from '../../sources/shop-src-checkout-checkout.container/store/orders.ts';
+import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/store/prices.ts';
+import * as Import_2 from '../../sources/shop-src-checkout-checkout.container/store/stock.ts';
+import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/store/orders.ts';
+import * as Import_4 from '../../sources/shop-src-checkout-checkout.container/store/search.ts';
 import * as Import_5 from '../../sources/shop-src-checkout-checkout.container/shared/clock.ts';
-import * as Import_6 from '../../sources/shop-src-checkout-checkout.container/store/search.ts';
+import * as Import_6 from '../../sources/shop-src-checkout-checkout.container/shared/database.ts';
+import * as Import_7 from '../../sources/shop-src-checkout-checkout.container/shared/mailer.ts';
 
 
 type __NeoToken<T> =
@@ -633,50 +649,50 @@ class NeoContainer {
   private _get_ProductRepository_e1006c44(): InstanceType<typeof Import_0.ProductRepository> {
     let __neoValue: InstanceType<typeof Import_0.ProductRepository> = this.instances.get(Import_0.ProductRepository) as InstanceType<typeof Import_0.ProductRepository>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.ProductRepository>[0]>(Import_1.Database); const __neoBuilt = new Import_0.ProductRepository(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.ProductRepository>[0]>(Import_6.Database); const __neoBuilt = new Import_0.ProductRepository(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.ProductRepository, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.ProductRepository);
     }
     this.notifyResolve(Import_0.ProductRepository, __neoValue);
     return __neoValue;
   }
   
-  private _get_PriceList_d1ca1c61(): InstanceType<typeof Import_2.PriceList> {
-    let __neoValue: InstanceType<typeof Import_2.PriceList> = this.instances.get(Import_2.PriceList) as InstanceType<typeof Import_2.PriceList>;
+  private _get_PriceList_d1ca1c61(): InstanceType<typeof Import_1.PriceList> {
+    let __neoValue: InstanceType<typeof Import_1.PriceList> = this.instances.get(Import_1.PriceList) as InstanceType<typeof Import_1.PriceList>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_2.PriceList>[1]>("Config_a19b3706"); const __neoBuilt = new Import_2.PriceList(this._get_ProductRepository_e1006c44(), __neoArg1); if ((__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
-      this.instances.set(Import_2.PriceList, __neoValue); if (this._initRunning) this._initJournal.push(Import_2.PriceList);
+      __neoValue = (() => { const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_1.PriceList>[1]>("Config_a19b3706"); const __neoBuilt = new Import_1.PriceList(this._get_ProductRepository_e1006c44(), __neoArg1); if ((__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_1.PriceList, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.PriceList);
     }
-    this.notifyResolve(Import_2.PriceList, __neoValue);
+    this.notifyResolve(Import_1.PriceList, __neoValue);
     return __neoValue;
   }
   
-  private _get_StockService_f00eeb1c(): InstanceType<typeof Import_3.StockService> {
-    let __neoValue: InstanceType<typeof Import_3.StockService> = this.instances.get(Import_3.StockService) as InstanceType<typeof Import_3.StockService>;
+  private _get_StockService_f00eeb1c(): InstanceType<typeof Import_2.StockService> {
+    let __neoValue: InstanceType<typeof Import_2.StockService> = this.instances.get(Import_2.StockService) as InstanceType<typeof Import_2.StockService>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_3.StockService>[0]>(Import_1.Database); const __neoBuilt = new Import_3.StockService(__neoArg0, this._get_ProductRepository_e1006c44()); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
-      this.instances.set(Import_3.StockService, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.StockService);
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_2.StockService>[0]>(Import_6.Database); const __neoBuilt = new Import_2.StockService(__neoArg0, this._get_ProductRepository_e1006c44()); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_2.StockService, __neoValue); if (this._initRunning) this._initJournal.push(Import_2.StockService);
     }
-    this.notifyResolve(Import_3.StockService, __neoValue);
+    this.notifyResolve(Import_2.StockService, __neoValue);
     return __neoValue;
   }
   
-  private _get_OrderRepository_23e61af9(): InstanceType<typeof Import_4.OrderRepository> {
-    let __neoValue: InstanceType<typeof Import_4.OrderRepository> = this.instances.get(Import_4.OrderRepository) as InstanceType<typeof Import_4.OrderRepository>;
+  private _get_OrderRepository_23e61af9(): InstanceType<typeof Import_3.OrderRepository> {
+    let __neoValue: InstanceType<typeof Import_3.OrderRepository> = this.instances.get(Import_3.OrderRepository) as InstanceType<typeof Import_3.OrderRepository>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_4.OrderRepository>[0]>(Import_1.Database); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_4.OrderRepository>[1]>(Import_5.Clock); const __neoBuilt = new Import_4.OrderRepository(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
-      this.instances.set(Import_4.OrderRepository, __neoValue); if (this._initRunning) this._initJournal.push(Import_4.OrderRepository);
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_3.OrderRepository>[0]>(Import_6.Database); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_3.OrderRepository>[1]>(Import_5.Clock); const __neoBuilt = new Import_3.OrderRepository(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_3.OrderRepository, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.OrderRepository);
     }
-    this.notifyResolve(Import_4.OrderRepository, __neoValue);
+    this.notifyResolve(Import_3.OrderRepository, __neoValue);
     return __neoValue;
   }
   
-  private _get_CatalogSearch_926add8a(): InstanceType<typeof Import_6.CatalogSearch> {
-    let __neoValue: InstanceType<typeof Import_6.CatalogSearch> = this.instances.get(Import_6.CatalogSearch) as InstanceType<typeof Import_6.CatalogSearch>;
+  private _get_CatalogSearch_926add8a(): InstanceType<typeof Import_4.CatalogSearch> {
+    let __neoValue: InstanceType<typeof Import_4.CatalogSearch> = this.instances.get(Import_4.CatalogSearch) as InstanceType<typeof Import_4.CatalogSearch>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_6.CatalogSearch(this._get_ProductRepository_e1006c44(), this._get_PriceList_d1ca1c61(), this._get_StockService_f00eeb1c());
-      this.instances.set(Import_6.CatalogSearch, __neoValue); if (this._initRunning) this._initJournal.push(Import_6.CatalogSearch);
+      __neoValue = new Import_4.CatalogSearch(this._get_ProductRepository_e1006c44(), this._get_PriceList_d1ca1c61(), this._get_StockService_f00eeb1c());
+      this.instances.set(Import_4.CatalogSearch, __neoValue); if (this._initRunning) this._initJournal.push(Import_4.CatalogSearch);
     }
-    this.notifyResolve(Import_6.CatalogSearch, __neoValue);
+    this.notifyResolve(Import_4.CatalogSearch, __neoValue);
     return __neoValue;
   }
 
@@ -770,6 +786,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ProductRepository_e1006c44", Import_0.ProductRepository, "PriceList_d1ca1c61", Import_1.PriceList, "StockService_f00eeb1c", Import_2.StockService, "OrderRepository_23e61af9", Import_3.OrderRepository, "CatalogSearch_926add8a", Import_4.CatalogSearch, "Clock_e89c6d13", Import_5.Clock, "Database_02c69833", Import_6.Database, "Mailer_30fd5672", Import_7.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -996,10 +1025,12 @@ class NeoContainer {
     
     
     if (token === Import_0.ProductRepository) return this._get_ProductRepository_e1006c44();
-    if (token === Import_2.PriceList) return this._get_PriceList_d1ca1c61();
-    if (token === Import_3.StockService) return this._get_StockService_f00eeb1c();
-    if (token === Import_4.OrderRepository) return this._get_OrderRepository_23e61af9();
-    if (token === Import_6.CatalogSearch) return this._get_CatalogSearch_926add8a();
+    if (token === Import_1.PriceList) return this._get_PriceList_d1ca1c61();
+    if (token === Import_2.StockService) return this._get_StockService_f00eeb1c();
+    if (token === Import_3.OrderRepository) return this._get_OrderRepository_23e61af9();
+    if (token === Import_4.CatalogSearch) return this._get_CatalogSearch_926add8a();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -1138,15 +1169,19 @@ export const store = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoCon
 
 
 import * as Import_0 from '../../sources/shop-src-checkout-checkout.container/checkout/cart.ts';
-import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/store/prices.ts';
-import * as Import_2 from '../../sources/shop-src-checkout-checkout.container/checkout/tax.ts';
-import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/checkout/shipping.ts';
-import * as Import_4 from '../../sources/shop-src-checkout-checkout.container/checkout/payment.ts';
+import * as Import_1 from '../../sources/shop-src-checkout-checkout.container/checkout/tax.ts';
+import * as Import_2 from '../../sources/shop-src-checkout-checkout.container/checkout/shipping.ts';
+import * as Import_3 from '../../sources/shop-src-checkout-checkout.container/checkout/payment.ts';
+import * as Import_4 from '../../sources/shop-src-checkout-checkout.container/checkout/listeners.ts';
 import * as Import_5 from '../../sources/shop-src-checkout-checkout.container/checkout/checkout.ts';
-import * as Import_6 from '../../sources/shop-src-checkout-checkout.container/store/stock.ts';
-import * as Import_7 from '../../sources/shop-src-checkout-checkout.container/store/orders.ts';
-import * as Import_8 from '../../sources/shop-src-checkout-checkout.container/checkout/listeners.ts';
-import * as Import_9 from '../../sources/shop-src-checkout-checkout.container/shared/mailer.ts';
+import * as Import_6 from '../../sources/shop-src-checkout-checkout.container/store/products.ts';
+import * as Import_7 from '../../sources/shop-src-checkout-checkout.container/store/prices.ts';
+import * as Import_8 from '../../sources/shop-src-checkout-checkout.container/store/stock.ts';
+import * as Import_9 from '../../sources/shop-src-checkout-checkout.container/store/orders.ts';
+import * as Import_10 from '../../sources/shop-src-checkout-checkout.container/store/search.ts';
+import * as Import_11 from '../../sources/shop-src-checkout-checkout.container/shared/clock.ts';
+import * as Import_12 from '../../sources/shop-src-checkout-checkout.container/shared/database.ts';
+import * as Import_13 from '../../sources/shop-src-checkout-checkout.container/shared/mailer.ts';
 
 
 type __NeoToken<T> =
@@ -1211,7 +1246,7 @@ class NeoContainer {
   // -- Factories --
   
   private create_OrderEvents_5cc18a17(): unknown {
-    const userFactory: (context: NeoContainerFactoryContext) => Import_8.OrderEvents | PromiseLike<Import_8.OrderEvents> = (context) => new OrderEvents(context.resolveAll(orderListenerToken));
+    const userFactory: (context: NeoContainerFactoryContext) => Import_4.OrderEvents | PromiseLike<Import_4.OrderEvents> = (context) => new OrderEvents(context.resolveAll(orderListenerToken));
     const __neoLease = NeoContainer.__neoLease(NeoContainer.__neoPolicy_create_OrderEvents_5cc18a17Get(), "OrderEvents", this, NeoContainer.__neoRead_create_OrderEvents_5cc18a17);
     const __neoContext = __neoLease.context;
     const __neoExpire = __neoLease.expire;
@@ -1248,16 +1283,16 @@ class NeoContainer {
     return host._resolveInternal(token);
   }
   
-  private create_OrderListener_b788b1e4_0(): InstanceType<typeof Import_8.ReceiptSender> {
-    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_8.ReceiptSender>[0]>(Import_9.Mailer);
-    const __neoBuilt = new Import_8.ReceiptSender(__neoArg0);
+  private create_OrderListener_b788b1e4_0(): InstanceType<typeof Import_4.ReceiptSender> {
+    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_4.ReceiptSender>[0]>(Import_13.Mailer);
+    const __neoBuilt = new Import_4.ReceiptSender(__neoArg0);
     if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);
     return __neoBuilt;
   }
   
-  private create_OrderListener_b788b1e4_1(): InstanceType<typeof Import_8.LoyaltyPoints> {
-    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_8.LoyaltyPoints>[0]>("Logger_60625d22");
-    const __neoBuilt = new Import_8.LoyaltyPoints(__neoArg0);
+  private create_OrderListener_b788b1e4_1(): InstanceType<typeof Import_4.LoyaltyPoints> {
+    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_4.LoyaltyPoints>[0]>("Logger_60625d22");
+    const __neoBuilt = new Import_4.LoyaltyPoints(__neoArg0);
     if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);
     return __neoBuilt;
   }
@@ -1267,75 +1302,75 @@ class NeoContainer {
   private _get_Cart_65f89310(): InstanceType<typeof Import_0.Cart> {
     let __neoValue: InstanceType<typeof Import_0.Cart> = this.instances.get(Import_0.Cart) as InstanceType<typeof Import_0.Cart>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.Cart>[0]>(Import_1.PriceList); const __neoBuilt = new Import_0.Cart(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_0.Cart>[0]>(Import_7.PriceList); const __neoBuilt = new Import_0.Cart(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_0.Cart, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.Cart);
     }
     this.notifyResolve(Import_0.Cart, __neoValue);
     return __neoValue;
   }
   
-  private _get_TaxCalculator_41e1d95c(): InstanceType<typeof Import_2.TaxCalculator> {
-    let __neoValue: InstanceType<typeof Import_2.TaxCalculator> = this.instances.get(Import_2.TaxCalculator) as InstanceType<typeof Import_2.TaxCalculator>;
+  private _get_TaxCalculator_41e1d95c(): InstanceType<typeof Import_1.TaxCalculator> {
+    let __neoValue: InstanceType<typeof Import_1.TaxCalculator> = this.instances.get(Import_1.TaxCalculator) as InstanceType<typeof Import_1.TaxCalculator>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_2.TaxCalculator>[0]>("Config_a19b3706"); const __neoBuilt = new Import_2.TaxCalculator(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
-      this.instances.set(Import_2.TaxCalculator, __neoValue); if (this._initRunning) this._initJournal.push(Import_2.TaxCalculator);
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_1.TaxCalculator>[0]>("Config_a19b3706"); const __neoBuilt = new Import_1.TaxCalculator(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_1.TaxCalculator, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.TaxCalculator);
     }
-    this.notifyResolve(Import_2.TaxCalculator, __neoValue);
+    this.notifyResolve(Import_1.TaxCalculator, __neoValue);
     return __neoValue;
   }
   
-  private _get_ShippingCalculator_38657ccd(): InstanceType<typeof Import_3.ShippingCalculator> {
-    let __neoValue: InstanceType<typeof Import_3.ShippingCalculator> = this.instances.get(Import_3.ShippingCalculator) as InstanceType<typeof Import_3.ShippingCalculator>;
+  private _get_ShippingCalculator_38657ccd(): InstanceType<typeof Import_2.ShippingCalculator> {
+    let __neoValue: InstanceType<typeof Import_2.ShippingCalculator> = this.instances.get(Import_2.ShippingCalculator) as InstanceType<typeof Import_2.ShippingCalculator>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_3.ShippingCalculator();
-      this.instances.set(Import_3.ShippingCalculator, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.ShippingCalculator);
+      __neoValue = new Import_2.ShippingCalculator();
+      this.instances.set(Import_2.ShippingCalculator, __neoValue); if (this._initRunning) this._initJournal.push(Import_2.ShippingCalculator);
     }
-    this.notifyResolve(Import_3.ShippingCalculator, __neoValue);
+    this.notifyResolve(Import_2.ShippingCalculator, __neoValue);
     return __neoValue;
   }
   
-  private _get_PaymentGateway_027e23a8(): InstanceType<typeof Import_4.PaymentGateway> {
-    let __neoValue: InstanceType<typeof Import_4.PaymentGateway> = this.instances.get(Import_4.PaymentGateway) as InstanceType<typeof Import_4.PaymentGateway>;
+  private _get_PaymentGateway_027e23a8(): InstanceType<typeof Import_3.PaymentGateway> {
+    let __neoValue: InstanceType<typeof Import_3.PaymentGateway> = this.instances.get(Import_3.PaymentGateway) as InstanceType<typeof Import_3.PaymentGateway>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_4.PaymentGateway>[0]>(Import_1.PriceList); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_4.PaymentGateway>[1]>("Logger_60625d22"); const __neoBuilt = new Import_4.PaymentGateway(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
-      this.instances.set(Import_4.PaymentGateway, __neoValue); if (this._initRunning) this._initJournal.push(Import_4.PaymentGateway);
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Import_3.PaymentGateway>[0]>(Import_7.PriceList); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof Import_3.PaymentGateway>[1]>("Logger_60625d22"); const __neoBuilt = new Import_3.PaymentGateway(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      this.instances.set(Import_3.PaymentGateway, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.PaymentGateway);
     }
-    this.notifyResolve(Import_4.PaymentGateway, __neoValue);
+    this.notifyResolve(Import_3.PaymentGateway, __neoValue);
     return __neoValue;
   }
   
-  private _get_OrderEvents_5cc18a17(): Import_8.OrderEvents {
-    let __neoValue: Import_8.OrderEvents;
-    if (this.instances.has(Import_8.OrderEvents)) __neoValue = this.instances.get(Import_8.OrderEvents) as Import_8.OrderEvents;
+  private _get_OrderEvents_5cc18a17(): Import_4.OrderEvents {
+    let __neoValue: Import_4.OrderEvents;
+    if (this.instances.has(Import_4.OrderEvents)) __neoValue = this.instances.get(Import_4.OrderEvents) as Import_4.OrderEvents;
     else {
-      __neoValue = this.create_OrderEvents_5cc18a17() as Import_8.OrderEvents;
-      this.instances.set(Import_8.OrderEvents, __neoValue); if (this._initRunning) this._initJournal.push(Import_8.OrderEvents);
+      __neoValue = this.create_OrderEvents_5cc18a17() as Import_4.OrderEvents;
+      this.instances.set(Import_4.OrderEvents, __neoValue); if (this._initRunning) this._initJournal.push(Import_4.OrderEvents);
     }
-    this.notifyResolve(Import_8.OrderEvents, __neoValue);
+    this.notifyResolve(Import_4.OrderEvents, __neoValue);
     return __neoValue;
   }
   
   private _get_Checkout_10a3484b(): InstanceType<typeof Import_5.Checkout> {
     let __neoValue: InstanceType<typeof Import_5.Checkout> = this.instances.get(Import_5.Checkout) as InstanceType<typeof Import_5.Checkout>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg4 = this._neoCtorArg<ConstructorParameters<typeof Import_5.Checkout>[4]>(Import_6.StockService); const __neoArg5 = this._neoCtorArg<ConstructorParameters<typeof Import_5.Checkout>[5]>(Import_7.OrderRepository); const __neoBuilt = new Import_5.Checkout(this._get_Cart_65f89310(), this._get_TaxCalculator_41e1d95c(), this._get_ShippingCalculator_38657ccd(), this._get_PaymentGateway_027e23a8(), __neoArg4, __neoArg5, this._get_OrderEvents_5cc18a17()); if ((__neoBuilt as unknown) === __neoArg4 || (__neoBuilt as unknown) === __neoArg5) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg4 = this._neoCtorArg<ConstructorParameters<typeof Import_5.Checkout>[4]>(Import_8.StockService); const __neoArg5 = this._neoCtorArg<ConstructorParameters<typeof Import_5.Checkout>[5]>(Import_9.OrderRepository); const __neoBuilt = new Import_5.Checkout(this._get_Cart_65f89310(), this._get_TaxCalculator_41e1d95c(), this._get_ShippingCalculator_38657ccd(), this._get_PaymentGateway_027e23a8(), __neoArg4, __neoArg5, this._get_OrderEvents_5cc18a17()); if ((__neoBuilt as unknown) === __neoArg4 || (__neoBuilt as unknown) === __neoArg5) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Import_5.Checkout, __neoValue); if (this._initRunning) this._initJournal.push(Import_5.Checkout);
     }
     this.notifyResolve(Import_5.Checkout, __neoValue);
     return __neoValue;
   }
   
-  private _direct_OrderListener_b788b1e4_0(): InstanceType<typeof Import_8.ReceiptSender> {
+  private _direct_OrderListener_b788b1e4_0(): InstanceType<typeof Import_4.ReceiptSender> {
     const k = "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts:708#0";
-    if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_8.ReceiptSender>;
+    if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_4.ReceiptSender>;
     const inst = this.create_OrderListener_b788b1e4_0();
     this.instances.set(k, inst); if (this._initRunning) this._initJournal.push(k);
     return inst;
   }
   
-  private _direct_OrderListener_b788b1e4_1(): InstanceType<typeof Import_8.LoyaltyPoints> {
+  private _direct_OrderListener_b788b1e4_1(): InstanceType<typeof Import_4.LoyaltyPoints> {
     const k = "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts:781#1";
-    if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_8.LoyaltyPoints>;
+    if (this.instances.has(k)) return this.instances.get(k) as InstanceType<typeof Import_4.LoyaltyPoints>;
     const inst = this.create_OrderListener_b788b1e4_1();
     this.instances.set(k, inst); if (this._initRunning) this._initJournal.push(k);
     return inst;
@@ -1431,6 +1466,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Cart_65f89310", Import_0.Cart, "TaxCalculator_41e1d95c", Import_1.TaxCalculator, "ShippingCalculator_38657ccd", Import_2.ShippingCalculator, "PaymentGateway_027e23a8", Import_3.PaymentGateway, "OrderEvents_5cc18a17", Import_4.OrderEvents, "Checkout_10a3484b", Import_5.Checkout, "ProductRepository_e1006c44", Import_6.ProductRepository, "PriceList_d1ca1c61", Import_7.PriceList, "StockService_f00eeb1c", Import_8.StockService, "OrderRepository_23e61af9", Import_9.OrderRepository, "CatalogSearch_926add8a", Import_10.CatalogSearch, "Clock_e89c6d13", Import_11.Clock, "Database_02c69833", Import_12.Database, "Mailer_30fd5672", Import_13.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -1717,11 +1765,13 @@ class NeoContainer {
     if (token === "OrderListener_b788b1e4") { throw this._neoFail('NEO_MULTI_REQUIRES_RESOLVE_ALL', 'use resolveAll'); }
     
     if (token === Import_0.Cart) return this._get_Cart_65f89310();
-    if (token === Import_2.TaxCalculator) return this._get_TaxCalculator_41e1d95c();
-    if (token === Import_3.ShippingCalculator) return this._get_ShippingCalculator_38657ccd();
-    if (token === Import_4.PaymentGateway) return this._get_PaymentGateway_027e23a8();
-    if (token === Import_8.OrderEvents) return this._get_OrderEvents_5cc18a17();
+    if (token === Import_1.TaxCalculator) return this._get_TaxCalculator_41e1d95c();
+    if (token === Import_2.ShippingCalculator) return this._get_ShippingCalculator_38657ccd();
+    if (token === Import_3.PaymentGateway) return this._get_PaymentGateway_027e23a8();
+    if (token === Import_4.OrderEvents) return this._get_OrderEvents_5cc18a17();
     if (token === Import_5.Checkout) return this._get_Checkout_10a3484b();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
@@ -1780,7 +1830,7 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     const __neoPending: unknown[] = [];
-    try { const __neoG = this._neoTake(__neoK = Import_8.OrderEvents, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
+    try { const __neoG = this._neoTake(__neoK = Import_4.OrderEvents, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();

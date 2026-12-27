@@ -67,7 +67,7 @@ export class MissingDependencyValidator implements IValidator {
     private dependencyAnalyzer: DependencyAnalyzer,
     private semantics: Semantics,
     private context: AnalysisContext,
-    private spellings: Pick<OtherSpellings, 'canName'>,
+    private spellings: Pick<OtherSpellings, 'answers'>,
   ) {
     const tokens = TokenResolverService.of(semantics, context.root, undefined, { syntax });
     this.tokens = tokens;
@@ -125,8 +125,9 @@ export class MissingDependencyValidator implements IValidator {
       }
       if (allowed.has(usage.tokenId)) {
         const spellings = usage.kind === 'resolveAll' ? view.spellings.multi : view.spellings.single;
-        if (usage.written && this.unnamedClass(usage.tokenId, usage.written, spellings.get(usage.tokenId), config)) {
-          errors.push(this.unnamedClassError(usage.tokenId, usage.at, sourceFile, usage.containerKey));
+        const refused = usage.written && this.spellingError(usage.tokenId, usage.written, spellings.get(usage.tokenId), { config, allConfigs });
+        if (refused) {
+          errors.push(refused(usage.at, sourceFile, usage.containerKey));
           continue;
         }
         // The token exists. A closed container still refuses it outside its roots.
@@ -165,18 +166,62 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /**
-   * Whether `expression` writes, by its class, a token that `useInterface<T>()` alone registers, and the container of `config`
-   * cannot name that class: the built container has no other key to answer it with. Only a class with type parameters.
+   * The error of a read that writes a token in a spelling the built container of `config` does not answer, or `undefined`.
+   * A token held by its interface key answers its class only when the container reads it and can name it. A class of a
+   * declared parent that no file can import as a value answers its class only.
    */
-  private unnamedClass(
+  private spellingError(
     tokenId: TokenId,
     expression: ts.Expression,
     registered: ReadonlySet<TokenSpelling> | undefined,
-    config: ConfigGraph,
-  ): boolean {
-    if (registered === undefined || registered.has('class')) return false;
-    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
-    return genericSpellingOf(reads, expression) === 'class' && !this.spellings.canName(tokenId, config);
+    { config, allConfigs }: { config: ConfigGraph; allConfigs: Map<string, ConfigGraph> },
+  ): ((node: ts.Node, sourceFile: SourceFileRef, containerId: string | undefined) => LocatedError) | undefined {
+    if (registered?.has('class')) return undefined;
+    const value = this.tokens.resolveToInitializer(expression) ?? expression;
+    if (this.tokens.isUseInterfaceCall(value)) {
+      if (registered !== undefined) return undefined;
+      const declaring = this.declaringContainer(tokenId, config, allConfigs);
+      const entry = declaring?.legacyParentEntries?.get(tokenId);
+      if (!declaring || !entry?.symbol || this.spellings.answers(tokenId, declaring, allConfigs)) return undefined;
+      return (node, sourceFile, containerId) => this.unansweredDeclaredError(tokenId, entry.name, node, sourceFile, containerId);
+    }
+    // An old container is asked with the class itself.
+    if (registered === undefined) return undefined;
+    const [construct] = this.semantics.signaturesOf(this.semantics.typeAt(expression), 'construct');
+    if (construct === undefined || this.spellings.answers(tokenId, config, allConfigs)) return undefined;
+    return (node, sourceFile, containerId) => this.unnamedClassError(tokenId, node, sourceFile, containerId);
+  }
+
+  /** The container, `config` or a NeoSyringe parent above it, whose declared parent is the first to hold `tokenId`. */
+  private declaringContainer(tokenId: TokenId, config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): ConfigGraph | undefined {
+    const seen = new Set<ConfigGraph>();
+    let current: ConfigGraph | undefined = config;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      if (current !== config && this.registeredTokens(current, allConfigs).has(tokenId)) return undefined;
+      if (current.useContainerKind === 'declared') return current.legacyParentEntries?.has(tokenId) ? current : undefined;
+      current = current.useContainerKind === 'config' && current.useContainerKey !== undefined ? allConfigs.get(current.useContainerKey) : undefined;
+    }
+    return undefined;
+  }
+
+  private unansweredDeclaredError(
+    tokenId: TokenId,
+    name: string,
+    node: ts.Node,
+    sourceFile: SourceFileRef,
+    containerId: string | undefined,
+  ): LocatedError {
+    return {
+      type: 'missing',
+      code: 'NEO_MISSING_PROVIDER',
+      severity: 'error',
+      message: `NEO_MISSING_PROVIDER: '${name}' is a class of the old container that generated code cannot import, and useInterface<${name}>() is written here`,
+      node,
+      sourceFile,
+      containerId,
+      context: { tokenText: tokenId, reason: 'other-spelling', className: name },
+    };
   }
 
   private unnamedClassError(
@@ -205,22 +250,23 @@ export class MissingDependencyValidator implements IValidator {
   private factorySpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
     const errors: LocatedError[] = [];
     let view: ContainerTokenView | undefined;
-    const unnamed = (tokenId: TokenId, expression: ts.Expression): boolean => {
+    const unnamed = (tokenId: TokenId, expression: ts.Expression) => {
       view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
       const { single, multi } = view.spellings;
       const registered = single.has(tokenId) || multi.has(tokenId)
         ? new Set([...(single.get(tokenId) ?? []), ...(multi.get(tokenId) ?? [])])
         : undefined;
-      return this.unnamedClass(tokenId, expression, registered, config);
+      return this.spellingError(tokenId, expression, registered, { config, allConfigs });
     };
     for (const source of [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)]) {
       for (const info of infosOf(source)) {
         if (info.definition.type !== 'factory') continue;
         for (const expression of takenExpressionsOf(this.syntax, info.node)) {
+          // A dependency of a declared class written by its interface key is refused by `parentTakeErrors`.
+          if (this.tokens.isUseInterfaceCall(this.tokens.resolveToInitializer(expression) ?? expression)) continue;
           const { tokenId } = readToken(expression, this.tokens);
-          if (tokenId !== undefined && unnamed(tokenId, expression)) {
-            errors.push(this.unnamedClassError(tokenId, expression, source.sourceFile, config.containerKey));
-          }
+          const refused = tokenId === undefined ? undefined : unnamed(tokenId, expression);
+          if (refused) errors.push(refused(expression, source.sourceFile, config.containerKey));
         }
         errors.push(...this.contextSpellingErrors(info, source.sourceFile, unnamed));
       }
@@ -235,11 +281,10 @@ export class MissingDependencyValidator implements IValidator {
   private contextSpellingErrors(
     info: InjectionInfo,
     sourceFile: SourceFileRef,
-    unnamed: (tokenId: TokenId, expression: ts.Expression) => boolean,
+    unnamed: (tokenId: TokenId, expression: ts.Expression) => unknown,
   ): LocatedError[] {
     const provider = propertyExpressionOf(this.syntax, info.node, 'provider');
     if (this.context.validation !== 'strict' || !provider) return [];
-    const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
     const errors: LocatedError[] = [];
     for (const { token, node, method } of this.factories.contextReads(provider)) {
       const { tokenId } = readToken(token, this.tokens);
@@ -247,7 +292,7 @@ export class MissingDependencyValidator implements IValidator {
       const declared = info.definition.factoryDependencies?.some((dep) => dep.tokenId === tokenId && (method === 'resolve' || dep.all));
       if (!declared || !unnamed(tokenId, token)) continue;
       const listedByClass = takenExpressionsOf(this.syntax, info.node)
-        .some((entry) => readToken(entry, this.tokens).tokenId === tokenId && genericSpellingOf(reads, entry) === 'class');
+        .some((entry) => readToken(entry, this.tokens).tokenId === tokenId && !this.tokens.isUseInterfaceCall(this.tokens.resolveToInitializer(entry) ?? entry));
       if (listedByClass) continue;
       errors.push({
         type: 'unsupported',

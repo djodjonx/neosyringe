@@ -1,6 +1,6 @@
 
-import * as Import_0 from '../../sources/nestjs-src-di-container/infrastructure/in-memory-cat.repository.ts';
-import * as Import_1 from '../../sources/nestjs-src-di-container/domain/cats.service.ts';
+import * as Import_0 from '../../sources/nestjs-src-di-container/domain/cats.service.ts';
+import * as Import_1 from '../../sources/nestjs-src-di-container/infrastructure/in-memory-cat.repository.ts';
 
 
 type __NeoToken<T> =
@@ -53,23 +53,23 @@ class NeoContainer {
 
   // -- Accessors --
   
-  private $a(): InstanceType<typeof Import_0.InMemoryCatRepository> {
-    let __neoValue: InstanceType<typeof Import_0.InMemoryCatRepository> = this.instances.get("ICatRepository_e0b41da1") as InstanceType<typeof Import_0.InMemoryCatRepository>;
+  private $a(): InstanceType<typeof Import_1.InMemoryCatRepository> {
+    let __neoValue: InstanceType<typeof Import_1.InMemoryCatRepository> = this.instances.get("ICatRepository_e0b41da1") as InstanceType<typeof Import_1.InMemoryCatRepository>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.InMemoryCatRepository();
+      __neoValue = new Import_1.InMemoryCatRepository();
       this.instances.set("ICatRepository_e0b41da1", __neoValue);
     }
     this.notifyResolve("ICatRepository_e0b41da1", __neoValue);
     return __neoValue;
   }
   
-  private $b(): InstanceType<typeof Import_1.CatsService> {
-    let __neoValue: InstanceType<typeof Import_1.CatsService> = this.instances.get(Import_1.CatsService) as InstanceType<typeof Import_1.CatsService>;
+  private $b(): InstanceType<typeof Import_0.CatsService> {
+    let __neoValue: InstanceType<typeof Import_0.CatsService> = this.instances.get(Import_0.CatsService) as InstanceType<typeof Import_0.CatsService>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.CatsService(this.$a());
-      this.instances.set(Import_1.CatsService, __neoValue);
+      __neoValue = new Import_0.CatsService(this.$a());
+      this.instances.set(Import_0.CatsService, __neoValue);
     }
-    this.notifyResolve(Import_1.CatsService, __neoValue);
+    this.notifyResolve(Import_0.CatsService, __neoValue);
     return __neoValue;
   }
 
@@ -86,6 +86,19 @@ class NeoContainer {
     error.code = code;
     if (arguments.length >= 3) error.cause = cause;
     return error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["CatsService_46fff4c7", Import_0.CatsService];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -157,7 +170,9 @@ class NeoContainer {
     
     
     if (token === "ICatRepository_e0b41da1") return this.$a();
-    if (token === Import_1.CatsService) return this.$b();
+    if (token === Import_0.CatsService) return this.$b();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 

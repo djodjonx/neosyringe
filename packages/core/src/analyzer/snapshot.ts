@@ -245,10 +245,18 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens }, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
-    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, spelled.mark(graph))),
+    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => {
+      const config = collection.configs.get(graph.containerKey ?? '');
+      return stampGraph(syntax, spelled.mark(graph, config ? [config] : [], collection.configs));
+    }),
     fileOfGraph: (graph) => graph.sourceFileName ?? '',
   });
-  const merged = new Memo(() => stampGraph(syntax, spelled.mark(mergedGraphFromSnapshot(syntax, env, analysis.collection()))));
+  const merged = new Memo(() => {
+    const { configs } = analysis.collection();
+    const parents = new Set([...configs.values()].map((config) => config.useContainerKey));
+    const hosts = [...configs.values()].filter((config) => config.type === 'builder' && !parents.has(config.containerKey));
+    return stampGraph(syntax, spelled.mark(mergedGraphFromSnapshot(syntax, env, analysis.collection()), hosts, configs));
+  });
 
   return {
     collection: () => analysis.collection(),

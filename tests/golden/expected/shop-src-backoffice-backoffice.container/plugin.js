@@ -48,10 +48,14 @@ function __neoSharedInstallAsyncDispose<T extends new (...args: never[]) => { de
 
 /** What the people of the shop see. Its logger hides the one of the application, in this container only. */
 
-import * as __neo_Import_0 from '../store/orders';
+import * as __neo_Import_0 from '../store/products';
 import * as __neo_Import_1 from '../store/prices';
-import * as __neo_Import_2 from '../store/products';
-import * as __neo_Import_3 from '../store/stock';
+import * as __neo_Import_2 from '../store/stock';
+import * as __neo_Import_3 from '../store/orders';
+import * as __neo_Import_4 from '../store/search';
+import * as __neo_Import_5 from '../shared/clock';
+import * as __neo_Import_6 from '../shared/database';
+import * as __neo_Import_7 from '../shared/mailer';
 
 
 type __NeoToken_259abde6c4751a21a72d77e6<T> =
@@ -123,7 +127,7 @@ class NeoContainer_259abde6c4751a21a72d77e6 {
   private $b(): InstanceType<typeof SalesReport> {
     let __neoValue: InstanceType<typeof SalesReport> = this.instances.get(SalesReport) as InstanceType<typeof SalesReport>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof SalesReport>[0]>(__neo_Import_0.OrderRepository); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof SalesReport>[1]>(__neo_Import_1.PriceList); const __neoBuilt = new SalesReport(__neoArg0, __neoArg1, this.$a()); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof SalesReport>[0]>(__neo_Import_3.OrderRepository); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof SalesReport>[1]>(__neo_Import_1.PriceList); const __neoBuilt = new SalesReport(__neoArg0, __neoArg1, this.$a()); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(SalesReport, __neoValue); if (this._initRunning) this._initJournal.push(SalesReport);
     }
     this.notifyResolve(SalesReport, __neoValue);
@@ -133,7 +137,7 @@ class NeoContainer_259abde6c4751a21a72d77e6 {
   private $c(): InstanceType<typeof RestockPlanner> {
     let __neoValue: InstanceType<typeof RestockPlanner> = this.instances.get(RestockPlanner) as InstanceType<typeof RestockPlanner>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof RestockPlanner>[0]>(__neo_Import_2.ProductRepository); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof RestockPlanner>[1]>(__neo_Import_3.StockService); const __neoBuilt = new RestockPlanner(__neoArg0, __neoArg1, this.$a()); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof RestockPlanner>[0]>(__neo_Import_0.ProductRepository); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof RestockPlanner>[1]>(__neo_Import_2.StockService); const __neoBuilt = new RestockPlanner(__neoArg0, __neoArg1, this.$a()); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(RestockPlanner, __neoValue); if (this._initRunning) this._initJournal.push(RestockPlanner);
     }
     this.notifyResolve(RestockPlanner, __neoValue);
@@ -204,6 +208,19 @@ class NeoContainer_259abde6c4751a21a72d77e6 {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_259abde6c4751a21a72d77e6.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["SalesReport_8a68a861", SalesReport, "RestockPlanner_e8be3e9d", RestockPlanner, "ProductRepository_e9f25067", __neo_Import_0.ProductRepository, "PriceList_944efa93", __neo_Import_1.PriceList, "StockService_a67b187c", __neo_Import_2.StockService, "OrderRepository_51e22bac", __neo_Import_3.OrderRepository, "CatalogSearch_9855dd71", __neo_Import_4.CatalogSearch, "Clock_fee54e88", __neo_Import_5.Clock, "Database_167e9f01", __neo_Import_6.Database, "Mailer_1668a3ea", __neo_Import_7.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_259abde6c4751a21a72d77e6.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainer_259abde6c4751a21a72d77e6Signal }): Promise<void> {
@@ -432,6 +449,8 @@ class NeoContainer_259abde6c4751a21a72d77e6 {
     if (token === "Logger_d9893711") return this.$a();
     if (token === SalesReport) return this.$b();
     if (token === RestockPlanner) return this.$c();
+    const __neoPrimary = NeoContainer_259abde6c4751a21a72d77e6.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

@@ -138,6 +138,19 @@ class NeoContainer_4fd5cf75c69d7b9df3eabc1c {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_4fd5cf75c69d7b9df3eabc1c.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Handler_8e1f7502", Handler];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_4fd5cf75c69d7b9df3eabc1c.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (!this._scope)
             return Promise.reject(this._unbound('initialize()'));
@@ -199,6 +212,9 @@ class NeoContainer_4fd5cf75c69d7b9df3eabc1c {
             return this.$a();
         if (token === Handler)
             return this.$b();
+        const __neoPrimary = NeoContainer_4fd5cf75c69d7b9df3eabc1c.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_4fd5cf75c69d7b9df3eabc1c(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

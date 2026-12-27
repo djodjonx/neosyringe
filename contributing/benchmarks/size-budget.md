@@ -25,15 +25,16 @@ It is a property of the generator as it ships, not a noise.
 The budget is the constant `SIZE_BUDGET` in `scripts/ci/lib/size-budget.mjs`. It equals the measure below.
 Do not raise it. A change that lowers the measure records the lower number in both places.
 
-Measured on the slot change (base `fd5123a`), 2026-12-18, esbuild 0.27.2, Node 22. The bench builds with `debug` off,
-so its members have short names. Above the table threshold (size 1000) a sync class singleton has a numbered row, and its accessor
-reads and stores `instances` through one expression and a static of the class (`__neoSet`) instead of two statements
-(before: full 372.15, minimal 364.15 on `fd5123a`):
+Measured with the second keys of a container (#574), 2026-12-27, esbuild 0.27.2. The bench builds with `debug` off,
+so its members have short names. A container answers the other spelling of each token from one list, read on a miss.
+It is paid for in the same output: a sync class singleton of a slotted table or of a large container reads and stores
+`instances` through one expression and a static of the class, the numbered rows of consecutive slots are filled by one
+loop, and a long list of `dispose()` calls has no test per slot (before: full 305.79, minimal 267.76):
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 49750 | 324964 | 305.79 |
-| minimal | 48159 | 289145 | 267.76 |
+| full | 41655 | 294771 | 281.24 |
+| minimal | 38551 | 270935 | 258.20 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 

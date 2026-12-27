@@ -98,6 +98,33 @@ export function emitLinearRead(entries: readonly DispatchEntry[], kind: Dispatch
   }).join('\n    ');
 }
 
+/** Slot rows from which a list and its loop are shorter than one statement per row. */
+const SLOT_RUN_MIN = 4;
+
+interface FillRow {
+  readonly text: string;
+  readonly prototype: boolean;
+  readonly key?: string;
+  readonly slot?: number;
+}
+
+/** The statements of the rows of one body. Rows of consecutive slots are one list of keys and one loop that numbers them. */
+function setLines(rows: readonly FillRow[]): string[] {
+  const lines: string[] = [];
+  for (let from = 0; from < rows.length;) {
+    const first = rows[from]!;
+    let to = from + 1;
+    while (first.slot !== undefined && rows[to]?.slot === first.slot + (to - from)) to += 1;
+    if (to - from < SLOT_RUN_MIN) lines.push(...rows.slice(from, to).map((row) => row.text));
+    else {
+      lines.push(`{ const __neoRows: unknown[] = [${rows.slice(from, to).map((row) => row.key).join(', ')}]; `
+        + `for (let __neoI = 0; __neoI < __neoRows.length; __neoI += 1) __neoTable.set(__neoRows[__neoI], ${first.slot} + __neoI); }`);
+    }
+    from = to;
+  }
+  return lines;
+}
+
 /**
  * The static field and the static method that builds it on first use. `field` is the name of the field, the method
  * is `<field>Table`. Both are members of the class `className`, so they may name its private accessors.
@@ -112,15 +139,15 @@ export function emitDispatchField(
   assertIdentifier(field);
   const rows = entries.map((entry) => {
     if (!IDENTIFIER.test(entry.accessor)) throw new Error('invalid generated accessor');
-    if (entry.slot !== undefined) return { text: `__neoTable.set(${entry.keyExpression}, ${entry.slot});`, prototype: false };
+    if (entry.slot !== undefined) return { text: `__neoTable.set(${entry.keyExpression}, ${entry.slot});`, prototype: false, key: entry.keyExpression, slot: entry.slot };
     return { text: `__neoTable.set(${entry.keyExpression}, __neoP.${entry.accessor});`, prototype: true };
   });
   const slotted = entries.some((entry) => entry.slot !== undefined);
   // A body that holds a member row reads the prototype once; a body with none declares no `__neoP` (`noUnusedLocals`).
   const prototypeRead = `const __neoP = ${className}.prototype;`;
-  const bodyOf = (chunk: readonly { text: string; prototype: boolean }[]): string[] => [
+  const bodyOf = (chunk: readonly FillRow[]): string[] => [
     ...(chunk.some((row) => row.prototype) ? [prototypeRead] : []),
-    ...chunk.map((row) => row.text),
+    ...setLines(chunk),
   ];
   const table = `Map<unknown, ${rowType(className, kind, slotted)}>`;
   // One body holds at most `FILL_CHUNK_MAX` rows: a longer table is filled by members, called in row order (see FILL_CHUNK_MAX).

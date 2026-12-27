@@ -1,6 +1,6 @@
 
-import * as Import_0 from '../../sources/production-http-src-container/shared/kit.ts';
-import * as Import_1 from '../../sources/production-http-src-container/domain.ts';
+import * as Import_0 from '../../sources/production-http-src-container/domain.ts';
+import * as Import_1 from '../../sources/production-http-src-container/shared/kit.ts';
 import type { Probe as __neo_Type_Probe } from '../../sources/production-http-src-container/domain.ts';
 import type { Pool as __neo_Type_Pool } from '../../sources/production-http-src-container/domain.ts';
 const __neoCapture_Container_5772bfd8_0: __neo_Type_Probe = pilotPorts.probe;
@@ -95,43 +95,43 @@ class NeoContainer {
     return __neoValue;
   }
   
-  private _get_Audit_3c589a3c(): InstanceType<typeof Import_0.MemoryAudit> {
-    let __neoValue: InstanceType<typeof Import_0.MemoryAudit> = this.instances.get("Audit_3c589a3c") as InstanceType<typeof Import_0.MemoryAudit>;
+  private _get_Audit_3c589a3c(): InstanceType<typeof Import_1.MemoryAudit> {
+    let __neoValue: InstanceType<typeof Import_1.MemoryAudit> = this.instances.get("Audit_3c589a3c") as InstanceType<typeof Import_1.MemoryAudit>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.MemoryAudit();
+      __neoValue = new Import_1.MemoryAudit();
       this.instances.set("Audit_3c589a3c", __neoValue); if (this._initRunning) this._initJournal.push("Audit_3c589a3c");
     }
     this.notifyResolve("Audit_3c589a3c", __neoValue);
     return __neoValue;
   }
   
-  private _get_Logger_066208f4(): InstanceType<typeof Import_1.AppLogger> {
-    let __neoValue: InstanceType<typeof Import_1.AppLogger> = this.instances.get("Logger_066208f4") as InstanceType<typeof Import_1.AppLogger>;
+  private _get_Logger_066208f4(): InstanceType<typeof Import_0.AppLogger> {
+    let __neoValue: InstanceType<typeof Import_0.AppLogger> = this.instances.get("Logger_066208f4") as InstanceType<typeof Import_0.AppLogger>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.AppLogger(this._get_Probe_ed58426c());
+      __neoValue = new Import_0.AppLogger(this._get_Probe_ed58426c());
       this.instances.set("Logger_066208f4", __neoValue); if (this._initRunning) this._initJournal.push("Logger_066208f4");
     }
     this.notifyResolve("Logger_066208f4", __neoValue);
     return __neoValue;
   }
   
-  private _get_AppCounter_daaa873c(): InstanceType<typeof Import_1.AppCounter> {
-    let __neoValue: InstanceType<typeof Import_1.AppCounter> = this.instances.get(Import_1.AppCounter) as InstanceType<typeof Import_1.AppCounter>;
+  private _get_AppCounter_daaa873c(): InstanceType<typeof Import_0.AppCounter> {
+    let __neoValue: InstanceType<typeof Import_0.AppCounter> = this.instances.get(Import_0.AppCounter) as InstanceType<typeof Import_0.AppCounter>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.AppCounter(this._get_Probe_ed58426c());
-      this.instances.set(Import_1.AppCounter, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.AppCounter);
+      __neoValue = new Import_0.AppCounter(this._get_Probe_ed58426c());
+      this.instances.set(Import_0.AppCounter, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.AppCounter);
     }
-    this.notifyResolve(Import_1.AppCounter, __neoValue);
+    this.notifyResolve(Import_0.AppCounter, __neoValue);
     return __neoValue;
   }
   
-  private _get_AppAuditor_59308011(): InstanceType<typeof Import_1.AppAuditor> {
-    let __neoValue: InstanceType<typeof Import_1.AppAuditor> = this.instances.get(Import_1.AppAuditor) as InstanceType<typeof Import_1.AppAuditor>;
+  private _get_AppAuditor_59308011(): InstanceType<typeof Import_0.AppAuditor> {
+    let __neoValue: InstanceType<typeof Import_0.AppAuditor> = this.instances.get(Import_0.AppAuditor) as InstanceType<typeof Import_0.AppAuditor>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.AppAuditor(this._get_Logger_066208f4(), this._get_Audit_3c589a3c());
-      this.instances.set(Import_1.AppAuditor, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.AppAuditor);
+      __neoValue = new Import_0.AppAuditor(this._get_Logger_066208f4(), this._get_Audit_3c589a3c());
+      this.instances.set(Import_0.AppAuditor, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.AppAuditor);
     }
-    this.notifyResolve(Import_1.AppAuditor, __neoValue);
+    this.notifyResolve(Import_0.AppAuditor, __neoValue);
     return __neoValue;
   }
   
@@ -222,6 +222,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["AppCounter_daaa873c", Import_0.AppCounter, "AppAuditor_59308011", Import_0.AppAuditor];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -450,9 +463,11 @@ class NeoContainer {
     if (token === "Probe_ed58426c") return this._get_Probe_ed58426c();
     if (token === "Audit_3c589a3c") return this._get_Audit_3c589a3c();
     if (token === "Logger_066208f4") return this._get_Logger_066208f4();
-    if (token === Import_1.AppCounter) return this._get_AppCounter_daaa873c();
-    if (token === Import_1.AppAuditor) return this._get_AppAuditor_59308011();
+    if (token === Import_0.AppCounter) return this._get_AppCounter_daaa873c();
+    if (token === Import_0.AppAuditor) return this._get_AppAuditor_59308011();
     if (token === "Pool_51384877") return this._get_Pool_51384877();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -897,6 +912,19 @@ class NeoContainer {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["RequestService_9d6c6a36", Import_0.RequestService, "OrderService_c7ba961e", Import_0.OrderService, "AppCounter_daaa873c", Import_0.AppCounter, "AppAuditor_59308011", Import_0.AppAuditor];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
     if (!this._scope) return Promise.reject(this._unbound('initialize()'));
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
@@ -1191,6 +1219,8 @@ class NeoContainer {
     if (token === Import_0.RequestService) return this._get_RequestService_9d6c6a36();
     if (token === "Transaction_1d978695") return this._get_Transaction_1d978695();
     if (token === Import_0.OrderService) return this._get_OrderService_c7ba961e();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {
