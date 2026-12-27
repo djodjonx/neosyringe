@@ -14,6 +14,8 @@ const FOREIGN = path.join(ROOT, 'foreign.ts');
 const GENERIC = path.join(ROOT, 'generic.ts');
 const MANY = path.join(ROOT, 'many.ts');
 const MANY_PLAIN = path.join(ROOT, 'many-plain.ts');
+const OVERRIDE_DEF = path.join(ROOT, 'override-def.ts');
+const OVERRIDE_PLAIN = path.join(ROOT, 'override-plain.ts');
 const TQ_DEF = path.join(ROOT, 'tq-def.ts');
 const TQ_OK = path.join(ROOT, 'tq-ok.ts');
 const TQ_BAD = path.join(ROOT, 'tq-bad.ts');
@@ -66,6 +68,17 @@ const files = new Map<string, string>([
     import { containerB } from './usages';
     class Missing {}
     containerB.resolveMany([Missing]);
+  `],
+  [OVERRIDE_DEF, `
+    import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+    export class Foo { run(): number { return 1; } }
+    class Fake { run(): number { return 2; } }
+    export const containerO = defineBuilderConfig({ injections: [{ token: useInterface<Foo>(), provider: Fake }] });
+  `],
+  // No defineBuilderConfig / definePartialConfig text and no resolve call: only the text of the override call.
+  [OVERRIDE_PLAIN, `
+    import { containerO, Foo } from './override-def';
+    containerO.override(Foo, () => new Foo());
   `],
   [TQ_DEF, `
     import { defineBuilderConfig } from '@djodjonx/neosyringe';
@@ -173,6 +186,13 @@ describe('LSP resolution usages', () => {
     expect(unknown[0]?.category).toBe(ts.DiagnosticCategory.Error);
     expect(message(unknown[0]!)).toContain('NEO_UNKNOWN_CONTAINER: resolveMany tokens are not a literal list');
     expect(unknown[0]?.start).toBe(text.indexOf('list);'));
+  });
+
+  it('a file with only an override call reports a class the container cannot map', () => {
+    const messages = neoDiagnostics(OVERRIDE_PLAIN).map((item) => String(item.messageText));
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('the class Foo is written here');
   });
 
   it('T06-TQ7 editor verdict on typeof receiver', () => {
