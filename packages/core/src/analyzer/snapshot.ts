@@ -15,7 +15,7 @@ import {
 } from './validators';
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
-import { createOtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
+import { createOtherSpellings, type OtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
 import { TokenResolverService, namesClass } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, placeOfContainer } from './graphAdapter';
@@ -153,6 +153,19 @@ function registrationReads(syntax: Syntax, tokens: TokenResolverService): Regist
   return { placeOfContainer: (config) => placeOfContainer(syntax, config), namesClass: (tokenId) => namesClass(tokens, tokenId) };
 }
 
+/** The second keys of the graph of one container come from the reads of that container. */
+function markContainer<G extends DependencyGraph<unknown>>(spelled: OtherSpellings, graph: G, configs: ConfigCollection['configs']): G {
+  const config = configs.get(graph.containerKey ?? '');
+  return spelled.mark(graph, config ? [config] : [], configs);
+}
+
+/** The merged graph has no container of its own: its second keys come from every builder no other one uses as its parent. */
+function markMerged<G extends DependencyGraph<unknown>>(spelled: OtherSpellings, graph: G, configs: ConfigCollection['configs']): G {
+  const parents = new Set([...configs.values()].map((config) => config.useContainerKey));
+  const hosts = [...configs.values()].filter((config) => config.type === 'builder' && !parents.has(config.containerKey));
+  return spelled.mark(graph, hosts, configs);
+}
+
 let collectionsBuilt = 0;
 
 /** How many project-wide collections the snapshots have built. */
@@ -245,18 +258,10 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
       return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens }, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
-    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => {
-      const config = collection.configs.get(graph.containerKey ?? '');
-      return stampGraph(syntax, spelled.mark(graph, config ? [config] : [], collection.configs));
-    }),
+    graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, markContainer(spelled, graph, collection.configs))),
     fileOfGraph: (graph) => graph.sourceFileName ?? '',
   });
-  const merged = new Memo(() => {
-    const { configs } = analysis.collection();
-    const parents = new Set([...configs.values()].map((config) => config.useContainerKey));
-    const hosts = [...configs.values()].filter((config) => config.type === 'builder' && !parents.has(config.containerKey));
-    return stampGraph(syntax, spelled.mark(mergedGraphFromSnapshot(syntax, env, analysis.collection()), hosts, configs));
-  });
+  const merged = new Memo(() => stampGraph(syntax, markMerged(spelled, mergedGraphFromSnapshot(syntax, env, analysis.collection()), analysis.collection().configs)));
 
   return {
     collection: () => analysis.collection(),
