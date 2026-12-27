@@ -74,17 +74,44 @@ function rangeSubjects(from, to) {
 
 // release-please copies the text of each mark into the notes: a marked subject, or a footer.
 const markedSubject = /^([a-z]+(?:\([^)]+\))?!: )(.*)$/;
-const markedFooter = /^(BREAKING CHANGE: )(.*)$/;
+const markedFooter = /^(BREAKING CHANGE:\s*)(.*)$/;
 
-// A marked subject counts on the first line and in a nested block, a footer on any line of the body.
+// As release-please 17 reads a body: it cuts the message before each of these subjects, and a marked
+// subject of any type also counts in the lines of footers that end such a part.
+const nextMessage = /\n\n(?=(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]*\))?: )/;
+const footerLine = /^(?:BREAKING CHANGE|[^\s():!]+(?:\([^()]*\))?!?)(?::| #)/;
+const footerSubject = /^([^\s():!]+(?:\([^()]*\))?!:\s*)(.*)$/;
+
+// The first line is a subject. A blank or indented line goes on with a footer, any other text ends the block.
+function footerBlock(part) {
+  let block = [];
+  for (const line of part.trim().split('\n').slice(1)) {
+    if (footerLine.test(line)) block.push(line);
+    else if (!/^(\s|$)/.test(line)) block = [];
+  }
+  return block;
+}
+
+// A marked subject counts on the first line, in a nested block and in a footer block, a footer on any line.
 function marksOf(message) {
   const [subject, ...body] = message.split(/\r?\n/);
   const marks = [subject.match(markedSubject)];
+  const outside = [subject];
   let nested = false;
   for (const line of body) {
     if (line === 'BEGIN_NESTED_COMMIT') nested = true;
-    else if (line === 'END_NESTED_COMMIT') nested = false;
-    else marks.push(line.match(markedFooter) ?? (nested ? line.match(markedSubject) : null));
+    else if (line === 'END_NESTED_COMMIT') {
+      nested = false;
+      // The block is cut out of the message around it, and leaves an empty line there.
+      outside.push('');
+    }
+    else {
+      marks.push(line.match(markedFooter) ?? (nested ? line.match(markedSubject) : null));
+      if (!nested) outside.push(line);
+    }
+  }
+  for (const part of outside.join('\n').split(nextMessage)) {
+    marks.push(...footerBlock(part).map((line) => line.match(footerSubject)));
   }
   return marks.filter((mark) => mark !== null);
 }
@@ -153,7 +180,7 @@ for (const { where, message } of [{ where: 'title', message: title }, ...commits
   for (const [line, prefix, text] of marksOf(message)) {
     const id = text.match(/^\[(MG-\d+)\]/)?.[1];
     if (id === undefined) {
-      problems.push(`no [MG-nn] at the start of the text of ${where}: "${line}". Write: ${prefix}[MG-nn] ${text}`);
+      problems.push(`no [MG-nn] at the start of the text of ${where}: "${line}". Write: ${prefix.trimEnd()} [MG-nn] ${text || '...'}`);
     } else if (!rows.has(id)) {
       problems.push(`${id} of ${where} is not a row of ${TABLE}: "${line}"`);
     }
