@@ -1396,6 +1396,9 @@ class NeoContainer_2a19e8b1b4ca69a48500c1cd {
                 this.notifyResolve(token, __neoNoted);
             return __neoAll.slice();
         }
+        const __neoPrimary = NeoContainer_2a19e8b1b4ca69a48500c1cd.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {

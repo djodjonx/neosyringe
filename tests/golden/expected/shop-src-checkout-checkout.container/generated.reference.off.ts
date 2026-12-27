@@ -1138,6 +1138,8 @@ class NeoContainer {
   private _resolveAllInternal(token: unknown): unknown[] {
     if (!this._initRunning && this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveAllInternal(__neoPrimary);
     if (this.legacy) {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -1922,6 +1924,8 @@ class NeoContainer {
     if (!this._initRunning && this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
     if (token === "OrderListener_b788b1e4") { const __neoAll = [(() => { const k = "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts:708#0"; if (!this.instances.has(k)) { const inst = this.create_OrderListener_b788b1e4_0(); this.instances.set(k, inst); if (this._initRunning) this._initJournal.push(k); } return this.instances.get(k); })(), (() => { const k = "sources/shop-src-checkout-checkout.container/checkout/checkout.container.ts:781#1"; if (!this.instances.has(k)) { const inst = this.create_OrderListener_b788b1e4_1(); this.instances.set(k, inst); if (this._initRunning) this._initJournal.push(k); } return this.instances.get(k); })()]; for (const __neoNoted of __neoAll) this.notifyResolve(token, __neoNoted); return __neoAll.slice(); }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveAllInternal(__neoPrimary);
     if (this.legacy) {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {

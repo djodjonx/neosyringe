@@ -569,6 +569,9 @@ class NeoContainer_2519df2c06d9d80eb5c9946d {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_2519df2c06d9d80eb5c9946d.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {

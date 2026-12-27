@@ -393,6 +393,8 @@ class NeoContainer_ff7ea28a380c35735ed9def8 {
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
     
+    const __neoPrimary = NeoContainer_ff7ea28a380c35735ed9def8.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveAllInternal(__neoPrimary);
     if (this.legacy) {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {

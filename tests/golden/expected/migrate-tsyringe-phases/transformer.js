@@ -206,6 +206,9 @@ class NeoContainer_1ca83828ad62cc3f89b714d8 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_1ca83828ad62cc3f89b714d8.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -521,6 +524,9 @@ class NeoContainer_992baa9f762302cbdeeb8a93 {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_992baa9f762302cbdeeb8a93.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {
@@ -847,6 +853,9 @@ class NeoContainer_624fff897ca1253a64d31e0a {
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         this._assertParents();
+        const __neoPrimary = NeoContainer_624fff897ca1253a64d31e0a.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveAllInternal(__neoPrimary);
         if (this.legacy) {
             for (const __neoLegacy of this.legacy) {
                 if (typeof __neoLegacy?.resolveAll === 'function') {

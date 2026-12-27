@@ -1359,6 +1359,8 @@ class NeoContainer_2a19e8b1b4ca69a48500c1cd {
     if (!this._initRunning && this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     this._assertParents();
     if (token === "RequestHook_ab114bd0") { const __neoAll = [this.$u(), this.$v()]; for (const __neoNoted of __neoAll) this.notifyResolve(token, __neoNoted); return __neoAll.slice(); }
+    const __neoPrimary = NeoContainer_2a19e8b1b4ca69a48500c1cd.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveAllInternal(__neoPrimary);
     if (this.legacy) {
       for (const __neoLegacy of this.legacy) {
         if (typeof __neoLegacy?.resolveAll === 'function') {
