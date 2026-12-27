@@ -1,0 +1,30 @@
+[
+  {
+    "old": "call the function of a partial when a copy of it would lose a name",
+    "new": "[MG-53] call the function of a partial when a copy of it would lose a name"
+  },
+  {
+    "old": "refuse linked built declarations with no manifest in every tool",
+    "new": "[MG-55] refuse linked built declarations with no manifest in every tool"
+  },
+  {
+    "old": "a container reports the refused registrations of the partials it extends",
+    "new": "[MG-56] a container reports the refused registrations of the partials it extends"
+  },
+  {
+    "old": "a generic class token stands for its default type arguments",
+    "new": "[MG-57] a generic class token stands for its default type arguments"
+  },
+  {
+    "old": "check a provider against a token held by a const or an object",
+    "new": "[MG-58] check a provider against a token held by a const or an object"
+  },
+  {
+    "old": "a class token is answered from the reads of its container (MG-59)",
+    "new": "[MG-59] a class token is answered from the reads of its container"
+  },
+  {
+    "old": "a test override in either spelling of a class reaches every consumer (MG-60)",
+    "new": "[MG-60] a test override in either spelling of a class reaches every consumer"
+  }
+]

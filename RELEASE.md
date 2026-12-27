@@ -19,8 +19,8 @@ gh pr merge <n> --squash --subject "<titre de la pull request>"
 
 - La règle est celle de `@commitlint/config-conventional` (`commitlint.config.cjs:2`). `@commitlint/cli` est une dépendance de développement de la racine (`package.json:38`).
 - En local, le hook `.husky/commit-msg` lance commitlint sur chaque message de commit (`.husky/commit-msg:1`). Il ne voit pas le titre de squash.
-- En CI, le job requis `pr-title` de `.github/workflows/ci.yml` lance `scripts/ci/pr-title.mjs`. Sur une pull request, il vérifie le titre. Il tourne de nouveau quand le titre est modifié : l'événement `pull_request` inclut le type `edited`.
-- Sur un push vers `main`, le même job ne vérifie le format que du sujet du dernier commit (`git log -1`). Il cherche le marqueur `!` sur tous les sujets du push. Il tourne après la fusion : il signale, il ne bloque pas. Avec un merge commit ou un rebase, le format des autres sujets n'est pas contrôlé avant leur arrivée sur `main`, et release-please les lit.
+- En CI, le job requis `pr-title` de `.github/workflows/ci.yml` lance `scripts/ci/pr-title.mjs`. Sur une pull request, il vérifie le titre, et l'id des ruptures du titre et des commits (section 2). Il tourne de nouveau quand le titre est modifié : l'événement `pull_request` inclut le type `edited`.
+- Sur un push vers `main`, le même job ne vérifie le format que du sujet du dernier commit (`git log -1`). Il cherche le marqueur `!` sur tous les sujets du push, et vérifie l'id des ruptures de tous les commits poussés. Il tourne après la fusion : il signale, il ne bloque pas. Avec un merge commit ou un rebase, le format des autres sujets n'est pas contrôlé avant leur arrivée sur `main`, et release-please les lit.
 
 Format : `type(scope): description`, par exemple `fix(core): ...` ou `feat(cli): ...`. Un `fix` donne un patch, un `feat` une version mineure, un `!` une rupture (section 3). Pour `packages/core`, les trois donnent une version mineure (section 3).
 
@@ -33,7 +33,7 @@ Le marqueur `!` veut dire : un développeur d'application doit agir. Un changeme
 - La ligne utilisateur `MG-nn` : ce projet doit agir. Une ligne qui porte un id `(MG-nn)` décrit une rupture (`contributing/release/breaking-changes.md:33`).
 - La ligne interne `IN-nn` : le changement casse seulement l'intérieur du dépôt. Elle va dans la section « Internal rows », à la fin du fichier. Le titre n'a pas de `!`.
 
-Le titre d'une rupture porte son id : `feat(core)!: [MG-nn] ...`. release-please copie le sujet dans les notes. C'est une règle pour les personnes : `pr-title` ne l'exige pas.
+Le titre d'une rupture porte son id : `feat(core)!: [MG-nn] ...`. release-please copie le sujet dans les notes. Le job `pr-title` refuse une rupture sans cet id au début du texte, ou avec un id sans ligne dans le tableau : le titre, chaque commit de la pull request, les blocs `BEGIN_NESTED_COMMIT` et les lignes `BREAKING CHANGE:`.
 
 Règles vérifiées :
 
@@ -98,7 +98,7 @@ Avant de fusionner, le mainteneur lance la barrière de performance à la main, 
 
 Fusionner la pull request de release est une action de mainteneur. Relisez d'abord les versions et les fichiers CHANGELOG.md proposés.
 
-Dans cette relecture, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez le sujet du commit (section 6), pas le fichier.
+Dans cette relecture, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez-le selon la section 6 : pour des commits fusionnés un par un, la commande `scripts/ci/changelog-ids.mjs` l'écrit dans les notes.
 
 ### Peer du plugin sur le runtime
 
@@ -185,6 +185,10 @@ Les niveaux de vérification et la préparation d'un candidat en local : [Qualif
 
 ## 6. Corriger les notes d'une pull request déjà fusionnée
 
+Ne réécrivez jamais `main`. Le moyen dépend de la façon dont la pull request est arrivée sur `main`.
+
+### La pull request est arrivée en un seul commit (squash)
+
 Comportement de release-please : dans le corps d'une pull request fusionnée en squash, il lit un bloc entre `BEGIN_COMMIT_OVERRIDE` et `END_COMMIT_OVERRIDE`. Il utilise ce bloc à la place du message du commit. Une ligne par message conventionnel. Cela ne marche pas avec un merge simple.
 
 ```text
@@ -195,6 +199,24 @@ END_COMMIT_OVERRIDE
 ```
 
 Éditez le corps de la pull request fusionnée. Au prochain passage de release-please, la pull request de release reprend ces messages.
+
+### Les commits sont arrivés un par un (rebase ou merge)
+
+N'utilisez pas le bloc : sur une pull request fusionnée en rebase, il remplace le message de chacun de ses commits. La ligne se répète et les autres notes sont perdues.
+
+1. Ajoutez la correction à `contributing/release/changelog-corrections.json`, par une pull request. `old` est le texte de la ligne après `**scope:** `, sans le lien du commit. `new` commence par `[MG-nn]`.
+2. En dernier, juste avant la fusion, corrigez la pull request de release. release-please réécrit sa branche à chaque push sur `main` et efface la correction : dans ce cas, recommencez.
+
+```bash
+gh pr checkout <n> --force
+gh pr view <n> --json body --jq .body > /tmp/release-body.md
+node scripts/ci/changelog-ids.mjs --body /tmp/release-body.md
+git commit -am "chore: name the migration ids in the release notes"
+git push
+gh pr edit <n> --body-file /tmp/release-body.md
+```
+
+La commande corrige la section la plus récente de chaque `CHANGELOG.md` et le corps, d'où release-please tire les releases GitHub. Si elle sort en erreur, elle nomme les lignes encore sans id : ne poussez rien, ajoutez-les à la liste.
 
 ## Annuler une publication
 
