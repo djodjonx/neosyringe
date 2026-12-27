@@ -77,6 +77,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Database_6ef9fdec", Import_0.Database];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -146,6 +159,8 @@ class NeoContainer {
     
     
     if (token === Import_0.Database) return this._get_Database_6ef9fdec();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -324,6 +339,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Settings_18b86ea2", Import_0.Settings];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -393,6 +421,8 @@ class NeoContainer {
     
     
     if (token === Import_0.Settings) return this._get_Settings_18b86ea2();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -535,6 +565,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Logger_f88c85c4", Import_0.Logger];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -604,6 +647,8 @@ class NeoContainer {
     
     
     if (token === Import_0.Logger) return this._get_Logger_f88c85c4();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -704,7 +749,7 @@ interface NeoContainer extends NeoContainerAsyncDisposal {}
 export const parent = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("LegacyParent");
 
 
-
+import * as Import_0 from '../../sources/new-api-migration-before/migration-before.ts';
 
 
 type __NeoToken<T> =
@@ -789,6 +834,19 @@ class NeoContainer {
     return error;
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Logger_f88c85c4", Import_0.Logger];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -859,6 +917,8 @@ class NeoContainer {
     
     
     
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

@@ -19,8 +19,10 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # A refused registration of a partial fails the build of the container that extends it. Correct the partial.
 
 # A class whose type arguments are all defaults is one token with useInterface<Class>(): registering both is
-# NEO_DUPLICATE_PROVIDER. A package that publishes such a token regenerates its manifest. A resolve, a dependency
-# and a factory context call take both spellings, unless the container cannot name the class useInterface registers.
+# NEO_DUPLICATE_PROVIDER. A package that publishes such a token regenerates its manifest.
+
+# The class of a useInterface<T>() registration is refused, other-spelling, when the container does not read it or
+# cannot name it. So is resolveAll of that class, and useInterface<T>() of an old container's class you cannot import.
 
 # A provider or a factory is checked under a token held by a const or an object: type-mismatch.
 ```

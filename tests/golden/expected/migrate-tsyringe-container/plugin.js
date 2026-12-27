@@ -213,6 +213,19 @@ class NeoContainer_db8e1b8f7f6987fcc3582ded {
     return NeoContainer_db8e1b8f7f6987fcc3582ded.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_db8e1b8f7f6987fcc3582ded.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["UserService_d95d4d9c", UserService, "AuthService_3e42965d", AuthService, "LegacyUserRepository_af5d7189", LegacyUserRepository];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_db8e1b8f7f6987fcc3582ded.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -285,6 +298,8 @@ class NeoContainer_db8e1b8f7f6987fcc3582ded {
     if (token === "UserRepository_d5e87a45") return this.$a();
     if (token === "Logger_f435351c") return this.$b();
     if (token === UserService) return this.$c();
+    const __neoPrimary = NeoContainer_db8e1b8f7f6987fcc3582ded.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

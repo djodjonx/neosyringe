@@ -78,6 +78,11 @@ function plainGraph(): DependencyGraph {
     containerName: 'GoldenOpen',
     containerKey: 'Container_468ce4f2',
     optimizationMode: 'open',
+    // A token held by its class answers its interface key too: the analyzer says so on the graph.
+    otherSpellings: new Map([
+      ['Clock_a6f8d1b3', {}],
+      ['Report_01041efb', {}],
+    ]),
     retention: new Map([
       ['sources/mode-open/container.ts:267', { kind: 'parent-boundary' }],
       ['sources/mode-open/container.ts:285', { kind: 'parent-boundary' }],

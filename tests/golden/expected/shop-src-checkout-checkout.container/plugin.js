@@ -118,10 +118,14 @@ function __neoSharedLease<H>(
 
 /** One order, from the cart to the receipt. */
 
-import * as __neo_Import_0 from '../store/prices';
-import * as __neo_Import_1 from '../store/stock';
-import * as __neo_Import_2 from '../store/orders';
-import * as __neo_Import_3 from '../shared/mailer';
+import * as __neo_Import_0 from '../store/products';
+import * as __neo_Import_1 from '../store/prices';
+import * as __neo_Import_2 from '../store/stock';
+import * as __neo_Import_3 from '../store/orders';
+import * as __neo_Import_4 from '../store/search';
+import * as __neo_Import_5 from '../shared/clock';
+import * as __neo_Import_6 from '../shared/database';
+import * as __neo_Import_7 from '../shared/mailer';
 
 
 type __NeoToken_7215246acc9cc75ae96c6536<T> =
@@ -216,7 +220,7 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
   }
   
   private $P(): InstanceType<typeof ReceiptSender> {
-    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof ReceiptSender>[0]>(__neo_Import_3.Mailer);
+    const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof ReceiptSender>[0]>(__neo_Import_7.Mailer);
     const __neoBuilt = new ReceiptSender(__neoArg0);
     if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt);
     return __neoBuilt;
@@ -234,7 +238,7 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
   private $a(): InstanceType<typeof Cart> {
     let __neoValue: InstanceType<typeof Cart> = this.instances.get(Cart) as InstanceType<typeof Cart>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Cart>[0]>(__neo_Import_0.PriceList); const __neoBuilt = new Cart(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof Cart>[0]>(__neo_Import_1.PriceList); const __neoBuilt = new Cart(__neoArg0); if ((__neoBuilt as unknown) === __neoArg0) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Cart, __neoValue); if (this._initRunning) this._initJournal.push(Cart);
     }
     this.notifyResolve(Cart, __neoValue);
@@ -264,7 +268,7 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
   private $d(): InstanceType<typeof PaymentGateway> {
     let __neoValue: InstanceType<typeof PaymentGateway> = this.instances.get(PaymentGateway) as InstanceType<typeof PaymentGateway>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof PaymentGateway>[0]>(__neo_Import_0.PriceList); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof PaymentGateway>[1]>("Logger_60625d22"); const __neoBuilt = new PaymentGateway(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg0 = this._neoCtorArg<ConstructorParameters<typeof PaymentGateway>[0]>(__neo_Import_1.PriceList); const __neoArg1 = this._neoCtorArg<ConstructorParameters<typeof PaymentGateway>[1]>("Logger_60625d22"); const __neoBuilt = new PaymentGateway(__neoArg0, __neoArg1); if ((__neoBuilt as unknown) === __neoArg0 || (__neoBuilt as unknown) === __neoArg1) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(PaymentGateway, __neoValue); if (this._initRunning) this._initJournal.push(PaymentGateway);
     }
     this.notifyResolve(PaymentGateway, __neoValue);
@@ -285,7 +289,7 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
   private $f(): InstanceType<typeof Checkout> {
     let __neoValue: InstanceType<typeof Checkout> = this.instances.get(Checkout) as InstanceType<typeof Checkout>;
     if (__neoValue === undefined) {
-      __neoValue = (() => { const __neoArg4 = this._neoCtorArg<ConstructorParameters<typeof Checkout>[4]>(__neo_Import_1.StockService); const __neoArg5 = this._neoCtorArg<ConstructorParameters<typeof Checkout>[5]>(__neo_Import_2.OrderRepository); const __neoBuilt = new Checkout(this.$a(), this.$b(), this.$c(), this.$d(), __neoArg4, __neoArg5, this.$e()); if ((__neoBuilt as unknown) === __neoArg4 || (__neoBuilt as unknown) === __neoArg5) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
+      __neoValue = (() => { const __neoArg4 = this._neoCtorArg<ConstructorParameters<typeof Checkout>[4]>(__neo_Import_2.StockService); const __neoArg5 = this._neoCtorArg<ConstructorParameters<typeof Checkout>[5]>(__neo_Import_3.OrderRepository); const __neoBuilt = new Checkout(this.$a(), this.$b(), this.$c(), this.$d(), __neoArg4, __neoArg5, this.$e()); if ((__neoBuilt as unknown) === __neoArg4 || (__neoBuilt as unknown) === __neoArg5) this._neoBorrow(__neoBuilt); return __neoBuilt; })();
       this.instances.set(Checkout, __neoValue); if (this._initRunning) this._initJournal.push(Checkout);
     }
     this.notifyResolve(Checkout, __neoValue);
@@ -372,6 +376,19 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_7215246acc9cc75ae96c6536.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Cart_65f89310", Cart, "TaxCalculator_41e1d95c", TaxCalculator, "ShippingCalculator_38657ccd", ShippingCalculator, "PaymentGateway_027e23a8", PaymentGateway, "OrderEvents_5cc18a17", OrderEvents, "Checkout_10a3484b", Checkout, "ProductRepository_e1006c44", __neo_Import_0.ProductRepository, "PriceList_d1ca1c61", __neo_Import_1.PriceList, "StockService_f00eeb1c", __neo_Import_2.StockService, "OrderRepository_23e61af9", __neo_Import_3.OrderRepository, "CatalogSearch_926add8a", __neo_Import_4.CatalogSearch, "Clock_e89c6d13", __neo_Import_5.Clock, "Database_02c69833", __neo_Import_6.Database, "Mailer_30fd5672", __neo_Import_7.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_7215246acc9cc75ae96c6536.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainer_7215246acc9cc75ae96c6536Signal }): Promise<void> {
@@ -603,6 +620,8 @@ class NeoContainer_7215246acc9cc75ae96c6536 {
     if (token === PaymentGateway) return this.$d();
     if (token === OrderEvents) return this.$e();
     if (token === Checkout) return this.$f();
+    const __neoPrimary = NeoContainer_7215246acc9cc75ae96c6536.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

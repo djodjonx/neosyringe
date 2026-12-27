@@ -73,6 +73,19 @@ class NeoContainer_f52f1e2dd8f2860ad9d5d933 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_f52f1e2dd8f2860ad9d5d933.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["UserService_91de6ccf", UserService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_f52f1e2dd8f2860ad9d5d933.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -128,6 +141,9 @@ class NeoContainer_f52f1e2dd8f2860ad9d5d933 {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === UserService)
             return this.$a();
+        const __neoPrimary = NeoContainer_f52f1e2dd8f2860ad9d5d933.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_f52f1e2dd8f2860ad9d5d933(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

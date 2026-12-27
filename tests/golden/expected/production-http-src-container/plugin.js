@@ -331,6 +331,19 @@ class NeoContainer_da10a1e7c649912d19847a19 {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_da10a1e7c649912d19847a19.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["AppCounter_daaa873c", AppCounter, "AppAuditor_59308011", AppAuditor];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_da10a1e7c649912d19847a19.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainer_da10a1e7c649912d19847a19Signal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
@@ -560,6 +573,8 @@ class NeoContainer_da10a1e7c649912d19847a19 {
     if (token === AppCounter) return this.$d();
     if (token === AppAuditor) return this.$e();
     if (token === "Pool_51384877") return this.$f();
+    const __neoPrimary = NeoContainer_da10a1e7c649912d19847a19.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError_da10a1e7c649912d19847a19(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 
@@ -958,6 +973,19 @@ class NeoContainer_2a19e8b1b4ca69a48500c1cd {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_2a19e8b1b4ca69a48500c1cd.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["RequestService_9d6c6a36", RequestService, "OrderService_c7ba961e", OrderService, "AppCounter_daaa873c", __neo_Import_0.AppCounter, "AppAuditor_59308011", __neo_Import_0.AppAuditor];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_2a19e8b1b4ca69a48500c1cd.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainer_2a19e8b1b4ca69a48500c1cdSignal }): Promise<void> {
     if (!this._scope) return Promise.reject(this._unbound('initialize()'));
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
@@ -1192,6 +1220,8 @@ class NeoContainer_2a19e8b1b4ca69a48500c1cd {
     if (token === RequestService) return this.$c();
     if (token === "Transaction_1d978695") return this.$b();
     if (token === OrderService) return this.$e();
+    const __neoPrimary = NeoContainer_2a19e8b1b4ca69a48500c1cd.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     if (this.legacy) {
         for (const legacyContainer of this.legacy) {
             try {

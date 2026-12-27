@@ -89,6 +89,19 @@ class NeoContainer_a62cf012b42c0eeb4214296a {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_a62cf012b42c0eeb4214296a.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Connection_abdfd893", Connection, "Repo_424e4058", Repo];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_a62cf012b42c0eeb4214296a.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -146,6 +159,9 @@ class NeoContainer_a62cf012b42c0eeb4214296a {
             return this.$a();
         if (token === Repo)
             return this.$b();
+        const __neoPrimary = NeoContainer_a62cf012b42c0eeb4214296a.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_a62cf012b42c0eeb4214296a(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {

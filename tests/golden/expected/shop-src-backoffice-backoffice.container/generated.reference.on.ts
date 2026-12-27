@@ -172,6 +172,19 @@ class NeoContainer {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Clock_fee54e88", Import_1.Clock, "Database_167e9f01", Import_2.Database, "Mailer_1668a3ea", Import_3.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
@@ -411,6 +424,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
 
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
@@ -582,6 +597,7 @@ import * as Import_3 from '../../sources/shop-src-backoffice-backoffice.containe
 import * as Import_4 from '../../sources/shop-src-backoffice-backoffice.container/store/orders.ts';
 import * as Import_5 from '../../sources/shop-src-backoffice-backoffice.container/shared/clock.ts';
 import * as Import_6 from '../../sources/shop-src-backoffice-backoffice.container/store/search.ts';
+import * as Import_7 from '../../sources/shop-src-backoffice-backoffice.container/shared/mailer.ts';
 
 
 type __NeoToken<T> =
@@ -768,6 +784,19 @@ class NeoContainer {
     return this._state === 'destroying';
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["ProductRepository_e9f25067", Import_0.ProductRepository, "PriceList_944efa93", Import_2.PriceList, "StockService_a67b187c", Import_3.StockService, "OrderRepository_51e22bac", Import_4.OrderRepository, "CatalogSearch_9855dd71", Import_6.CatalogSearch, "Clock_fee54e88", Import_5.Clock, "Database_167e9f01", Import_1.Database, "Mailer_1668a3ea", Import_7.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
     if ((this._state === 'initializing' || this._state === 'cancelling') && this._syncInit > 0) return Promise.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));
     const __neoUser = options?.signal;
@@ -1039,6 +1068,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
 
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always
@@ -1212,6 +1243,10 @@ import * as Import_3 from '../../sources/shop-src-backoffice-backoffice.containe
 import * as Import_4 from '../../sources/shop-src-backoffice-backoffice.container/backoffice/restock.ts';
 import * as Import_5 from '../../sources/shop-src-backoffice-backoffice.container/store/products.ts';
 import * as Import_6 from '../../sources/shop-src-backoffice-backoffice.container/store/stock.ts';
+import * as Import_7 from '../../sources/shop-src-backoffice-backoffice.container/store/search.ts';
+import * as Import_8 from '../../sources/shop-src-backoffice-backoffice.container/shared/clock.ts';
+import * as Import_9 from '../../sources/shop-src-backoffice-backoffice.container/shared/database.ts';
+import * as Import_10 from '../../sources/shop-src-backoffice-backoffice.container/shared/mailer.ts';
 
 
 type __NeoToken<T> =
@@ -1383,6 +1418,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["SalesReport_8a68a861", Import_1.SalesReport, "RestockPlanner_e8be3e9d", Import_4.RestockPlanner, "ProductRepository_e9f25067", Import_5.ProductRepository, "PriceList_944efa93", Import_3.PriceList, "StockService_a67b187c", Import_6.StockService, "OrderRepository_51e22bac", Import_2.OrderRepository, "CatalogSearch_9855dd71", Import_7.CatalogSearch, "Clock_fee54e88", Import_8.Clock, "Database_167e9f01", Import_9.Database, "Mailer_1668a3ea", Import_10.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -1656,6 +1704,8 @@ class NeoContainer {
       this.notifyResolve(token, result);
       return result;
     }
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
 
     // 2. Delegate to parent/legacy containers (useContainer's target, whether a
     // NeoSyringe container or a declareContainerTokens() legacy adapter, always

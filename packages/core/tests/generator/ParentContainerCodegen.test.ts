@@ -104,7 +104,8 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     expect(code).toMatch(/import \* as __neo_Import_\d+ from '\.\/auth';/);
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[0\]>\(__neo_Import_\d+\.AuthService\)/);
     expect(code).toMatch(/this\._neoCtorArg<ConstructorParameters<typeof UserService>\[1\]>\(Local\)/);
-    expect(code).not.toMatch(/"(AuthService|Local)_[a-f0-9]+"/);
+    // The interface keys of the two classes are in the list of second keys, and in no read of the old container.
+    expect(code).not.toMatch(/_neoCtorArg[^;]*"(AuthService|Local)_[a-f0-9]+"/);
     expect(code).toContain('=== __neoArg1) this._neoBorrow(__neoBuilt);');
   });
 

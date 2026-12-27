@@ -30,7 +30,12 @@ interface DisposalSlot {
   isAsync: boolean;
   guarded: boolean;
   late: boolean;
+  /** A plain `dispose()` of a container of `COMPACT_FROM` slots: `__neoSeen` answers it too, so the slot has no test. */
+  compact?: boolean;
 }
+
+/** Disposal slots from which the calls of `dispose()` are written without their test. A shorter list keeps the plain form. */
+const COMPACT_FROM = 16;
 
 /**
  * Edges between disposal slots, including through a registration that is not a slot.
@@ -224,6 +229,7 @@ function combinedDisposals(
   for (const slot of ordered) slot.late = blocking.has(slot.id);
   // Whatever a disposer returns may be a promise (a `dispose(): void` can return one), so any slot closes asynchronously.
   const awaitClose = ordered.length > 0;
+  if (ordered.length >= COMPACT_FROM) for (const slot of ordered) slot.compact = !slot.guarded;
   return { slots: ordered, awaitClose };
 }
 
@@ -353,6 +359,13 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
     if (!observation) return own ? `const __neoResult = ${call}; ${tail('__neoResult')}` : tail(call);
     return `const __neoOp = this._neoObs().begin('dispose', this._scopeId, ${registrationOf(slot)}); try { ${tail(`this._neoRest(__neoOp, ${call})`)} } catch (__neoT) { __neoOp('error', __neoT); throw __neoT; }`;
   };
+  // `__neoSeen` answers a `dispose` of its own, which does nothing: a compact slot calls what `_neoTake` answers.
+  if (slot.compact && !observation) {
+    const taken = `(this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen) as ${DISPOSABLE}).dispose()`;
+    const call = immediateAwait ? tail(taken) : `const __neoR = ${taken}; if (__neoR) ${tail('__neoR')}`;
+    const plain = `try { ${call} } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
+    return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${plain} if (__neoLate) await __neoLate; }` : plain;
+  }
   const run = slot.guarded
     ? `const __neoD = this._neoDisposer(__neoG); if (__neoD) { ${finish('__neoD()', false)} }`
     : `const __neoInst = __neoG as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
@@ -379,7 +392,9 @@ function clearLines(slotted: boolean): string[] {
 
 function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation = false, slotted = false): string[] {
   if (slots.length === 0) return clearLines(slotted);
-  const lines = [`const __neoSeen = new ${realm('Set')}();`, 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', 'let __neoK: unknown;'];
+  const seen = `new ${realm('Set')}<unknown>()`;
+  const skipped = slots.some((slot) => slot.compact) && !observation;
+  const lines = [`const __neoSeen = ${skipped ? `${realm('Object')}.assign(${seen}, { dispose: (): void => {} })` : `new ${realm('Set')}()`};`, 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', 'let __neoK: unknown;'];
   const { early, late, chunks } = splitSlots(slots);
   const defer = awaitClose && early.length > 0;
   if (defer) lines.push('const __neoPending: unknown[] = [];');

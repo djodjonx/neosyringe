@@ -657,7 +657,7 @@ ${aliases ? `\n    ${aliases.step}` : ''}
     if (result !== undefined || this.instances.has(token)${transientTokenTest(emitted, sorted, getImport)}) {
       this.notifyResolve(token, result);
       return result;
-    }${forwardingLines(otherSpelledTokens(emitted, getImport, context.getForeignImport), hasAsync || closed ? '_resolveInternal' : 'resolve')}
+    }${forwardingLines(otherSpelledTokens(emitted, getImport, context.getForeignImport), hasAsync || closed ? '_resolveInternal' : 'resolve', this.containerClassName)}
 ${legacyLoop}
     throw new ${this.notFoundErrorClassName}(\`[\${this.name}] Service not found or token not registered: \${${this.helperRefs.formatToken}(token)}\`);`;
 

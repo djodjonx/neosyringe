@@ -1,8 +1,8 @@
 
-import * as Import_0 from '../../sources/shop-src-app.container/shared/logger.ts';
-import * as Import_1 from '../../sources/shop-src-app.container/shared/clock.ts';
+import * as Import_0 from '../../sources/shop-src-app.container/shared/clock.ts';
+import * as Import_1 from '../../sources/shop-src-app.container/shared/database.ts';
 import * as Import_2 from '../../sources/shop-src-app.container/shared/mailer.ts';
-import * as Import_3 from '../../sources/shop-src-app.container/shared/database.ts';
+import * as Import_3 from '../../sources/shop-src-app.container/shared/logger.ts';
 import type { Config as __neo_Type_Config } from '../../sources/shop-src-app.container/shared/config.ts';
 const __neoCapture_Container_2eb41752_0: __neo_Type_Config = config;
 
@@ -66,7 +66,7 @@ class NeoContainer {
   }
   
   private $P(): unknown {
-    const userFactory: () => Import_3.Database | PromiseLike<Import_3.Database> = () => Database.connect();
+    const userFactory: () => Import_1.Database | PromiseLike<Import_1.Database> = () => Database.connect();
     
     this._syncInit = (this._syncInit ?? 0) + 1;
     try {
@@ -93,30 +93,30 @@ class NeoContainer {
     return __neoValue;
   }
   
-  private $b(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("Logger_e7269e99") as InstanceType<typeof Import_0.ConsoleLogger>;
+  private $b(): InstanceType<typeof Import_3.ConsoleLogger> {
+    let __neoValue: InstanceType<typeof Import_3.ConsoleLogger> = this.instances.get("Logger_e7269e99") as InstanceType<typeof Import_3.ConsoleLogger>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.ConsoleLogger();
+      __neoValue = new Import_3.ConsoleLogger();
       this.instances.set("Logger_e7269e99", __neoValue); if (this._initRunning) this._initJournal.push("Logger_e7269e99");
     }
     this.notifyResolve("Logger_e7269e99", __neoValue);
     return __neoValue;
   }
   
-  private $c(): InstanceType<typeof Import_1.Clock> {
-    let __neoValue: InstanceType<typeof Import_1.Clock> = this.instances.get(Import_1.Clock) as InstanceType<typeof Import_1.Clock>;
+  private $c(): InstanceType<typeof Import_0.Clock> {
+    let __neoValue: InstanceType<typeof Import_0.Clock> = this.instances.get(Import_0.Clock) as InstanceType<typeof Import_0.Clock>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.Clock();
-      this.instances.set(Import_1.Clock, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.Clock);
+      __neoValue = new Import_0.Clock();
+      this.instances.set(Import_0.Clock, __neoValue); if (this._initRunning) this._initJournal.push(Import_0.Clock);
     }
-    this.notifyResolve(Import_1.Clock, __neoValue);
+    this.notifyResolve(Import_0.Clock, __neoValue);
     return __neoValue;
   }
   
-  private $d(): Import_3.Database {
-    if (!this.instances.has(Import_3.Database)) throw new Error('async singleton is not prepared: ' + NeoContainer.formatToken(Import_3.Database));
-    const __neoValue: Import_3.Database = this.instances.get(Import_3.Database) as Import_3.Database;
-    this.notifyResolve(Import_3.Database, __neoValue);
+  private $d(): Import_1.Database {
+    if (!this.instances.has(Import_1.Database)) throw new Error('async singleton is not prepared: ' + NeoContainer.formatToken(Import_1.Database));
+    const __neoValue: Import_1.Database = this.instances.get(Import_1.Database) as Import_1.Database;
+    this.notifyResolve(Import_1.Database, __neoValue);
     return __neoValue;
   }
   
@@ -210,6 +210,19 @@ class NeoContainer {
     const __neoCancel = this._ic?.cancel;
     if (__neoCancel !== undefined) throw __neoCancel.reason;
     return this._state === 'destroying';
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Clock_d2495e68", Import_0.Clock, "Database_6a5f898c", Import_1.Database, "Mailer_f136e359", Import_2.Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: NeoContainerSignal }): Promise<void> {
@@ -309,7 +322,7 @@ class NeoContainer {
     try {
       this._neoCheck();
       if (this._neoCheck()) return;
-      if (!this.overrides.has(Import_3.Database)) { try { const __neoValue = await this.$P(); this.instances.set(Import_3.Database, __neoValue); if (this._initRunning) this._initJournal.push(Import_3.Database); } catch (__neoThrown) { this._neoFailedAt ??= Import_3.Database; throw __neoThrown; } }
+      if (!this.overrides.has(Import_1.Database)) { try { const __neoValue = await this.$P(); this.instances.set(Import_1.Database, __neoValue); if (this._initRunning) this._initJournal.push(Import_1.Database); } catch (__neoThrown) { this._neoFailedAt ??= Import_1.Database; throw __neoThrown; } }
       if (this._neoCheck()) return;
       if (this._state === 'initializing') this._state = 'ready';
     } catch (__neoInitError) {
@@ -437,9 +450,11 @@ class NeoContainer {
     
     if (token === "Config_174af9b6") return this.$a();
     if (token === "Logger_e7269e99") return this.$b();
-    if (token === Import_1.Clock) return this.$c();
-    if (token === Import_3.Database) return this.$d();
+    if (token === Import_0.Clock) return this.$c();
+    if (token === Import_1.Database) return this.$d();
     if (token === Import_2.Mailer) return this.$e();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -483,7 +498,7 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     const __neoPending: unknown[] = [];
-    try { const __neoG = this._neoTake(__neoK = Import_3.Database, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
+    try { const __neoG = this._neoTake(__neoK = Import_1.Database, __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();

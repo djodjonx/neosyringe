@@ -1,10 +1,10 @@
 
-import * as Import_0 from '../../sources/nuxt-app-di-container/infrastructure/services/ConsoleLogger.ts';
-import * as Import_1 from '../../sources/nuxt-app-di-container/infrastructure/services/InMemoryEventBus.ts';
-import * as Import_2 from '../../sources/nuxt-app-di-container/infrastructure/repositories/InMemoryUserRepository.ts';
-import * as Import_3 from '../../sources/nuxt-app-di-container/domain/user/services/UserService.ts';
-import * as Import_4 from '../../sources/nuxt-app-di-container/infrastructure/repositories/InMemoryProductRepository.ts';
-import * as Import_5 from '../../sources/nuxt-app-di-container/domain/product/services/ProductService.ts';
+import * as Import_0 from '../../sources/nuxt-app-di-container/domain/user/services/UserService.ts';
+import * as Import_1 from '../../sources/nuxt-app-di-container/domain/product/services/ProductService.ts';
+import * as Import_2 from '../../sources/nuxt-app-di-container/infrastructure/services/ConsoleLogger.ts';
+import * as Import_3 from '../../sources/nuxt-app-di-container/infrastructure/services/InMemoryEventBus.ts';
+import * as Import_4 from '../../sources/nuxt-app-di-container/infrastructure/repositories/InMemoryUserRepository.ts';
+import * as Import_5 from '../../sources/nuxt-app-di-container/infrastructure/repositories/InMemoryProductRepository.ts';
 import * as Import_6 from '../../sources/nuxt-app-di-container/shared-kernel/services/RequestContext.ts';
 import * as Import_7 from '../../sources/nuxt-app-di-container/shared-kernel/services/OperationTracker.ts';
 
@@ -59,63 +59,63 @@ class NeoContainer {
 
   // -- Accessors --
   
-  private $a(): InstanceType<typeof Import_0.ConsoleLogger> {
-    let __neoValue: InstanceType<typeof Import_0.ConsoleLogger> = this.instances.get("ILogger_a9a566b9") as InstanceType<typeof Import_0.ConsoleLogger>;
+  private $a(): InstanceType<typeof Import_2.ConsoleLogger> {
+    let __neoValue: InstanceType<typeof Import_2.ConsoleLogger> = this.instances.get("ILogger_a9a566b9") as InstanceType<typeof Import_2.ConsoleLogger>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.ConsoleLogger();
+      __neoValue = new Import_2.ConsoleLogger();
       this.instances.set("ILogger_a9a566b9", __neoValue);
     }
     this.notifyResolve("ILogger_a9a566b9", __neoValue);
     return __neoValue;
   }
   
-  private $c(): InstanceType<typeof Import_1.InMemoryEventBus> {
-    let __neoValue: InstanceType<typeof Import_1.InMemoryEventBus> = this.instances.get("IEventBus_9a36c1c1") as InstanceType<typeof Import_1.InMemoryEventBus>;
+  private $c(): InstanceType<typeof Import_3.InMemoryEventBus> {
+    let __neoValue: InstanceType<typeof Import_3.InMemoryEventBus> = this.instances.get("IEventBus_9a36c1c1") as InstanceType<typeof Import_3.InMemoryEventBus>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_1.InMemoryEventBus(this.$a());
+      __neoValue = new Import_3.InMemoryEventBus(this.$a());
       this.instances.set("IEventBus_9a36c1c1", __neoValue);
     }
     this.notifyResolve("IEventBus_9a36c1c1", __neoValue);
     return __neoValue;
   }
   
-  private $b(): InstanceType<typeof Import_2.InMemoryUserRepository> {
-    let __neoValue: InstanceType<typeof Import_2.InMemoryUserRepository> = this.instances.get("IUserRepository_d853f2dc") as InstanceType<typeof Import_2.InMemoryUserRepository>;
+  private $b(): InstanceType<typeof Import_4.InMemoryUserRepository> {
+    let __neoValue: InstanceType<typeof Import_4.InMemoryUserRepository> = this.instances.get("IUserRepository_d853f2dc") as InstanceType<typeof Import_4.InMemoryUserRepository>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_2.InMemoryUserRepository();
+      __neoValue = new Import_4.InMemoryUserRepository();
       this.instances.set("IUserRepository_d853f2dc", __neoValue);
     }
     this.notifyResolve("IUserRepository_d853f2dc", __neoValue);
     return __neoValue;
   }
   
-  private $e(): InstanceType<typeof Import_3.UserService> {
-    let __neoValue: InstanceType<typeof Import_3.UserService> = this.instances.get(Import_3.UserService) as InstanceType<typeof Import_3.UserService>;
+  private $e(): InstanceType<typeof Import_0.UserService> {
+    let __neoValue: InstanceType<typeof Import_0.UserService> = this.instances.get(Import_0.UserService) as InstanceType<typeof Import_0.UserService>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_3.UserService(this.$b(), this.$a(), this.$c());
-      this.instances.set(Import_3.UserService, __neoValue);
+      __neoValue = new Import_0.UserService(this.$b(), this.$a(), this.$c());
+      this.instances.set(Import_0.UserService, __neoValue);
     }
-    this.notifyResolve(Import_3.UserService, __neoValue);
+    this.notifyResolve(Import_0.UserService, __neoValue);
     return __neoValue;
   }
   
-  private $d(): InstanceType<typeof Import_4.InMemoryProductRepository> {
-    let __neoValue: InstanceType<typeof Import_4.InMemoryProductRepository> = this.instances.get("IProductRepository_ea157f44") as InstanceType<typeof Import_4.InMemoryProductRepository>;
+  private $d(): InstanceType<typeof Import_5.InMemoryProductRepository> {
+    let __neoValue: InstanceType<typeof Import_5.InMemoryProductRepository> = this.instances.get("IProductRepository_ea157f44") as InstanceType<typeof Import_5.InMemoryProductRepository>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_4.InMemoryProductRepository();
+      __neoValue = new Import_5.InMemoryProductRepository();
       this.instances.set("IProductRepository_ea157f44", __neoValue);
     }
     this.notifyResolve("IProductRepository_ea157f44", __neoValue);
     return __neoValue;
   }
   
-  private $f(): InstanceType<typeof Import_5.ProductService> {
-    let __neoValue: InstanceType<typeof Import_5.ProductService> = this.instances.get(Import_5.ProductService) as InstanceType<typeof Import_5.ProductService>;
+  private $f(): InstanceType<typeof Import_1.ProductService> {
+    let __neoValue: InstanceType<typeof Import_1.ProductService> = this.instances.get(Import_1.ProductService) as InstanceType<typeof Import_1.ProductService>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_5.ProductService(this.$d(), this.$a());
-      this.instances.set(Import_5.ProductService, __neoValue);
+      __neoValue = new Import_1.ProductService(this.$d(), this.$a());
+      this.instances.set(Import_1.ProductService, __neoValue);
     }
-    this.notifyResolve(Import_5.ProductService, __neoValue);
+    this.notifyResolve(Import_1.ProductService, __neoValue);
     return __neoValue;
   }
   
@@ -144,6 +144,19 @@ class NeoContainer {
     error.code = code;
     if (arguments.length >= 3) error.cause = cause;
     return error;
+  }
+
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["UserService_93edaaa2", Import_0.UserService, "ProductService_8a6f4717", Import_1.ProductService];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
   }
 
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
@@ -217,11 +230,13 @@ class NeoContainer {
     if (token === "ILogger_a9a566b9") return this.$a();
     if (token === "IEventBus_9a36c1c1") return this.$c();
     if (token === "IUserRepository_d853f2dc") return this.$b();
-    if (token === Import_3.UserService) return this.$e();
+    if (token === Import_0.UserService) return this.$e();
     if (token === "IProductRepository_ea157f44") return this.$d();
-    if (token === Import_5.ProductService) return this.$f();
+    if (token === Import_1.ProductService) return this.$f();
     if (token === "IRequestContext_db6325a4") return this.$g();
     if (token === "IOperationTracker_a427de83") return this.$h();
+    const __neoPrimary = NeoContainer.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 

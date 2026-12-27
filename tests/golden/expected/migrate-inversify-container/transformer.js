@@ -169,6 +169,19 @@ class NeoContainer_ff7ea28a380c35735ed9def8 {
         const __neoNative = globalThis.AbortController;
         return NeoContainer_ff7ea28a380c35735ed9def8.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_ff7ea28a380c35735ed9def8.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["ReportService_fc791a98", ReportService, "HealthService_c0a9da32", HealthService, "DatabaseConnection_8697d2ae", DatabaseConnection];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_ff7ea28a380c35735ed9def8.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -229,6 +242,9 @@ class NeoContainer_ff7ea28a380c35735ed9def8 {
             return this.$b();
         if (token === HealthService)
             return this.$c();
+        const __neoPrimary = NeoContainer_ff7ea28a380c35735ed9def8.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {

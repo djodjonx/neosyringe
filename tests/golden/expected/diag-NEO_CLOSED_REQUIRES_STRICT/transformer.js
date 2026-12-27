@@ -77,6 +77,7 @@ class NeoContainer_33d1343ed225014fc32c2d5d {
             const __neoSingle = new Set();
             const __neoMulti = new Set();
             __neoSingle.add(Only);
+            __neoSingle.add("Only_01cea668");
             __neoSets = [__neoSingle, __neoMulti];
             if (!__neoSingle.has(undefined) && !__neoMulti.has(undefined))
                 NeoContainer_33d1343ed225014fc32c2d5d.__neoRootSets = __neoSets;
@@ -89,6 +90,19 @@ class NeoContainer_33d1343ed225014fc32c2d5d {
         const error = new Error('NEO_ROOT_NOT_EXPORTED: [' + this.name + '] token is not an exported root');
         error.code = 'NEO_ROOT_NOT_EXPORTED';
         throw error;
+    }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_33d1343ed225014fc32c2d5d.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Only_01cea668", Only];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_33d1343ed225014fc32c2d5d.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
     }
     initialize(options) {
         if (this._touchClosed(false))
@@ -141,6 +155,9 @@ class NeoContainer_33d1343ed225014fc32c2d5d {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === Only)
             return this.$a();
+        const __neoPrimary = NeoContainer_33d1343ed225014fc32c2d5d.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this.resolve(__neoPrimary);
         throw new NeoServiceNotFoundError_33d1343ed225014fc32c2d5d(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

@@ -309,7 +309,7 @@ export function generateResolveAllMethod(context: EmitContext): string {
   const { graph, getImport, hasAsync, closed, reconfigurable, parents } = context;
   const tokenType = context.manyNames.token;
   const spelled = otherSpelledTokens(graph, getImport, context.getForeignImport).filter((token) => graph.multiNodes?.has(token.id));
-  const forwards = forwardingLines(spelled, hasAsync || closed ? '_resolveAllInternal' : 'resolveAll');
+  const forwards = forwardingLines(spelled, hasAsync || closed ? '_resolveAllInternal' : 'resolveAll', context.className);
   const tail = `${forwards === '' ? '' : `${forwards.trimStart()}\n    `}${legacyResolveAll(true, parents)}`;
   const open = parentOpenCheck(hasAsync, false, reconfigurable, parents);
   const bound = boundGuard(graph, 'resolveAll()');
@@ -413,10 +413,16 @@ interface SingleAccessor {
   builtInPlace: boolean;
   honourOverrides: boolean;
   stored: string;
-  /** A sync class of a slotted table: the read and the store in one expression, `(read) ?? __neoSet(...)`. */
+  /** A sync class of a slotted table: the read and the store in one expression, `(read) ?? $$(...)`. */
   fused?: string;
   formatToken: string;
 }
+
+/**
+ * Registrations from which a sync class built in place is read and stored in one expression. A smaller container keeps the
+ * block that reads line by line, the one docs/guide/how-it-works.md shows: a few lines have nothing to save.
+ */
+const FUSED_FROM = 16;
 
 /**
  * The `_get_` accessor of open mode: the read of `_direct_` and the resolve event in one method. An override answers
@@ -431,14 +437,19 @@ function singleAccessor(a: SingleAccessor): string {
     }
     `
     : '';
+  // The one expression of a fused read is told to the listeners as it is returned: the accessor names its token once more, not twice.
+  if (a.fused !== undefined && !a.transient && !a.asyncSingleton) {
+    return `
+  private ${a.name}(): ${a.returns} {
+    ${mock}return this.notifyResolve(${a.tokenKey}, ${a.fused});
+  }`;
+  }
   const read = a.transient
     ? `const __neoValue: ${a.returns} = ${a.created};`
     : a.asyncSingleton
       ? `if (!this.instances.has(${a.tokenKey})) throw new ${realm('Error')}('async singleton is not prepared: ' + ${a.formatToken}(${a.tokenKey}));
     const __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};`
-      : a.fused !== undefined
-        ? `const __neoValue: ${a.returns} = ${a.fused};`
-        : a.builtInPlace
+      : a.builtInPlace
         ? `let __neoValue: ${a.returns} = this.instances.get(${a.tokenKey})${a.asType};
     if (__neoValue === undefined) {
       __neoValue = ${a.created};
@@ -546,11 +557,14 @@ export function generateDirectAccessors(
     const mockType = types.accessor === undefined ? '' : `<${types.accessor}>`;
     // A class built in place is an object, never `undefined`: one read of the cache tells a hit from a miss.
     const builtInPlace = inlined.has(tokenId) && !transient && !asyncSingleton;
-    // A class of a slotted table is an object, never `undefined`: the read, the build and the store are one expression.
+    // A class of a slotted table, or one built in place in a container of `FUSED_FROM` registrations, is an object, never
+    // `undefined`: the read, the build and the store are one expression. A borrowed one is marked as it is stored, which the
+    // shared store does not do.
     const fusedOf = (created: string): string | undefined => {
-      if (!slots.has(tokenId) || transient || asyncSingleton) return undefined;
+      const fusable = slots.has(tokenId) || (builtInPlace && graph.nodes.size >= FUSED_FROM);
+      if (!fusable || transient || asyncSingleton || isBorrowedInstance(node.service)) return undefined;
       const read = `this.instances.get(${tokenKey})`;
-      return `${asType === '' ? read : `(${read}${asType})`} ?? ${className}.__neoSet(this, ${tokenKey}, ${created})`;
+      return `${asType === '' ? read : `(${read}${asType})`} ?? ${className}.$$(this, ${tokenKey}, ${created})`;
     };
     if (single) {
       const created = inlined.get(tokenId) ?? `this.${factoryId}()`;
@@ -724,7 +738,7 @@ export function generateDirectResolveAll(
   const listed = new Set(internalIds), internalLists = readersFor(listed);
   const internalMethod = `${listOverload('private', '_resolveAllInternal')}
     ${open}
-    ${readFor(internalLists, '__neoLists')}${forwardingLines(spelled.filter((token) => listed.has(token.id)), '_resolveAllInternal')}
+    ${readFor(internalLists, '__neoLists')}${forwardingLines(spelled.filter((token) => listed.has(token.id)), '_resolveAllInternal', className)}
     ${tail}
   }`;
   if (!closed) {
@@ -742,7 +756,7 @@ export function generateDirectResolveAll(
     publicMethod: `${listOverload('public', 'resolveAll', tokenType)}
     ${guard}this._assertRoot(token, true);
     ${open}
-    ${readFor(publicLists, '__neoRootLists')}${forwardingLines(spelled.filter((token) => graph.publicMultiRoots?.includes(token.id)), 'resolveAll')}
+    ${readFor(publicLists, '__neoRootLists')}${forwardingLines(spelled.filter((token) => graph.publicMultiRoots?.includes(token.id)), 'resolveAll', className)}
     ${tail}
   }`,
     internalMethod,

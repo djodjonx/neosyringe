@@ -128,6 +128,19 @@ class NeoContainer_0787056126fe12d103db8114 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_0787056126fe12d103db8114.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["UserService_93edaaa2", UserService, "ProductService_8a6f4717", ProductService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_0787056126fe12d103db8114.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -197,6 +210,9 @@ class NeoContainer_0787056126fe12d103db8114 {
             return this.$g();
         if (token === "IOperationTracker_a427de83")
             return this.$h();
+        const __neoPrimary = NeoContainer_0787056126fe12d103db8114.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_0787056126fe12d103db8114(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {

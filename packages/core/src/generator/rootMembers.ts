@@ -3,7 +3,7 @@ import { exportedRootIds } from '../model/exportedRoots';
 import { FILL_CHUNK_MAX } from './dispatchEmitter';
 import type { GetImport } from './emitContext';
 import { realm } from './fragments';
-import { isOtherKey, otherSpelledTokens, resolveTokenKey } from './tokenKeys';
+import { isOtherKey, otherSpelledTokens, resolveTokenKey, secondKeyMember } from './tokenKeys';
 
 /** The exported root sets of a closed container and the guard that reads them. */
 
@@ -62,7 +62,8 @@ ${fill.members}
     error.code = 'NEO_ROOT_NOT_EXPORTED';
     throw error;
   }` : '';
-  return { rootFields, assertRootMethod };
+  const secondKeys = secondKeyMember(otherSpelledTokens(graph, getImport, getForeignImport), className);
+  return { rootFields, assertRootMethod: `${assertRootMethod}${secondKeys}` };
 }
 
 /**

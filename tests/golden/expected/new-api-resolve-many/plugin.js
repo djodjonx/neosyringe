@@ -167,6 +167,19 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
     return NeoContainer_26e2621b2fb9a27f60064907.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() {}, removeEventListener() {} };
   }
 
+  protected static __neoKeys?: Map<unknown, unknown>;
+
+  protected static __neoKey(token: unknown): unknown {
+    let __neoKeys = NeoContainer_26e2621b2fb9a27f60064907.__neoKeys;
+    if (__neoKeys === undefined) {
+      const __neoList: unknown[] = ["Mailer_991d2b82", Mailer];
+      __neoKeys = new Map<unknown, unknown>();
+      for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2) __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+      if (!__neoList.includes(undefined)) NeoContainer_26e2621b2fb9a27f60064907.__neoKeys = __neoKeys;
+    }
+    return __neoKeys.get(token);
+  }
+
   public initialize(options?: { readonly signal?: { readonly aborted: boolean; readonly reason?: unknown } }): Promise<void> {
     if (this._touchClosed(false)) return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
     if (this._failure !== undefined) return Promise.reject(this._failure);
@@ -238,6 +251,8 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
     if (token === Mailer) return this.$a();
     if (token === "Clock_6ae24581") return this.$b();
     if (token === "PropertyToken:Mailer.retries_29b58b1f") return this.$c();
+    const __neoPrimary = NeoContainer_26e2621b2fb9a27f60064907.__neoKey(token);
+    if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError_26e2621b2fb9a27f60064907(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
   }
 

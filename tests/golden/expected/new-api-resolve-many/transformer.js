@@ -137,6 +137,19 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
         const __neoNative = globalThis.AbortController;
         return NeoContainer_26e2621b2fb9a27f60064907.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_26e2621b2fb9a27f60064907.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["Mailer_991d2b82", Mailer];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_26e2621b2fb9a27f60064907.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -196,6 +209,9 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
             return this.$b();
         if (token === "PropertyToken:Mailer.retries_29b58b1f")
             return this.$c();
+        const __neoPrimary = NeoContainer_26e2621b2fb9a27f60064907.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         throw new NeoServiceNotFoundError_26e2621b2fb9a27f60064907(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {

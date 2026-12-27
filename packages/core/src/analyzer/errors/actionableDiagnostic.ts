@@ -89,7 +89,11 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     const fix = parameterHint(input);
     if (fix !== undefined) return fix;
     const { token, chain, reason } = input;
-    if (reason === 'other-spelling') return UNNAMED_CLASS_HINT;
+    if (reason === 'other-spelling') {
+      return input.className === undefined
+        ? UNNAMED_CLASS_HINT
+        : `Write the class ${input.className} here, export it as a value from its module, or register it in this container.`;
+    }
     const consumer = chain?.[0];
     const where = consumer === undefined ? 'this container' : `the same container as '${consumer}'`;
     const missing = reason === 'type-arguments'

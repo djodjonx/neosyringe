@@ -241,6 +241,19 @@ class NeoContainer_f9aa558b1eb3814ce4bfc030 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_f9aa558b1eb3814ce4bfc030.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["UserService_1ebdcf94", UserService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_f9aa558b1eb3814ce4bfc030.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -297,6 +310,9 @@ class NeoContainer_f9aa558b1eb3814ce4bfc030 {
         this._assertParents();
         if (token === UserService)
             return this.$a();
+        const __neoPrimary = NeoContainer_f9aa558b1eb3814ce4bfc030.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
@@ -452,6 +468,19 @@ class NeoContainer_d03b044a1dbe284651c443f4 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_d03b044a1dbe284651c443f4.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["OrderService_56c83bd2", OrderService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_d03b044a1dbe284651c443f4.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -508,6 +537,9 @@ class NeoContainer_d03b044a1dbe284651c443f4 {
         this._assertParents();
         if (token === OrderService)
             return this.$a();
+        const __neoPrimary = NeoContainer_d03b044a1dbe284651c443f4.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
@@ -806,6 +838,19 @@ class NeoContainer_a71e7b64e5db603226cfd391 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_a71e7b64e5db603226cfd391.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["UserService_1ebdcf94", UserService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_a71e7b64e5db603226cfd391.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -862,6 +907,9 @@ class NeoContainer_a71e7b64e5db603226cfd391 {
         this._assertParents();
         if (token === UserService)
             return this.$a();
+        const __neoPrimary = NeoContainer_a71e7b64e5db603226cfd391.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
@@ -1017,6 +1065,19 @@ class NeoContainer_c1c63a43a230ac8e32b629b1 {
             error.cause = cause;
         return error;
     }
+    static __neoKeys;
+    static __neoKey(token) {
+        let __neoKeys = NeoContainer_c1c63a43a230ac8e32b629b1.__neoKeys;
+        if (__neoKeys === undefined) {
+            const __neoList = ["OrderService_56c83bd2", OrderService, "UserService_1ebdcf94", UserService];
+            __neoKeys = new Map();
+            for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
+                __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
+            if (!__neoList.includes(undefined))
+                NeoContainer_c1c63a43a230ac8e32b629b1.__neoKeys = __neoKeys;
+        }
+        return __neoKeys.get(token);
+    }
     initialize(options) {
         if (this._touchClosed(false))
             return Promise.reject(this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed'));
@@ -1073,6 +1134,9 @@ class NeoContainer_c1c63a43a230ac8e32b629b1 {
         this._assertParents();
         if (token === OrderService)
             return this.$a();
+        const __neoPrimary = NeoContainer_c1c63a43a230ac8e32b629b1.__neoKey(token);
+        if (__neoPrimary !== undefined)
+            return this._resolveInternal(__neoPrimary);
         if (this.legacy) {
             for (const legacyContainer of this.legacy) {
                 try {
