@@ -89,6 +89,44 @@ export class TokenResolver implements ITokenResolver {
   }
 
   /**
+   * Every token the parent container provides, single and multi: the ones its partials register at any depth, its parents',
+   * and the declared tokens of an old container. A closed parent gives its exported roots only.
+   */
+  resolveParentTokens(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): Set<TokenId> {
+    const found = new Set<TokenId>(config.legacyParentTokens);
+    const lookup = this.lookupOf(allConfigs);
+    const parent = config.useContainerRef ? this.parentOf(config, lookup) : undefined;
+    if (parent) this.collectProvided(parent, lookup, found, new Set([config.containerKey ?? config.name]));
+    return found;
+  }
+
+  private collectProvided(config: ConfigGraph, lookup: ConfigLookup, found: Set<TokenId>, visited: Set<string>): void {
+    const identity = config.containerKey ?? config.name;
+    if (visited.has(identity)) return;
+    visited.add(identity);
+
+    const closed = config.optimizationMode === 'closed';
+    const exported = new Set<TokenId>([...(config.publicRoots ?? []), ...(config.publicMultiRoots ?? [])]);
+    for (const source of this.foldedInto(config, lookup, new Set())) {
+      for (const tokenId of [...source.localInjections.keys(), ...(source.multiInjections?.keys() ?? [])]) {
+        if (!closed || exported.has(tokenId)) found.add(tokenId);
+      }
+    }
+    if (closed) return;
+    for (const tokenId of config.legacyParentTokens ?? []) found.add(tokenId);
+    const parent = config.useContainerRef ? this.parentOf(config, lookup) : undefined;
+    if (parent) this.collectProvided(parent, lookup, found, visited);
+  }
+
+  /** A config and every partial folded into it, nested ones included. */
+  private foldedInto(config: ConfigGraph, lookup: ConfigLookup, seen: Set<ConfigGraph>): Set<ConfigGraph> {
+    if (seen.has(config)) return seen;
+    seen.add(config);
+    for (const partial of this.partialsOf(config, lookup)) this.foldedInto(partial, lookup, seen);
+    return seen;
+  }
+
+  /**
    * A closed parent copies its exported roots and nothing else, so its own parent is not followed
    * (ParentContainerResolver.copyClosedParent). An open parent gives every multi token it holds.
    */

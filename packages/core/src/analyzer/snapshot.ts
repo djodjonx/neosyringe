@@ -129,14 +129,18 @@ function siteOf(syntax: Syntax, error: AnalysisError | LocatedError): string {
   return `${syntax.fileNameOf(error.sourceFile)}:${syntax.spanOf(error.node).start}`;
 }
 
-/** One diagnostic per file, registration and captured token, and per refused import, when errors are listed together. */
+/**
+ * One diagnostic per file, registration and captured token, per refused import, and per duplicate registration of a partial,
+ * when errors are listed together.
+ */
 export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: Syntax, errors: readonly E[]): E[] {
   const seen = new Set<string>();
   const kept: E[] = [];
   for (const error of errors) {
     // A refused import is one error too, however many configurations name it, as is a factory context call of a partial.
     const contextSpelling = error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.context?.reason === 'other-spelling';
-    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import' && !contextSpelling) {
+    const partialDuplicate = error.code === 'NEO_DUPLICATE_PROVIDER' && error.neededBy !== undefined;
+    if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import' && !contextSpelling && !partialDuplicate) {
       kept.push(error);
       continue;
     }
@@ -185,7 +189,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
   const missingDeps = new MissingDependencyValidator(syntax, dependencyAnalyzer, checker, context, spelled);
   const tokenResolver = new TokenResolver();
   const validator = new CompositeValidator([
-    new DuplicateValidator(errorFormatter),
+    new DuplicateValidator(errorFormatter, syntax),
     new TypeValidator(syntax, checker, errorFormatter, tokens, table),
     missingDeps,
     new CycleValidator(dependencyAnalyzer),

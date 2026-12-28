@@ -4,9 +4,11 @@
  */
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Analyzer, fixHintOfError } from '../../packages/core/src/analyzer/index';
 import { executeFixture } from './helpers/execute-fixture';
 import { closeView, openProgramView, projectOf } from './helpers/program-view';
+
+// The built analyzer, as the built plugin reads it.
+const { Analyzer, fixHintOfError } = await import('../../packages/core/dist/analyzer/index.mjs' as string) as typeof import('@djodjonx/neosyringe-core/analyzer');
 
 const FILE = path.join(process.cwd(), 'tests/e2e/fixtures/t00-program.ts');
 const TSCONFIG = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.json');
@@ -61,18 +63,21 @@ function atMarks(source: string, refusal: Omit<Refusal, 'start' | 'line'>): Refu
   return found;
 }
 
+/** The fix names an interface token by its interface. */
+const named = (token: string): string => token.replace(/^useInterface<(.*)>\(\)$/, '$1');
+
 const inPartial = (source: string, partial: string, token = 'A'): Refusal[] => atMarks(source, {
   code: 'NEO_DUPLICATE_PROVIDER',
   message: `Duplicate registration: '${token}' is already registered in partial '${partial}'.`,
   reason: undefined,
-  fix: `Keep one declaration of '${token}': remove the duplicate.`,
+  fix: `Keep one declaration of '${named(token)}': remove the duplicate.`,
 });
 
 const inParent = (source: string, token = 'A'): Refusal[] => atMarks(source, {
   code: 'NEO_DUPLICATE_PROVIDER',
   message: `Duplicate registration: '${token}' is already registered in parent container 'k'.`,
   reason: 'parent-override',
-  fix: `Remove the duplicate registration of '${token}', or add scoped: true to override the token of the parent.`,
+  fix: `Remove the duplicate registration of '${named(token)}', or add scoped: true to override the token of the parent.`,
 });
 
 /** The check gives exactly `expected`, and the build stops with the same message. */

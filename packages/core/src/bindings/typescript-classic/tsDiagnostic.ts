@@ -42,8 +42,9 @@ function withStableCode(error: AnalysisError): string {
  * The stable NEO_ code travels in the message. Severity is never changed.
  * The dependency chain and the fix of the shared `ActionableDiagnostic` are the related information of the diagnostic,
  * as the same two lines the CLI prints.
- * `imported` is the file of an import that names no module, when the diagnostic is asked for another file: the diagnostic is
- * then drawn on the registration that needs the import, and the import is its first related information.
+ * `imported` is the file of an import that names no module, or of a duplicate registration of a partial, when the diagnostic is
+ * asked for another file: the diagnostic is then drawn on `neededBy` (the registration that needs the import, or the element of
+ * `extends` that brings the duplicate), and the import or the duplicate is its first related information.
  */
 export function toTsDiagnostic(
   ts: typeof import('typescript'),
@@ -59,7 +60,12 @@ export function toTsDiagnostic(
   ));
   const importLine = imported === undefined
     ? []
-    : [{ file: imported, start: error.origin.start, length: error.origin.length, messageText: 'This import names no module.' }];
+    : [{
+      file: imported,
+      start: error.origin.start,
+      length: error.origin.length,
+      messageText: error.type === 'duplicate' ? 'The duplicate registration is here.' : 'This import names no module.',
+    }];
   const relatedInformation = [...importLine, ...lines].map((line) => ({ ...line, category: ts.DiagnosticCategory.Message, code }));
   return {
     file: sourceFile,

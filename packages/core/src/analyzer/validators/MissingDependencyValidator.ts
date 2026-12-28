@@ -22,7 +22,7 @@ import {
 } from '../collectors/resolutionUsages';
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
-import { inheritedDuplicates } from './DuplicateValidator';
+import { refusedDuplicates } from './partialDuplicates';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
 import {
@@ -336,7 +336,7 @@ export class MissingDependencyValidator implements IValidator {
    */
   private mixedSpellingErrors(config: ConfigGraph, { allConfigs, inheritedTokens }: ValidationContext): LocatedError[] {
     // The one rule for a token that is already reported: `DuplicateValidator` says these, so they are not said twice.
-    const duplicates = inheritedDuplicates(config, inheritedTokens ?? new Map());
+    const duplicates = refusedDuplicates(this.syntax, config, { allConfigs, inheritedTokens });
     const reported = new Set<TokenId>(duplicates.map(({ info }) => info.definition.tokenId));
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
     const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
