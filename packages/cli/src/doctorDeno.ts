@@ -8,14 +8,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { satisfies, SUPPORTED_TYPESCRIPT } from '@djodjonx/neosyringe-core/context';
-import type { DoctorCheck } from './doctor';
+
+/** A check of `doctor`, written here too: `doctor.ts` imports this module, so this one does not import it back. */
+interface DenoCheck {
+  readonly id: string;
+  readonly status: 'ok' | 'error' | 'unknown';
+  readonly message: string;
+  readonly remedy?: string;
+}
 
 export interface DenoChecks {
-  readonly typescript: DoctorCheck;
+  readonly typescript: DenoCheck;
   /** The locked TypeScript is outside the range: the tsconfig is then not read with it. */
   readonly outside: boolean;
-  readonly packages: DoctorCheck;
-  readonly exports: DoctorCheck;
+  readonly packages: DenoCheck;
+  readonly exports: DenoCheck;
 }
 
 const CONFIGS = ['deno.json', 'deno.jsonc'];
@@ -129,15 +136,15 @@ function resolvedOf(cwd: string, configPath: string): Resolved | string {
   return { lock, asked: new Set(requests.flatMap((request) => npmName(request) ?? [])), complete: imports !== undefined, versions };
 }
 
-function unknown(id: string, reason: string): DoctorCheck {
+function unknown(id: string, reason: string): DenoCheck {
   return { id, status: 'unknown', message: `${reason}: what Deno resolved is not proven.` };
 }
 
-function typescriptCheck(resolved: Resolved): { typescript: DoctorCheck; outside: boolean } {
+function typescriptCheck(resolved: Resolved): { typescript: DenoCheck; outside: boolean } {
   const { lock, asked, complete } = resolved;
   const id = 'typescript';
   if (!asked.has(id)) {
-    const typescript: DoctorCheck = complete
+    const typescript: DenoCheck = complete
       ? { id, status: 'error', message: `typescript is not asked for by this project: neither its imports nor ${lock} name it.`, remedy: ADD_TYPESCRIPT }
       : unknown(id, 'the import map cannot be read');
     return { typescript, outside: false };
@@ -155,7 +162,7 @@ function typescriptCheck(resolved: Resolved): { typescript: DoctorCheck; outside
   return { typescript: unknown(id, `${found}: doctor cannot tell that the one loaded is in the range ${RANGE}`), outside: false };
 }
 
-function packagesCheck(resolved: Resolved, names: readonly string[]): DoctorCheck {
+function packagesCheck(resolved: Resolved, names: readonly string[]): DenoCheck {
   const { lock, asked, complete, versions } = resolved;
   const id = 'neosyringe-packages';
   const wanted = names.filter((name) => asked.has(name));
@@ -174,7 +181,7 @@ export function checkDenoProject(cwd: string, project: string | undefined, names
   const configPath = denoConfigOf(cwd, project);
   if (configPath === undefined || hasNodeModules(cwd, path.dirname(configPath))) return undefined;
   const resolved = resolvedOf(cwd, configPath);
-  const exports: DoctorCheck = { id: 'package-exports', status: 'unknown', message: 'the packages of a Deno project are in the cache of Deno: their export targets were not checked.' };
+  const exports: DenoCheck = { id: 'package-exports', status: 'unknown', message: 'the packages of a Deno project are in the cache of Deno: their export targets were not checked.' };
   if (typeof resolved === 'string') {
     return { typescript: unknown('typescript', resolved), outside: false, packages: unknown('neosyringe-packages', resolved), exports };
   }
