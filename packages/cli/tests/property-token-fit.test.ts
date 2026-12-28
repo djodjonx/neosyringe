@@ -25,8 +25,8 @@ describe('a property token on the command line', () => {
 
     const ran = spawnSync(process.execPath, [cli, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
 
-    const report = JSON.parse(ran.stdout) as { errors: Array<{ code?: string; file: string; line: number; message: string }> };
-    expect(report.errors.map(({ code, file, line, message }) => [code, file, line, message])).toEqual([
+    const report = JSON.parse(ran.stdout) as { errors: Array<{ type: string; file: string; line: number; message: string }> };
+    expect(report.errors.map(({ type, file, line, message }) => [type, file, line, message])).toEqual([
       [
         'type-mismatch',
         'src/container.ts',

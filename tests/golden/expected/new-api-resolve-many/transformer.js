@@ -15,24 +15,28 @@ function __neoSharedInstallAsyncDispose(ctor) {
     return ctor;
 }
 class Mailer {
+    retries;
+    constructor(retries) {
+        this.retries = retries;
+    }
     send(to) {
         return `mail to ${to}`;
     }
 }
 const clock = "Clock_6ae24581";
 const retries = "PropertyToken:Mailer.retries_29b58b1f";
-class NeoServiceNotFoundError_26e2621b2fb9a27f60064907 extends Error {
+class NeoServiceNotFoundError_6d3f85488097259262f68fc2 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_26e2621b2fb9a27f60064907 {
+class NeoContainer_6d3f85488097259262f68fc2 {
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_26e2621b2fb9a27f60064907.__neoNoOverrides;
-    resolveListeners = NeoContainer_26e2621b2fb9a27f60064907.__neoNoListeners;
+    overrides = NeoContainer_6d3f85488097259262f68fc2.__neoNoOverrides;
+    resolveListeners = NeoContainer_6d3f85488097259262f68fc2.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -46,16 +50,6 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
     _destroyWork;
     // -- Factories --
     $O() {
-        const userFactory = () => ({ now: () => 1700 });
-        const __neoResult = userFactory();
-        if (__neoResult instanceof Promise) {
-            const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "Clock" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>');
-            __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
-            throw __neoRefused;
-        }
-        return __neoResult;
-    }
-    $P() {
         const userFactory = () => 3;
         const __neoResult = userFactory();
         if (__neoResult instanceof Promise) {
@@ -65,36 +59,46 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
         }
         return __neoResult;
     }
+    $P() {
+        const userFactory = () => ({ now: () => 1700 });
+        const __neoResult = userFactory();
+        if (__neoResult instanceof Promise) {
+            const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "Clock" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>');
+            __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
+            throw __neoRefused;
+        }
+        return __neoResult;
+    }
     // -- Accessors --
     $a() {
+        let __neoValue;
+        if (this.instances.has("PropertyToken:Mailer.retries_29b58b1f"))
+            __neoValue = this.instances.get("PropertyToken:Mailer.retries_29b58b1f");
+        else {
+            __neoValue = this.$O();
+            this.instances.set("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
+        }
+        this.notifyResolve("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
+        return __neoValue;
+    }
+    $b() {
         let __neoValue = this.instances.get(Mailer);
         if (__neoValue === undefined) {
-            __neoValue = new Mailer();
+            __neoValue = new Mailer(this.$a());
             this.instances.set(Mailer, __neoValue);
         }
         this.notifyResolve(Mailer, __neoValue);
         return __neoValue;
     }
-    $b() {
+    $c() {
         let __neoValue;
         if (this.instances.has("Clock_6ae24581"))
             __neoValue = this.instances.get("Clock_6ae24581");
         else {
-            __neoValue = this.$O();
+            __neoValue = this.$P();
             this.instances.set("Clock_6ae24581", __neoValue);
         }
         this.notifyResolve("Clock_6ae24581", __neoValue);
-        return __neoValue;
-    }
-    $c() {
-        let __neoValue;
-        if (this.instances.has("PropertyToken:Mailer.retries_29b58b1f"))
-            __neoValue = this.instances.get("PropertyToken:Mailer.retries_29b58b1f");
-        else {
-            __neoValue = this.$P();
-            this.instances.set("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
-        }
-        this.notifyResolve("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
         return __neoValue;
     }
     constructor(name = 'NeoContainer') {
@@ -135,18 +139,18 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
     static __neoIdleSignal;
     _neoSignal() {
         const __neoNative = globalThis.AbortController;
-        return NeoContainer_26e2621b2fb9a27f60064907.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
+        return NeoContainer_6d3f85488097259262f68fc2.__neoIdleSignal ??= __neoNative !== undefined ? new __neoNative().signal : { aborted: false, addEventListener() { }, removeEventListener() { } };
     }
     static __neoKeys;
     static __neoKey(token) {
-        let __neoKeys = NeoContainer_26e2621b2fb9a27f60064907.__neoKeys;
+        let __neoKeys = NeoContainer_6d3f85488097259262f68fc2.__neoKeys;
         if (__neoKeys === undefined) {
             const __neoList = ["Mailer_991d2b82", Mailer];
             __neoKeys = new Map();
             for (let __neoI = 0; __neoI < __neoList.length; __neoI += 2)
                 __neoKeys.set(__neoList[__neoI], __neoList[__neoI + 1]);
             if (!__neoList.includes(undefined))
-                NeoContainer_26e2621b2fb9a27f60064907.__neoKeys = __neoKeys;
+                NeoContainer_6d3f85488097259262f68fc2.__neoKeys = __neoKeys;
         }
         return __neoKeys.get(token);
     }
@@ -166,7 +170,7 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_26e2621b2fb9a27f60064907(this.name);
+        return new NeoContainer_6d3f85488097259262f68fc2(this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -178,7 +182,7 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_26e2621b2fb9a27f60064907.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_6d3f85488097259262f68fc2.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -203,16 +207,16 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
             throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
         if (this._touchClosed(false))
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
-        if (token === Mailer)
-            return this.$a();
-        if (token === "Clock_6ae24581")
-            return this.$b();
         if (token === "PropertyToken:Mailer.retries_29b58b1f")
+            return this.$a();
+        if (token === Mailer)
+            return this.$b();
+        if (token === "Clock_6ae24581")
             return this.$c();
-        const __neoPrimary = NeoContainer_26e2621b2fb9a27f60064907.__neoKey(token);
+        const __neoPrimary = NeoContainer_6d3f85488097259262f68fc2.__neoKey(token);
         if (__neoPrimary !== undefined)
             return this._resolveInternal(__neoPrimary);
-        throw new NeoServiceNotFoundError_26e2621b2fb9a27f60064907(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        throw new NeoServiceNotFoundError_6d3f85488097259262f68fc2(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     async destroy() {
         if (this._destroyWork)
@@ -236,7 +240,7 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
         let __neoK;
         const __neoPending = [];
         try {
-            const __neoG = this._neoTake(__neoK = "PropertyToken:Mailer.retries_29b58b1f", __neoSeen);
+            const __neoG = this._neoTake(__neoK = "Clock_6ae24581", __neoSeen);
             if (__neoG !== __neoSeen) {
                 const __neoD = this._neoDisposer(__neoG);
                 if (__neoD) {
@@ -250,7 +254,7 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
             this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK);
         }
         try {
-            const __neoG = this._neoTake(__neoK = "Clock_6ae24581", __neoSeen);
+            const __neoG = this._neoTake(__neoK = "PropertyToken:Mailer.retries_29b58b1f", __neoSeen);
             if (__neoG !== __neoSeen) {
                 const __neoD = this._neoDisposer(__neoG);
                 if (__neoD) {
@@ -324,7 +328,7 @@ class NeoContainer_26e2621b2fb9a27f60064907 {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const container = /* @__PURE__ */ new (NeoContainer_26e2621b2fb9a27f60064907.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_26e2621b2fb9a27f60064907))("ResolveManyApp");
+export const container = /* @__PURE__ */ new (NeoContainer_6d3f85488097259262f68fc2.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_6d3f85488097259262f68fc2))("ResolveManyApp");
 // #endregion container
 export async function run() {
     // #region resolve-many
