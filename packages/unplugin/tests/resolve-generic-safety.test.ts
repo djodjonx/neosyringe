@@ -28,32 +28,39 @@ function check(profile: 'full' | 'minimal', closed: boolean, invalid: boolean, c
     const badClass = target.resolve<Date>(Logger);
     const badInterface = target.resolve<Date>(clock);
     const badProperty = target.resolve<Date>(count);
-    const badAllClass = target.resolveAll<Date>(Logger);
-    const badAllInterface = target.resolveAll<Date>(clock);
-    const badAllProperty = target.resolveAll<Date>(count);
+    const badAllClass = target.resolveAll<Date>(Plugin);
+    const badAllInterface = target.resolveAll<Date>(tick);
+    const badAllProperty = target.resolveAll<Date>(size);
   ` : `
     const logger: Logger = target.resolve<Logger>(Logger);
     const now: number = target.resolve(clock).now();
     const value: number = target.resolve<number>(count);
-    const loggers: Logger[] = target.resolveAll<Logger>(Logger);
-    const clocks: Clock[] = target.resolveAll(clock);
-    const counts: number[] = target.resolveAll(count);
+    const plugins: Plugin[] = target.resolveAll<Plugin>(Plugin);
+    const ticks: Tick[] = target.resolveAll(tick);
+    const sizes: number[] = target.resolveAll(size);
   `;
   writeFileSync(file, `
     import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
     export class Logger { log(): string { return 'ok'; } }
     export interface Clock { now(): number; }
+    export class Plugin { run(): void {} }
+    export interface Tick { at(): number; }
     export class Consumer { readonly ready = true; }
     const clock = useInterface<Clock>();
     const count = useProperty<number>(Logger, 'count');
+    const tick = useInterface<Tick>();
+    const size = useProperty<number>(Logger, 'size');
     const container = defineBuilderConfig({
       name: 'GenericSafety', runtime: { profile: '${profile}' },
-      ${closed ? 'optimization: { mode: "closed", roots: [Logger, clock, count, Consumer, { all: Logger }, { all: clock }, { all: count }] },' : ''}
+      ${closed ? 'optimization: { mode: "closed", roots: [Logger, clock, count, Consumer, { all: Plugin }, { all: tick }, { all: size }] },' : ''}
       injections: [
         { token: Logger },
         { token: clock, useValue: { now: () => 1 } },
         { token: count, useFactory: true, dependencies: [], provider: () => 2 },
-        { token: Consumer, useFactory: true, dependencies: [Logger, clock, count], provider: (ctx) => {
+        { token: Plugin, multi: true },
+        { token: tick, useValue: { at: () => 1 }, multi: true },
+        { token: size, useFactory: true, dependencies: [], provider: () => 3, multi: true },
+        { token: Consumer, useFactory: true, dependencies: [Logger, clock, count, { all: Plugin }, { all: tick }, { all: size }], provider: (ctx) => {
           ${context ? `const target = ctx; ${calls}` : ''}
           return new Consumer();
         } },
