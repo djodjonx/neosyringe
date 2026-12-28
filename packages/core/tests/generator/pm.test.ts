@@ -20,6 +20,7 @@ interface Options {
 
 /**
  * `kernel` owns Clock, `app` builds Rep around it, `leaf` builds Top around Rep, `side` is a second child of kernel.
+ * `under` is a second child of `app`: its service reads nothing of `app`.
  * `probe.log` gets the name of each disposed instance; a disposer of `probe.saved[1]`'s name throws `probe.fail`.
  * The factory of Rep waits for `probe.saved[0]` in an async cell, then reads Clock.
  */
@@ -38,6 +39,7 @@ export class Clock { constructor(readonly id: string) {} dispose(): void { end('
 export class Rep { constructor(readonly clock: Clock, readonly owner: string) {} dispose(): void | Promise<void> { return ended(this.owner); } }
 export class Top { constructor(readonly rep: Rep) {} dispose(): void | Promise<void> { return ended('Top'); } }
 export class Other { constructor(readonly id: string) {} }
+export class Own {}
 const ended = ${ended};
 interface Zone { id: string }
 interface Tenant { id: string }
@@ -64,6 +66,11 @@ export const leaf = defineBuilderConfig({
   name: 'Leaf',
   useContainer: app,
   injections: [{ token: Top, useFactory: true, dependencies: [Rep], provider: ${a}(context) => new Top(context.resolve(Rep)) }],
+});
+export const under = defineBuilderConfig({
+  name: 'Under',
+  useContainer: app,
+  injections: [{ token: Own, useFactory: true, dependencies: [], provider: ${a}() => new Own() }],
 });
 export const side = defineBuilderConfig({
   name: 'Side',
@@ -239,16 +246,20 @@ describe.each(CELLS.map((cell) => ({ cell, name: label(cell) })))('#584 $name', 
       built.probe.fail = new Error('rep boom');
       let caught: unknown;
       await override(kernel, token('Clock'), mock('fake')).catch((error: unknown) => { caught = error; });
-      const flat = (error: unknown): unknown[] => (error instanceof AggregateError ? error.errors.flatMap(flat) : [error]);
-      expect(flat(caught)).toEqual([built.probe.fail]);
+      expect(caught instanceof AggregateError ? caught.errors : caught).toEqual([built.probe.fail]);
       built.probe.fail = undefined;
       expect(built.probe.log).toEqual(expect.arrayContaining(['Top', 'Rep', 'SideRep', 'Clock']));
       await ready(kernel, side);
       expect(readKey(one(kernel, token('Clock')), 'id')).toBe('fake');
       expect(seen(side)).toBe('fake');
       expect(codeOf(() => one(app, token('Rep')))).toBe('NEO_CONTAINER_FAILED');
+      // The failed `app` is skipped by the next call, its child `under` is not. An async `under` cannot initialize
+      // again (it initializes `app` first): only a sync cell can read it.
+      const under = cell.timing === 'sync' ? built.box('under') : undefined;
+      const held = under && one(under, token('Own'));
       expect(await rejectionOf(clear(kernel))).toBeUndefined();
       await ready(kernel, side);
+      if (under) expect(one(under, token('Own'))).not.toBe(held);
       expect(seen(side)).toBe('real-2');
       expect(codeOf(() => one(app, token('Rep')))).toBe('NEO_CONTAINER_FAILED');
     });
