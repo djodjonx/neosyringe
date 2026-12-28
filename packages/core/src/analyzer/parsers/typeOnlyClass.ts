@@ -12,6 +12,9 @@ export interface TypeOnlyRefusal<R> {
   context: { reason: 'type-only-class' };
 }
 
+/** Objects entered one inside the other before the read stops. */
+const MAX_OBJECT_DEPTH = 20;
+
 /**
  * #582: the class a registration names (token, provider, dependency) by a name that holds no value: a link of the way to
  * the class is imported or re-exported as a type only. Generated code cannot read such a name. `N` is the compiler's
@@ -27,10 +30,9 @@ export class TypeOnlyClasses<N extends NodeRef> {
 
   /** The refusal of `written`, `undefined` when it names a value or a token that is no class. */
   refusal<R>(written: N, registration: R, sourceFile: SourceFileRef): TypeOnlyRefusal<R> | undefined {
-    const held = this.heldBy(written);
-    if (this.names.namesNoClass(held)) return undefined;
-    // The written name too: it may be the type-only import of a const, and a class expression ends the way on no name.
-    const name = this.typeOnlyName(held) ?? this.typeOnlyName(this.names.unwrap(written));
+    const links = this.names.links(written);
+    if (this.names.namesNoClass(links[links.length - 1]!)) return undefined;
+    const name = this.typeOnlyLink(links, 0);
     if (name === undefined) return undefined;
     return {
       type: 'unsupported',
@@ -42,22 +44,29 @@ export class TypeOnlyClasses<N extends NodeRef> {
     };
   }
 
-  /** The last expression the value of `node` comes from: a const that holds a class, also a member of an object. */
-  private heldBy(node: N): N {
-    return this.names.unwrap(this.names.follow(node) ?? node);
+  /** The name of the link nearest to the class that reads through a type-only import or export. */
+  private typeOnlyLink(links: readonly N[], depth: number): string | undefined {
+    for (let at = links.length - 1; at >= 0; at--) {
+      const name = this.typeOnlyName(links[at]!, depth);
+      if (name !== undefined) return name;
+    }
+    return undefined;
   }
 
-  /** The name `node` reads through a type-only import or export, `undefined` when it reads a value. */
-  private typeOnlyName(node: N): string | undefined {
+  /**
+   * The name `node` reads through a type-only import or export, `undefined` when it reads a value. `depth` counts the
+   * objects already entered: an object may lead back to the member that reads it.
+   */
+  private typeOnlyName(node: N, depth: number): string | undefined {
     if (this.syntax.is(node, 'Identifier')) return this.isTypeOnly(this.semantics.symbolAt(node)) ? this.syntax.textOf(node) : undefined;
-    const member = this.names.member(node);
+    const member = depth < MAX_OBJECT_DEPTH ? this.names.member(node) : undefined;
     if (member === undefined) return undefined;
     if (member.shorthand && this.isTypeOnly(member.shorthand)) return this.semantics.nameOf(member.shorthand);
-    // A member of a namespace: the export that gives the member, or the namespace import, also held by a const.
-    const holder = this.heldBy(member.object);
+    // The export that gives a member of a namespace, then every link of the object, the namespace import included.
+    const objects = this.names.links(member.object);
     const typeOnly = this.isTypeOnly(this.semantics.symbolAt(node))
-      || this.typeOnlyName(member.object) !== undefined
-      || (this.syntax.is(holder, 'Identifier') && (this.isTypeOnly(this.semantics.symbolAt(holder)) || this.isTypeOnlyMember(holder, member.name)));
+      || this.typeOnlyLink(objects, depth + 1) !== undefined
+      || objects.some((object) => this.syntax.is(object, 'Identifier') && this.isTypeOnlyMember(object, member.name));
     return typeOnly ? this.syntax.textOf(node) : undefined;
   }
 

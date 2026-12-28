@@ -31,14 +31,13 @@ export function namesClass(service: TokenResolverService, tokenId: TokenId): boo
 
 /** What the expressions of the compiler answer about the names a value is read by. */
 export interface NameReads<N> {
-  /** `resolveToInitializer`. */
-  follow(node: N): N | undefined;
-  unwrap(node: N): N;
+  /** Every expression the value of `node` comes through, `node` first and each unwrapped: the way of `resolveToInitializer`. */
+  links(node: N): N[];
   /** A `useInterface<T>()` or `useProperty<T>()` call: a token of no class. */
   namesNoClass(node: N): boolean;
   /**
    * The object a member read reads, the name, and the symbol it gives when the object writes it in shorthand
-   * (`T.A` of `const T = { A }`): `follow` stops before it on a class, which has no initializer.
+   * (`T.A` of `const T = { A }`): the way stops before it on a class, which has no initializer.
    */
   member(node: N): { object: N; name: string; shorthand: SymbolRef | undefined } | undefined;
 }
@@ -185,11 +184,19 @@ export class TokenResolverService {
     return expr;
   }
 
-  /** The reads of a name that the rule of type-only classes takes. Beside the class: the public one takes no member for them. */
+  /** The reads of a name that the rule of type-only classes takes. A static, so the public `ClassicTokenResolver` does not list it. */
   static nameReads(service: TokenResolverService): NameReads<ts.Expression> {
     return {
-      follow: (node) => service.resolveToInitializer(node),
-      unwrap: (node) => service.unwrap(node),
+      links: (node) => {
+        const links = [service.unwrap(node)];
+        // Bounded as the way itself is, so consts that copy each other end.
+        while (links.length <= TokenResolverService.MAX_ALIAS_CHAIN_DEPTH) {
+          const next = service.step(links[links.length - 1]!, 0);
+          if (!next) break;
+          links.push(service.unwrap(next));
+        }
+        return links;
+      },
       namesNoClass: (node) => service.isUseInterfaceCall(node) || service.isUsePropertyCall(node),
       member: (node) => {
         const isAccess = isKind(service.syntax, node, 'PropertyAccessExpression') || isKind(service.syntax, node, 'ElementAccessExpression');
@@ -212,14 +219,18 @@ export class TokenResolverService {
     const expr = this.unwrap(node);
     if (this.syntax.is(expr, 'CallExpression')) return expr;
 
-    let next: ts.Expression | undefined;
-    if (isKind(this.syntax, expr, 'Identifier')) {
-      next = this.resolveIdentifierToInitializer(expr);
-    } else if (isKind(this.syntax, expr, 'PropertyAccessExpression') || isKind(this.syntax, expr, 'ElementAccessExpression')) {
-      next = this.resolveMemberToInitializer(expr, depth);
-    }
+    const next = this.step(expr, depth);
     if (!next) return undefined;
     return this.follow(next, depth + 1) ?? next;
+  }
+
+  /** One link of the way of {@link follow}: what the name or the member `expr` holds. */
+  private step(expr: ts.Expression, depth: number): ts.Expression | undefined {
+    if (isKind(this.syntax, expr, 'Identifier')) return this.resolveIdentifierToInitializer(expr);
+    if (isKind(this.syntax, expr, 'PropertyAccessExpression') || isKind(this.syntax, expr, 'ElementAccessExpression')) {
+      return this.resolveMemberToInitializer(expr, depth);
+    }
+    return undefined;
   }
 
   /** The expression a declaration holds: a variable initializer or the value of `export default`. */
