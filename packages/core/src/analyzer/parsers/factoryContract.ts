@@ -364,10 +364,20 @@ export class FactoryContractReader {
     if (isKind(this.syntax, current, 'CallExpression')) return this.isConfigCallee(current);
     if (!this.syntax.is(current, 'Identifier')) return false;
     const symbol = this.semantics.symbolAt(current);
-    const decl = symbol ? declarationNodes(this.semantics, symbol)[0] : undefined;
-    const initializer = decl && this.syntax.is(decl, 'VariableDeclaration') ? child<ts.Expression>(this.syntax, decl, 'initializer') : undefined;
-    if (!initializer) return false;
-    return this.initializerIsConfigCall(initializer, depth + 1);
+    const held = symbol ? this.heldExpression(this.tokenResolverService.resolveSymbol(symbol)) : undefined;
+    if (!held) return false;
+    return this.initializerIsConfigCall(held, depth + 1);
+  }
+
+  /** What a symbol holds: the initializer of a variable, or the value of `export default`. Built declarations hold neither. */
+  private heldExpression(symbol: SymbolRef): ts.Expression | undefined {
+    const decl = declarationNodes(this.semantics, symbol)[0];
+    if (!decl) return undefined;
+    if (this.syntax.is(decl, 'VariableDeclaration')) return child<ts.Expression>(this.syntax, decl, 'initializer');
+    if (this.syntax.is(decl, 'ExportAssignment') && !this.syntax.hasFact(decl, 'isExportEquals')) {
+      return expressionOf(this.syntax, decl);
+    }
+    return undefined;
   }
 
   private bodyOf(fn: ts.ArrowFunction | ts.FunctionExpression): ts.Node {

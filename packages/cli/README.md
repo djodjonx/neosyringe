@@ -1,6 +1,6 @@
 # @djodjonx/neosyringe-cli
 
-CLI validator for NeoSyringe dependency graphs. A minor version can refuse code that the previous one accepted; a patch version does not.
+CLI validator for NeoSyringe dependency graphs. A minor version can refuse code that the previous one accepted; a patch version does not. A factory that resolves from a container imported from another file fails the check: `NEO_UNDECLARED_FACTORY_DEP`.
 
 ## Usage
 

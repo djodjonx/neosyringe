@@ -15,6 +15,12 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # A token, a provider or a factory dependency that names a class imported as a type only fails the build:
 # NEO_TOKEN_UNSUPPORTED, type-only-class. This covers import type and a barrel that says export type.
 # Import the class as a value. When a module exports it as a type only, export it as a value there.
+
+# A factory that calls resolve, resolveAll or resolveMany on a container imported from another file
+# fails the build, as on a container of its own file: NEO_UNDECLARED_FACTORY_DEP, captured-container.
+# Resolve through the factory context and list the token in dependencies. If another container
+# registers it, make that container the parent (useContainer) on the builder, or on the builder that
+# extends a partial.
 ```
 
 ## 0.6 → 0.7

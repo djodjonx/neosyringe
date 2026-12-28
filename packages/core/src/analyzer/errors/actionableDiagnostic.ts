@@ -182,7 +182,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
       ? UNNAMED_CLASS_HINT
       : reason === 'undeclared-token'
       ? `Add ${token ?? 'the token'} to dependencies, or { all: ${token ?? 'the token'} } for resolveAll.`
-      : 'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
+      : 'Resolve through the factory context and list the token in dependencies. If another container registers it, make that container the parent (useContainer) on the builder, or on the builder that extends a partial. Do not call resolve on a captured container.',
   NEO_FACTORY_CONTEXT_EXPIRED: () =>
     'Use the factory context only while the factory runs: resolve what you need before it returns.',
   NEO_FACTORY_RETURNED_PROMISE: () =>

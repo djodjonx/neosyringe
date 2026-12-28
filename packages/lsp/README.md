@@ -1,6 +1,6 @@
 # @djodjonx/neosyringe-lsp
 
-TypeScript Language Service Plugin for NeoSyringe. Provides the same analysis as the build in your IDE, on each TypeScript program update. No latency is promised. A minor version can refuse code that the previous one accepted; a patch version does not. A class that a registration names by a name imported as a type only is reported at the registration: `NEO_TOKEN_UNSUPPORTED`, reason `type-only-class`.
+TypeScript Language Service Plugin for NeoSyringe. Provides the same analysis as the build in your IDE, on each TypeScript program update. No latency is promised. A minor version can refuse code that the previous one accepted; a patch version does not. A class that a registration names by a name imported as a type only is reported at the registration: `NEO_TOKEN_UNSUPPORTED`, reason `type-only-class`. A factory that resolves from a container imported from another file is reported too: `NEO_UNDECLARED_FACTORY_DEP`.
 
 Each diagnostic carries the stable `NEO_*` code in its message, and the dependency chain and the targeted fix as related information (`Dependency chain: A -> B`, `Fix: ...`), the same lines the CLI prints. Whether an editor shows related information is up to the editor.
 
