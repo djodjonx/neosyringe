@@ -5,8 +5,8 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **core:** a test override in either spelling of a class reaches every consumer (MG-60)
-* **core:** a class token is answered from the reads of its container (MG-59)
+* **core:** [MG-60] a test override in either spelling of a class reaches every consumer
+* **core:** [MG-59] a class token is answered from the reads of its container
 
 ### Features
 
@@ -15,8 +15,8 @@
 
 ### Bug Fixes
 
-* **core:** a class token is answered from the reads of its container (MG-59) ([976be9e](https://github.com/djodjonx/neosyringe/commit/976be9e247352310799fe6f24e49f757a931585c))
-* **core:** a test override in either spelling of a class reaches every consumer (MG-60) ([35f7aac](https://github.com/djodjonx/neosyringe/commit/35f7aac91d48a5a9a8ac7f7f27fdcc37c79d3e92))
+* **core:** [MG-59] a class token is answered from the reads of its container ([976be9e](https://github.com/djodjonx/neosyringe/commit/976be9e247352310799fe6f24e49f757a931585c))
+* **core:** [MG-60] a test override in either spelling of a class reaches every consumer ([35f7aac](https://github.com/djodjonx/neosyringe/commit/35f7aac91d48a5a9a8ac7f7f27fdcc37c79d3e92))
 * **core:** answer a class token in both spellings in the built program ([2515d11](https://github.com/djodjonx/neosyringe/commit/2515d11e872b2b1af99aa0bbede2b02733d2946d))
 * **core:** answer both spellings of a class with default type arguments ([2fee827](https://github.com/djodjonx/neosyringe/commit/2fee827b48a7abd005e8e543b0319cdd76e50f9f))
 
