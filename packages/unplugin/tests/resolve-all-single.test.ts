@@ -61,6 +61,31 @@ describe('a list read of a token registered without multi in a build', { timeout
     expect(message).toContain(`${CODE}: factory 'Use' takes { all: Thing } in dependencies, and 'Thing' is registered without multi: true; the list is empty`);
   });
 
+  it('a mixed registration only the build sees says its fix', async () => {
+    const add = "Fix: Add multi: true to every registration of 'Thing' that lacks it.";
+    const replace = "Fix: Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.";
+    const head = `${HEAD.replace('defineBuilderConfig', 'defineBuilderConfig, definePartialConfig')}class Other extends Thing {}\n`;
+    const part = (name: string, injections: string): string => `const ${name} = definePartialConfig({ injections: [${injections}] });\n`;
+    const over = (parts: string, names: string, own = ''): string =>
+      `${head}${parts}export const box = defineBuilderConfig({ extends: [${names}], injections: [${own}] });\n`;
+    const multi = '{ token: Thing, multi: true }';
+    const alias = '{ token: Thing, useExisting: Other }';
+    const twoParts = (first: string, second: string, own = ''): string => over(part('one', first) + part('two', second), 'one, two', own);
+    const cases = {
+      builderPlain: [over(part('one', multi), 'one', PLAIN), add],
+      builderAlias: [over(part('one', multi), 'one', `{ token: Other }, ${alias}`), replace],
+      multiThenPlain: [twoParts(multi, PLAIN), add],
+      plainThenMulti: [twoParts(PLAIN, multi), add],
+      multiThenAlias: [twoParts(multi, alias, '{ token: Other }'), replace],
+      aliasThenMulti: [twoParts(alias, multi, '{ token: Other }'), replace],
+    } as const;
+    for (const [name, [main, fix]] of Object.entries(cases)) {
+      const message = await refusal(project(main));
+      expect(message, name).toContain("Token 'Thing' is registered both with and without 'multi: true'.");
+      expect(message, name).toContain(fix);
+    }
+  });
+
   it('refused, then the fix builds', async () => {
     const cases = {
       call: {
