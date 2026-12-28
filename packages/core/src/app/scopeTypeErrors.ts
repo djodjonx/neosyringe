@@ -15,9 +15,9 @@ export interface ScopeTypeError extends CompilerError {
 export interface ScopeTypes {
   readonly errors: readonly ScopeTypeError[];
   /**
-   * By file name: the text of the file with each `@ts-expect-error` the source program uses on a scope call turned into
-   * `@ts-ignore`, at the same length, so every offset stays. The rewritten program has no error there, so the directive would be
-   * reported as unused. A file with no such directive is not listed.
+   * By file name: the text of the file with each `@ts-expect-error` the source program uses on a scope call turned into the
+   * directive that accepts a line with or without an error, at the same length, so every offset stays. The rewritten program has
+   * no error there, so the first one would be reported as unused. A file with no such directive is not listed.
    */
   readonly ignored: ReadonlyMap<string, string>;
 }
@@ -115,7 +115,7 @@ function factsOf(view: ProgramView, file: SourceFileRef): FileFacts {
 }
 
 /**
- * The text of a file with the directives the source program uses on a scope call turned into `@ts-ignore`, or `undefined` when
+ * The text of a file with the directives the source program uses on a scope call replaced, or `undefined` when
  * it has none. A directive is used when the compiler does not report it, and it covers the first line under it that is neither
  * blank nor a `//` comment.
  */
