@@ -1,7 +1,7 @@
 import type { Syntax } from '../../compiler';
 import { arrayElements, configObjectOf } from '../collectors/objectReaders';
 import { TokenResolver } from '../resolvers';
-import type { ConfigGraph, InheritedToken, InjectionInfo, LocatedError, TokenId, TokenSource } from '../types';
+import type { ConfigGraph, ErrorContext, InheritedToken, InjectionInfo, LocatedError, TokenId, TokenSource } from '../types';
 import type { ValidationContext } from './Validator';
 
 /** A registration the build reads for a builder, the config that writes it, and what brings it into the builder. */
@@ -12,6 +12,9 @@ interface Replayed {
   through?: number;
 }
 
+/** The cause of a token registered with and without `multi: true`, as the context of its diagnostic holds it. */
+export type MixedMulti = Pick<ErrorContext, 'reason' | 'useValue'>;
+
 /** A registration the build refuses, and what already provides its token. */
 export interface Duplicate {
   info: InjectionInfo;
@@ -19,7 +22,7 @@ export interface Duplicate {
   /** The element of the builder's `extends` that brings a registration of a partial: the editor shows the error there. */
   element?: LocatedError['node'];
   /** The builder reads the token both with and without `multi: true`: what the fix of the duplicate has to say. */
-  mixed?: 'mixed-multi' | 'mixed-multi-alias';
+  mixed?: MixedMulti;
 }
 
 /**
@@ -93,7 +96,8 @@ function mixedMultiOf(registrations: readonly Replayed[], token: TokenId): Dupli
   const own = registrations.filter(({ info }) => info.definition.tokenId === token);
   const plain = own.filter(({ info }) => !info.isMulti);
   if (plain.length === 0 || plain.length === own.length) return undefined;
-  return plain.some(({ info }) => info.definition.type === 'alias') ? 'mixed-multi-alias' : 'mixed-multi';
+  const is = (type: 'alias' | 'value'): boolean => plain.some(({ info }) => info.definition.type === type);
+  return { reason: is('alias') ? 'mixed-multi-alias' : 'mixed-multi', ...(is('value') ? { useValue: true as const } : {}) };
 }
 
 /**
