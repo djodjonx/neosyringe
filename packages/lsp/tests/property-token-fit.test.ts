@@ -3,7 +3,7 @@ import * as ts from 'typescript';
 import * as path from 'path';
 import init from '../src/index';
 
-// #580, A9: the editor reports the error of the build.
+// #580, A9 (MG-65): the editor reports the error of the build.
 
 const FILE = path.resolve('/tmp/lsp-property-token-fit.ts').replace(/\\/g, '/');
 

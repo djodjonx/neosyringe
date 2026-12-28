@@ -10,7 +10,7 @@ const root = captureRoot('type-only-class');
 const MODULES: Record<string, string> = {
   'k.ts': `
     export interface IA { id: string }
-    export class A implements IA { id = 'a' }
+    export class A implements IA { id = 'a'; constructor(readonly name?: string) {} }
     export class B extends A {}
     export class C implements IA { id = 'c' }
     export class D implements IA { id = 'd' }
@@ -139,7 +139,7 @@ describe('a class imported as a type only', () => {
       import type { C as TypeC, D as TypeD, F as TypeF } from './k';
       import { B, C, D, E, F } from './k';
       class Own { id = 'own' }
-      class Use { constructor(readonly size: number, readonly name: string) {} }
+      class Use { constructor(readonly size: string, readonly name: string) {} }
       const T = D;
       const S = { E };
       const size = useProperty<TypeF['id']>(Use, 'size');

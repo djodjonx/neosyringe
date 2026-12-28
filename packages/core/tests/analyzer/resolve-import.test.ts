@@ -55,7 +55,7 @@ function expectOnBoth(root: string, expected: readonly string[]): void {
 }
 
 const USE = "import { useInterface, useProperty } from '@djodjonx/neosyringe';";
-const K = 'export interface ILog {}\nexport class Cls {}\n';
+const K = 'export interface ILog {}\nexport class Cls { constructor(public name?: string, public other?: string) {} }\n';
 
 /** A file of token calls: its imports, then its statements. */
 const source = (...lines: readonly string[]): string => [USE, ...lines, ''].join('\n');

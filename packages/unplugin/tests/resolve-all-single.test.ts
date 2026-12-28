@@ -109,7 +109,7 @@ describe('a list read of a token registered without multi in a build', { timeout
     const head = `import { defineBuilderConfig, definePartialConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
 interface Port { id: string }
 const port = useInterface<Port>();
-class Use { constructor(readonly ids: number[]) {} }
+class Use { constructor(readonly ids: number[], readonly size?: number) {} }
 const size = useProperty<number>(Use, 'size');
 `;
     const replace = (name: string): string =>

@@ -46,10 +46,11 @@ function check(profile: 'full' | 'minimal', closed: boolean, invalid: boolean, c
     export class Plugin { run(): void {} }
     export interface Tick { at(): number; }
     export class Consumer { readonly ready = true; }
+    export class Settings { constructor(readonly count: number, readonly size: number) {} }
     const clock = useInterface<Clock>();
-    const count = useProperty<number>(Logger, 'count');
+    const count = useProperty<number>(Settings, 'count');
     const tick = useInterface<Tick>();
-    const size = useProperty<number>(Logger, 'size');
+    const size = useProperty<number>(Settings, 'size');
     const container = defineBuilderConfig({
       name: 'GenericSafety', runtime: { profile: '${profile}' },
       ${closed ? 'optimization: { mode: "closed", roots: [Logger, clock, count, Consumer, { all: Plugin }, { all: tick }, { all: size }] },' : ''}

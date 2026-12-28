@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { removeProjects, writeProject } from '../../core/tests/helpers/unresolvedProject';
 
-// #580, A1: the command line refuses a property token that does not fit its parameter. Needs `pnpm build`.
+// #580, A1 (MG-65): the command line refuses a property token that does not fit its parameter. Needs `pnpm build`.
 
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/index.mjs');
 

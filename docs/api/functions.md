@@ -150,6 +150,8 @@ function useProperty<T, C extends Constructor<unknown> = Constructor<unknown>>(
 
 Creates a token for a primitive constructor parameter.
 
+`paramName` is a parameter of the constructor the container calls, the one of the class or the inherited one, and `T` is assignable to its type. Else the check and the build fail with [`type-mismatch`](/api/errors#property-token-that-does-not-fit-its-parameter).
+
 | Name | Description |
 |------|-------------|
 | `T` | **Required.** The primitive type (`string`, `number`, `boolean`) |

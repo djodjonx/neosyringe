@@ -49,18 +49,6 @@ class NeoContainer {
 
   // -- Factories --
   
-  private create_Clock_6ae24581(): unknown {
-    const userFactory: () => unknown = () => ({ now: () => 1700 });
-    
-    const __neoResult = userFactory();
-      if (__neoResult instanceof Promise) {
-        const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "Clock" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
-        __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
-        throw __neoRefused;
-      }
-      return __neoResult;
-  }
-  
   private create_PropertyToken_Mailer_retries_29b58b1f(): unknown {
     const userFactory: () => unknown = () => 3;
     
@@ -72,13 +60,36 @@ class NeoContainer {
       }
       return __neoResult;
   }
+  
+  private create_Clock_6ae24581(): unknown {
+    const userFactory: () => unknown = () => ({ now: () => 1700 });
+    
+    const __neoResult = userFactory();
+      if (__neoResult instanceof Promise) {
+        const __neoRefused = new Error('NEO_FACTORY_RETURNED_PROMISE: factory ' + "Clock" + ' returned a promise, but the build does not flag it async: write the provider async or declare its return type Promise<T>') as Error & { code: string };
+        __neoRefused.code = 'NEO_FACTORY_RETURNED_PROMISE';
+        throw __neoRefused;
+      }
+      return __neoResult;
+  }
 
   // -- Accessors --
+  
+  private _get_PropertyToken_Mailer_retries_29b58b1f(): unknown {
+    let __neoValue: unknown;
+    if (this.instances.has("PropertyToken:Mailer.retries_29b58b1f")) __neoValue = this.instances.get("PropertyToken:Mailer.retries_29b58b1f");
+    else {
+      __neoValue = this.create_PropertyToken_Mailer_retries_29b58b1f();
+      this.instances.set("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
+    }
+    this.notifyResolve("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
+    return __neoValue;
+  }
   
   private _get_Mailer_991d2b82(): InstanceType<typeof Import_0.Mailer> {
     let __neoValue: InstanceType<typeof Import_0.Mailer> = this.instances.get(Import_0.Mailer) as InstanceType<typeof Import_0.Mailer>;
     if (__neoValue === undefined) {
-      __neoValue = new Import_0.Mailer();
+      __neoValue = new Import_0.Mailer(this._get_PropertyToken_Mailer_retries_29b58b1f() as ConstructorParameters<typeof Import_0.Mailer>[0]);
       this.instances.set(Import_0.Mailer, __neoValue);
     }
     this.notifyResolve(Import_0.Mailer, __neoValue);
@@ -93,17 +104,6 @@ class NeoContainer {
       this.instances.set("Clock_6ae24581", __neoValue);
     }
     this.notifyResolve("Clock_6ae24581", __neoValue);
-    return __neoValue;
-  }
-  
-  private _get_PropertyToken_Mailer_retries_29b58b1f(): unknown {
-    let __neoValue: unknown;
-    if (this.instances.has("PropertyToken:Mailer.retries_29b58b1f")) __neoValue = this.instances.get("PropertyToken:Mailer.retries_29b58b1f");
-    else {
-      __neoValue = this.create_PropertyToken_Mailer_retries_29b58b1f();
-      this.instances.set("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
-    }
-    this.notifyResolve("PropertyToken:Mailer.retries_29b58b1f", __neoValue);
     return __neoValue;
   }
 
@@ -226,9 +226,9 @@ class NeoContainer {
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
     
     
+    if (token === "PropertyToken:Mailer.retries_29b58b1f") return this._get_PropertyToken_Mailer_retries_29b58b1f();
     if (token === Import_0.Mailer) return this._get_Mailer_991d2b82();
     if (token === "Clock_6ae24581") return this._get_Clock_6ae24581();
-    if (token === "PropertyToken:Mailer.retries_29b58b1f") return this._get_PropertyToken_Mailer_retries_29b58b1f();
     const __neoPrimary = NeoContainer.__neoKey(token);
     if (__neoPrimary !== undefined) return this._resolveInternal(__neoPrimary);
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
@@ -259,8 +259,8 @@ class NeoContainer {
     const __neoLost: unknown[] = [];
     let __neoK: unknown;
     const __neoPending: unknown[] = [];
-    try { const __neoG = this._neoTake(__neoK = "PropertyToken:Mailer.retries_29b58b1f", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     try { const __neoG = this._neoTake(__neoK = "Clock_6ae24581", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
+    try { const __neoG = this._neoTake(__neoK = "PropertyToken:Mailer.retries_29b58b1f", __neoSeen); if (__neoG !== __neoSeen) { const __neoD = this._neoDisposer(__neoG); if (__neoD) { const __neoR = __neoD(); if (__neoR) this._neoPend(__neoR, __neoPending, __neoK); } } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }
     for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }
     this.instances.clear();
     this.overrides.clear();
@@ -322,7 +322,7 @@ class NeoContainer {
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return [{"token":"Mailer_991d2b82","dependencies":[]},{"token":"Clock_6ae24581","dependencies":[]},{"token":"PropertyToken:Mailer.retries_29b58b1f","dependencies":[]}];
+    return [{"token":"Mailer_991d2b82","dependencies":["PropertyToken:Mailer.retries_29b58b1f"]},{"token":"Clock_6ae24581","dependencies":[]},{"token":"PropertyToken:Mailer.retries_29b58b1f","dependencies":[]}];
   }
 }
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;

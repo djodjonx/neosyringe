@@ -15,6 +15,7 @@ import { child, children, parent as parentOf, textOfName } from '../shared/synta
 import { isKind } from '../shared/nodeKinds';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { closedModeDiagnostics, readInitialization, readOptimization, readRuntimeProfile, readScopeInputs, type OptimizationTarget } from '../parsers/ConfigParser';
+import { propertyTokenMisfit } from '../parsers/propertyTokenFit';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 import type { ProgramView, Semantics } from '../../compiler';
@@ -824,6 +825,7 @@ export class ConfigCollector implements IConfigCollector {
     readInitialization(this.syntax, configArg, optimization);
     readScopeInputs(this.syntax, configArg, optimization, {
       classify: (expr) => this.scopeInputTokenId(expr),
+      misfit: (expr) => propertyTokenMisfit(this.syntax, this.semantics, this.tokenResolverService.resolveToInitializer(expr) ?? expr),
       registered: this.registrationSites(config, configs, new Set()),
       table: this.table,
     });

@@ -13,6 +13,7 @@ import { ModuleExports } from '../shared/moduleExports';
 import { DisposableDetector, type DisposableFlags, type ParsedRegistrationType } from './disposableDetection';
 import { FactoryContractReader, type FactoryContract } from './factoryContract';
 import { TypeOnlyClasses } from './typeOnlyClass';
+import { propertyTokenMisfit, writtenType } from './propertyTokenFit';
 import { expressionOf, isFunctionLiteral, plainAssignment, sourceFileOf } from './syntaxReaders';
 
 export type { DisposableFlags, ParsedRegistrationType };
@@ -301,6 +302,8 @@ export class InjectionParser {
           sourceFile,
         };
       }
+      const misfit = propertyTokenMisfit(this.syntax, this.semantics, resolvedTokenNode);
+      if (misfit !== undefined) return { type: 'type-mismatch', message: misfit, node: obj, sourceFile };
       const propertyTypeError = valueNode
         ? this.checkPropertyValueType(resolvedTokenNode, valueNode, obj, sourceFile)
         : providerNode && this.checkPropertyProviderType(resolvedTokenNode, providerNode, obj, sourceFile);
@@ -667,13 +670,7 @@ export class InjectionParser {
 
   /** The `T` of `useProperty<T>(...)`, or null when it is not written or cannot be read. */
   private propertyTokenType(tokenCall: ts.CallExpression): TypeRef | null {
-    const typeArguments = children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments');
-    if (typeArguments.length === 0) return null;
-    try {
-      return this.semantics.typeFromTypeNode(typeArguments[0]);
-    } catch {
-      return null;
-    }
+    return writtenType(this.semantics, children<ts.TypeNode>(this.syntax, tokenCall, 'typeArguments')[0]);
   }
 
   /** Validates that a `useValue` is assignable to the T in useProperty<T>, as a factory result is. */

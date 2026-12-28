@@ -1013,6 +1013,29 @@ const apiUrl = useProperty<string>(ApiService, 'apiUrl');
 { token: apiUrl, useValue: 'http://localhost' }
 ```
 
+### Property token that does not fit its parameter
+
+```
+Type mismatch: useProperty<string>(Pricing, 'rate') does not fit parameter 'rate' of 'Pricing', which is 'number'. Write useProperty<number>(Pricing, 'rate'), or give the parameter a type that accepts 'string'.
+Type mismatch: 'Pricing' has no constructor parameter 'maxx'. Did you mean 'max'?
+```
+
+The check, the editor and every build report it as `type-mismatch`, at the registration or at the element of `scopeInputs`. The name is a parameter of the constructor the container calls: the one of the class, else the inherited one. A name no parameter is close to gives the list of the parameters.
+
+`T` must be assignable to the type of the parameter. A wider parameter accepts it (`string | number`, `unknown`, a base interface, a union of literals for one of them). An optional or defaulted parameter accepts `T | undefined`. A type that holds a type parameter nothing resolves is not compared, its name is. A class whose constructor the build cannot read (`Date`, a class that extends `Error`) is not compared.
+
+**Fix:** Give the token the type of the parameter, or correct the name.
+
+```typescript
+class Pricing { constructor(public rate: number, public max?: number) {} }
+
+// ❌
+{ token: useProperty<string>(Pricing, 'rate'), useValue: '0.2' }
+
+// ✅
+{ token: useProperty<number>(Pricing, 'rate'), useValue: 0.2 }
+```
+
 ### `useValue` with a class token
 
 ```
