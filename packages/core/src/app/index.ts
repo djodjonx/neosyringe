@@ -7,3 +7,5 @@ export { NEO_MARKER_NAMES } from '../analyzer/shared/markerProvenance';
 export { cloneGraph } from './cloneGraph';
 export { assertNoOverlappingContainerEdits, copiesToSegments } from './copies';
 export { blockingErrors, isResolutionUsageError } from './blockingErrors';
+export { checkScopeTypes } from './scopeTypeErrors';
+export type { ScopeTypeError, ScopeTypes } from './scopeTypeErrors';

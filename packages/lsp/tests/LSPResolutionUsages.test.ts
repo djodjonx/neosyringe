@@ -20,6 +20,7 @@ const TQ_DEF = path.join(ROOT, 'tq-def.ts');
 const TQ_OK = path.join(ROOT, 'tq-ok.ts');
 const TQ_BAD = path.join(ROOT, 'tq-bad.ts');
 const LIST = path.join(ROOT, 'list.ts');
+const SCOPE_VALUE = path.join(ROOT, 'scope-value.ts');
 
 const files = new Map<string, string>([
   [MAIN, `
@@ -101,6 +102,12 @@ const files = new Map<string, string>([
     export const containerL = defineBuilderConfig({ injections: [{ token: Plain }] });
     containerL.resolveAll(Plain);
   `],
+  [SCOPE_VALUE, `
+    import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+    interface Request { id: string }
+    export const requests = defineBuilderConfig({ scopeInputs: [useInterface<Request>()], injections: [] });
+    requests.createScope({ values: [{ token: useInterface<Request>(), useValue: { userId: 1 } }] });
+  `],
 ]);
 
 describe('LSP resolution usages', () => {
@@ -168,6 +175,12 @@ describe('LSP resolution usages', () => {
 
     expect(diagnostics.map((item) => [item.category, item.start])).toEqual([[ts.DiagnosticCategory.Error, files.get(LIST)!.indexOf('containerL.resolveAll')]]);
     expect(diagnostics[0]!.messageText).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plain' is registered without multi: true; the list is empty");
+  });
+
+  // #579: a build reads the compiler's errors of the source program inside a scope call. The editor shows that program already.
+  it('adds no diagnostic of its own to a wrong scope value the compiler reports', () => {
+    expect(program.getSemanticDiagnostics(program.getSourceFile(SCOPE_VALUE)).map((item) => item.code)).toEqual([2322]);
+    expect(neoDiagnostics(SCOPE_VALUE)).toEqual([]);
   });
 
   it('T06-F1 foreign Container type reports nothing', () => {

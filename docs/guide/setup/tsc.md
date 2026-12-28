@@ -70,6 +70,7 @@ The CLI, the bundler plugin, Vitest and the editor also work on the patched Type
 - Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so the output would move under `dist/src`.
 - A container error stops `tsc` with exit 1, and no file is written. Plugin 0.9.0 left stale files after the fix with `incremental`: delete the `.tsbuildinfo` once.
 - A container error stops `neosyringe-check build` with the report of `neosyringe-check`, and nothing is written.
+- A wrong scope value stops `tsc` and `neosyringe-check build`, as does a `resolve` on a container with `scopeInputs`: the error names your source line, and nothing is written. See [the rules](/api/container#on-the-program-the-plugin-rewrites).
 
 ## Next
 

@@ -8,7 +8,8 @@ import {
   UnsupportedContainerShapeError,
   type AnalysisError,
 } from '@djodjonx/neosyringe-core/analyzer';
-import { selectBinding } from '@djodjonx/neosyringe-core/context';
+import { checkScopeTypes, type ScopeTypes } from '@djodjonx/neosyringe-core/app';
+import { selectBinding, TSContext } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
@@ -134,16 +135,18 @@ export default function neoSyringeTransformer(
   // A program in which no file has a marker or a resolve call has nothing to analyse: it is returned as it came.
   const diagnostics: ts.Diagnostic[] = [];
   let canReachNeoSyringe = false;
+  const scopeTypes = scopeTypesOf(program);
   for (const sourceFile of analysisProgram.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
     if (textCallsResolve(sourceFile.text)) canReachNeoSyringe = true;
     if (!hasNeoSyringeMarkers(sourceFile.text, selected.binding)) continue;
     canReachNeoSyringe = true;
+    const id = sourceFile.fileName;
     let output: ReturnType<typeof runCompilationSession>;
     try {
       output = runCompilationSession({
-        code: sourceFile.text,
-        id: sourceFile.fileName,
+        code: scopeTypes().ignored.get(id) ?? sourceFile.text,
+        id,
         project,
         cwd: process.cwd(),
         emitDebugHelpers,
@@ -174,6 +177,8 @@ export default function neoSyringeTransformer(
     diagnostics.push(toTsDiagnostic(tsInstance, error, fileNamed(analysisProgram, error.origin.file)));
   }
 
+  if (canReachNeoSyringe) addScopeTypes(scopeTypes(), diagnostics, transformedSources);
+
   if (diagnostics.length > 0) {
     return withNeoDiagnostics(program, compilerOptions, diagnostics);
   }
@@ -183,6 +188,23 @@ export default function neoSyringeTransformer(
   }
 
   return programWithTransformedTexts({ program, compilerOptions, host }, tsInstance, transformedSources, sessionMaps);
+}
+
+/** The scope check of the program the compiler gave, made at the first ask: once a file of it can reach NeoSyringe. */
+function scopeTypesOf(program: ts.Program): () => ScopeTypes {
+  let made: ScopeTypes | undefined;
+  return () => (made ??= checkScopeTypes(TSContext.view(program)));
+}
+
+/**
+ * The errors of the source program inside its scope calls are listed: the rewritten program has other types there. A file whose
+ * only change is an accepted `@ts-expect-error` is given to the compiler too.
+ */
+function addScopeTypes(scopes: ScopeTypes, diagnostics: ts.Diagnostic[], transformedSources: Map<string, string>): void {
+  diagnostics.push(...scopes.errors.map((error) => error.source as ts.Diagnostic));
+  for (const [name, text] of scopes.ignored) {
+    if (!transformedSources.has(name)) transformedSources.set(name, text);
+  }
 }
 
 /**

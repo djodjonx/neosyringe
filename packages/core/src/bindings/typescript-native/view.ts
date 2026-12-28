@@ -1,8 +1,9 @@
 import { CompilerProcessError, CompilerViewClosedError, recordProgram, type ModuleResolution, type NodeRef, type ProgramView, type SourceFileRef } from '../../compiler';
+import type { CompilerError } from '../../compiler/view';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
 import { MissingCompilerPartError, processOr } from './process';
-import type { NativeCompiler, NativeNode, NativeProgram } from './api';
+import type { NativeCompiler, NativeDiagnostic, NativeNode, NativeProgram } from './api';
 import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
 
@@ -27,6 +28,14 @@ export interface ViewOwner {
   died?(cause: Error): void;
   /** The client lacks a part the view reads: the owner ends its process before the view throws. */
   refused?(): void;
+}
+
+/** A diagnostic with the messages the compiler puts under its head message, each with its own chain. */
+type Chained = NativeDiagnostic & { readonly messageChain?: readonly Chained[] };
+
+/** The lines of a message chain, two more spaces at each level. */
+function chainLines(chain: readonly Chained[] | undefined, indent: string): string[] {
+  return (chain ?? []).flatMap((link) => [`${indent}${link.text}`, ...chainLines(link.messageChain, `${indent}  `)]);
 }
 
 /**
@@ -71,17 +80,22 @@ export function createView(
     const resolved = program.getResolvedModuleFromModuleSpecifier(specifier as NativeNode, fileName);
     return resolved?.resolvedFileName === undefined ? 'unresolved' : 'resolved';
   };
+  const compilerErrors = (file: SourceFileRef): readonly CompilerError[] =>
+    (program.getSemanticDiagnostics?.(syntax.fileNameOf(file)) ?? []).flatMap((diagnostic) => {
+      const { startPosition, code, text, messageChain }: Chained = diagnostic;
+      if (startPosition === undefined) return [];
+      const { line, character } = startPosition;
+      return [{ line, character, code, text, chain: chainLines(messageChain, '  '), source: diagnostic }];
+    });
   const compilerFailure = (specifier: NodeRef): string | undefined => {
-    if (program.getSemanticDiagnostics === undefined) return undefined;
-    const sourceFile = syntax.sourceFileOf(specifier);
-    const { line, character } = syntax.positionOf(sourceFile, syntax.spanOf(specifier).start);
-    return program
-      .getSemanticDiagnostics(syntax.fileNameOf(sourceFile))
-      .find(({ startPosition }) => startPosition?.line === line && startPosition.character === character)?.text;
+    const file = syntax.sourceFileOf(specifier);
+    const { line, character } = syntax.positionOf(file, syntax.spanOf(specifier).start);
+    return compilerErrors(file).find((error) => error.line === line && error.character === character)?.text;
   };
   const files = guarded(
     {
       compilerFailure,
+      compilerErrors,
       sourceFiles,
       ...(owner.whole ? { projectFiles } : {}),
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
