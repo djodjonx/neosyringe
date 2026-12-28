@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "sources": [
+    "sources/setup-shared-tokens-app-main/main.ts"
+  ],
+  "names": [],
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,SAAS,eAAe,aAAa,KAAK,SAAS,OAAO,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE/D,OAAO,MAAM,2KAEX;;AAEF,UAAU,QAAQ,aAAa,KAAK,OAAO",
+  "sourcesContent": [
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport { ConsoleLogger, LoggerToken, type Logger } from '@acme/tokens';\n\nexport const container = defineBuilderConfig({\n  injections: [{ token: useInterface<Logger>(), provider: ConsoleLogger }]\n});\n\ncontainer.resolve(LoggerToken).log('shared token');\n"
+  ]
+}
