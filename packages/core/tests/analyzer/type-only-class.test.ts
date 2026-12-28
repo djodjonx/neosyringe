@@ -65,6 +65,9 @@ const MIDDLE: Record<string, readonly [before: string, name: string, read: strin
   'shorthand of a const of a type-only object': ["import type { O } from './val';\nconst P = O;", 'P.A', 'P.A'],
 };
 
+/** `const c0 = A; const c1 = c0; …` up to `c20`: the longest way `resolveToInitializer` reads to the class. */
+const LONGEST = `${TYPE}\n${Array.from({ length: 21 }, (_, at) => `const c${at} = ${at === 0 ? 'A' : `c${at - 1}`};`).join('\n')}`;
+
 describe('a class imported as a type only', () => {
   it('A1 token', () => {
     assertRefused({
@@ -74,6 +77,7 @@ describe('a class imported as a type only', () => {
       'imported const': ["import { T } from './held';", '{ token: T }', 'A'],
       'object member': [`${TYPE}\nconst T = { x: A };`, '{ token: T.x }', 'A'],
       'shorthand member': [`${TYPE}\nconst T = { A };`, '{ token: T.A }', 'A'],
+      'longest chain of consts': [LONGEST, '{ token: c20 }', 'A'],
       'useExisting token': [`${TYPE}\nimport { B } from './k';\n`, '{ token: A, useExisting: B }', 'A'],
       'factory token': [TYPE, "{ token: A, useFactory: true, dependencies: [], provider: () => ({ id: 'x' }) }", 'A'],
     });
@@ -92,6 +96,7 @@ describe('a class imported as a type only', () => {
       direct: [before, '{ token: port, provider: A }', 'A'],
       const: [`${before}const T = A;`, '{ token: port, provider: T }', 'A'],
       'shorthand member': [`${before}const T = { A };`, '{ token: port, provider: T.A }', 'A'],
+      'longest chain of consts': [`${PORT}${LONGEST}`, '{ token: port, provider: c20 }', 'A'],
     });
     for (const [label, [middle, name, read]] of Object.entries(MIDDLE)) {
       assertRefused({ [label]: [`${PORT}${middle}`, `{ token: port, provider: ${read} }`, name] });
