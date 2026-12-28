@@ -126,7 +126,9 @@ const NEO_URL = 'npm:@djodjonx/neosyringe@1.0.0';
 const container = (imports: string, injections: string): string =>
   `import { defineBuilderConfig, useInterface } from '${NEO}';\n${imports}\nexport const container = defineBuilderConfig({ name: 'App', injections: [${injections}] });\n`;
 
-const denoJson = (extra: object = {}): string => JSON.stringify({ imports: { [NEO]: `npm:${NEO}` }, ...extra });
+// The CI coverage job reads the default libraries, mostly the DOM, 4 to 5 times slower: no test here uses a DOM type.
+const LIB = ['esnext'];
+const denoJson = (extra: object = {}): string => JSON.stringify({ imports: { [NEO]: `npm:${NEO}` }, compilerOptions: { lib: LIB }, ...extra });
 
 const binding = () => createClassicBinding(ts);
 
@@ -163,9 +165,9 @@ it('unused import', () => {
 });
 
 it('tsconfig wins, project takes deno.json', () => {
-  const tsconfig = JSON.stringify({ compilerOptions: { strict: false, noEmit: true }, include: ['*.ts'] });
+  const tsconfig = JSON.stringify({ compilerOptions: { strict: false, noEmit: true, lib: LIB }, include: ['*.ts'] });
   const own = write('own', { 'deno.json': denoJson(), 'tsconfig.json': tsconfig, 'c.ts': 'export class Service {}\n' });
-  write('parent', { 'tsconfig.json': JSON.stringify({ compilerOptions: { strict: false, noEmit: true }, include: ['**/*.ts'] }) });
+  write('parent', { 'tsconfig.json': JSON.stringify({ compilerOptions: { strict: false, noEmit: true, lib: LIB }, include: ['**/*.ts'] }) });
   const child = write('parent/child', { 'deno.json': denoJson(), 'c.ts': "import 'left-pad';\n" });
 
   const beside = analysed(own);
@@ -204,7 +206,8 @@ it('subpath', () => {
 });
 
 it('npm types', () => {
-  const root = write('app', { 'deno.json': denoJson(), 'c.ts': container("import log from 'log';", '') });
+  // No `compilerOptions`: the default libraries of a Deno project are loaded for real here.
+  const root = write('app', { 'deno.json': denoJson({ compilerOptions: undefined }), 'c.ts': container("import log from 'log';", '') });
   const neo = neosyringe();
   const packages = [
     neo,
@@ -318,7 +321,7 @@ it('identity', () => {
   });
   // The same package installed in a `node_modules`, under another version, read with a tsconfig.
   const installed = write('installed', {
-    'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, noEmit: true, moduleResolution: 'bundler', module: 'esnext', target: 'esnext', allowImportingTsExtensions: true }, include: ['c.ts'] }),
+    'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, noEmit: true, moduleResolution: 'bundler', module: 'esnext', target: 'esnext', lib: LIB, allowImportingTsExtensions: true }, include: ['c.ts'] }),
     'c.ts': HEAP_CONTAINER('@std/data-structures/binary_heap.ts'),
     'node_modules/@std/data-structures/package.json': JSON.stringify({ name: '@std/data-structures', version: '9.9.9' }),
     'node_modules/@std/data-structures/binary_heap.ts': HEAP,
