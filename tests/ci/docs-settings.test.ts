@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -8,7 +7,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { placeArchives } from './helpers/archives';
 import {
   EDITOR_PAGE, HOW_IT_WORKS_PAGE, ROOT, editorPlugins, initOptionsOf, neovimBlocks, readPage, referencesSentences, startLanguageServer,
-  statesNodeTypes, transformerEntries, type LanguageServer,
+  transformerEntries, type LanguageServer,
 } from './helpers/docs-settings';
 import { attemptsFor, forcedInstaller, installWorkspace } from './helpers/workspace-install';
 
@@ -56,10 +55,11 @@ function write(file: string, text: string): void {
   writeFileSync(file, text);
 }
 
-function run(args: readonly string[], cwd: string): { status: number | null; output: string } {
+function run(args: readonly string[], cwd: string, extra: NodeJS.ProcessEnv = {}): { status: number | null; output: string } {
   // Not `production`: it forces `debug` off.
   const env: NodeJS.ProcessEnv = { ...process.env, TSP_CACHE_DIR: path.join(workspace, '.tsp-cache') };
   delete env.NODE_ENV;
+  Object.assign(env, extra);
   const ran = spawnSync(process.execPath, args, { cwd, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
   return { status: ran.status, output: `${ran.stdout}${ran.stderr}` };
 }
@@ -118,6 +118,29 @@ function reactTemplate(): Record<string, Record<string, unknown>> {
   );
 }
 
+/** A copy of the tsc example whose transformer entry is `value`, with no Node types, built by the patched `tsc`. */
+function builtExample(name: string, value: Record<string, unknown>): { project: string; status: number | null; output: string } {
+  const ws = install();
+  const project = path.join(ws, 'projects', name);
+  cpSync(path.join(ROOT, 'examples/setup/tsc'), project, { recursive: true, filter: (source) => path.basename(source) !== 'node_modules' });
+  const config = JSON.parse(readFileSync(path.join(project, 'tsconfig.json'), 'utf8')) as { compilerOptions: { types: string[]; plugins: unknown[] } };
+  config.compilerOptions.plugins = [value];
+  config.compilerOptions.types = [];
+  writeFileSync(path.join(project, 'tsconfig.json'), JSON.stringify(config, null, 2));
+  return { project, ...run([path.join(ws, 'toolchain/typescript/bin/tsc'), '-p', 'tsconfig.json'], project) };
+}
+
+/** `_graph` and `_dependencyGraph` of the built container of `project`, read with `env`. */
+function debugLists(project: string, label: string, env: NodeJS.ProcessEnv = {}): [string[], { token: string }[]] {
+  const script = "const { container } = require('./dist/container.js'); process.stdout.write(JSON.stringify([container._graph, container._dependencyGraph]))";
+  const read = run(['-e', script], project, env);
+  expect(read.status, `${label}: _graph\n${read.output}`).toBe(0);
+  return JSON.parse(read.output) as [string[], { token: string }[]];
+}
+
+/** The names of the tokens, without the hash of their ids, sorted. */
+const namesOf = (ids: readonly string[]): string[] => ids.map((id) => id.replace(/_[^_]+$/, '')).sort();
+
 describe('the settings of the docs, run (#587)', () => {
   it('the Neovim setting of the editor page starts the server and shows NEO_MISSING_PROVIDER', async () => {
     const page = readPage(EDITOR_PAGE);
@@ -157,39 +180,34 @@ describe('the settings of the docs, run (#587)', () => {
     expect(diagnostics.filter((diagnostic) => diagnostic.message.includes('[NeoSyringe]'))).toEqual([]);
   }, TEST_TIMEOUT);
 
-  it('each transformer entry of the pages builds with tsc and runs', () => {
+  it('each transformer entry of the pages builds with tsc with no Node types and runs', () => {
     const entries = transformerEntries();
     expect(entries.length, 'the entries found').toBeGreaterThanOrEqual(6);
+    expect(entries.filter((entry) => entry.file === HOW_IT_WORKS_PAGE && entry.value.debug === true), 'the debug entry of the page').toHaveLength(1);
     const distinct = [...new Map(entries.map((entry) => [JSON.stringify(Object.entries(entry.value).sort(([a], [b]) => a.localeCompare(b))), entry])).values()];
-    const nodeTypes = statesNodeTypes(readPage(HOW_IT_WORKS_PAGE));
-    const ws = install();
-    const tsc = path.join(ws, 'toolchain/typescript/bin/tsc');
 
     for (const [index, { file, value }] of distinct.entries()) {
       const label = `${file}: ${JSON.stringify(value)}`;
-      const project = path.join(ws, 'projects', `tsc-${index}`);
-      cpSync(path.join(ROOT, 'examples/setup/tsc'), project, { recursive: true, filter: (source) => path.basename(source) !== 'node_modules' });
-      const config = JSON.parse(readFileSync(path.join(project, 'tsconfig.json'), 'utf8')) as { compilerOptions: { types: string[]; plugins: unknown[] } };
-      config.compilerOptions.plugins = [value];
-      config.compilerOptions.types = [];
-      if (value.debug === true && nodeTypes) {
-        config.compilerOptions.types = ['node'];
-        const types = createRequire(path.join(realpathSync(path.join(ROOT, 'node_modules/vitest')), 'package.json')).resolve('@types/node/package.json');
-        mkdirSync(path.join(project, 'node_modules/@types'), { recursive: true });
-        symlinkSync(path.dirname(types), path.join(project, 'node_modules/@types/node'));
-      }
-      writeFileSync(path.join(project, 'tsconfig.json'), JSON.stringify(config, null, 2));
-
-      const built = run([tsc, '-p', 'tsconfig.json'], project);
+      const built = builtExample(`tsc-${index}`, value);
       expect(built.status, `${label}: tsc\n${built.output}`).toBe(0);
-      const started = run(['dist/main.js'], project);
+      const started = run(['dist/main.js'], built.project);
       expect(started.status, `${label}: run\n${started.output}`).toBe(0);
       expect(started.output, label).toContain(ANSWER);
       if (value.debug === true) {
-        const graph = run(['-e', "process.stdout.write(JSON.stringify(require('./dist/container.js').container._graph))"], project);
-        expect(graph.status, `${label}: _graph\n${graph.output}`).toBe(0);
-        expect((JSON.parse(graph.output) as string[]).length, `${label}: _graph`).toBeGreaterThan(0);
+        const [graph] = debugLists(built.project, label);
+        expect(namesOf(graph), `${label}: _graph`).toEqual(['ILogger', 'UserService']);
       }
     }
+    expect(readPage(HOW_IT_WORKS_PAGE), 'the page asks for no Node types').not.toContain('@types/node');
+  }, TEST_TIMEOUT);
+
+  it('the debug build of the tsc example lists no token in production', () => {
+    const entry = transformerEntries().find(({ file, value }) => file === HOW_IT_WORKS_PAGE && value.debug === true);
+    const built = builtExample('tsc-production', entry?.value ?? {});
+    expect(built.status, `tsc\n${built.output}`).toBe(0);
+    const [graph, dependencyGraph] = debugLists(built.project, 'not production');
+    expect(namesOf(graph), '_graph').toEqual(['ILogger', 'UserService']);
+    expect(namesOf(dependencyGraph.map((edge) => edge.token)), '_dependencyGraph').toEqual(['ILogger', 'UserService']);
+    expect(debugLists(built.project, 'production', { NODE_ENV: 'production' })).toEqual([[], []]);
   }, TEST_TIMEOUT);
 });

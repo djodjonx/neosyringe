@@ -453,6 +453,26 @@ it('build compiles the tsc example on TypeScript 7.1.2 and it runs', { timeout: 
   const ran = spawnSync(process.execPath, ['dist/main.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
   expect(ran.status, `node dist/main.js\n${ran.stderr}`).toBe(0);
   expect(ran.stdout.replace(UUID, '<uuid>')).toBe("[LOG] Creating user: John Doe\n{ id: '<uuid>', name: 'John Doe' }\n");
+
+  // `build` reads no `debug` entry: the same example that asks for it, with no Node types, builds, runs and lists no token.
+  const debug = copyOf(SETUP_TSC);
+  const configFile = path.join(debug, 'tsconfig.json');
+  const config = JSON.parse(readFileSync(configFile, 'utf8')) as { compilerOptions: { types: string[]; plugins: Record<string, unknown>[] } };
+  config.compilerOptions.plugins = config.compilerOptions.plugins.map((entry) => ({ ...entry, debug: true }));
+  config.compilerOptions.types = [];
+  writeFileSync(configFile, JSON.stringify(config));
+  const debugBuilt = build(debug);
+  expect(debugBuilt.status, `build with debug\n${debugBuilt.stdout}\n${debugBuilt.stderr}`).toBe(0);
+  const debugRan = spawnSync(process.execPath, ['dist/main.js'], { cwd: debug, encoding: 'utf8', timeout: ENDS_BEFORE });
+  expect(debugRan.status, `node dist/main.js\n${debugRan.stderr}`).toBe(0);
+  const listed = spawnSync(process.execPath, ['-e', "process.stdout.write(JSON.stringify(require('./dist/container.js').container._graph))"], {
+    cwd: debug,
+    encoding: 'utf8',
+    timeout: ENDS_BEFORE,
+    env: { ...process.env, NODE_ENV: 'development' },
+  });
+  expect(listed.status, `_graph\n${listed.stderr}`).toBe(0);
+  expect(JSON.parse(listed.stdout), '_graph').toEqual([]);
 });
 
 // The samples of docs/guide/migrate-from-other-di.md. Only a build that checks types reads the type of the `useContainer` parent.

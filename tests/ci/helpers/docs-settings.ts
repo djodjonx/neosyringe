@@ -26,11 +26,6 @@ export function referencesSentences(markdown: string): string[] {
   return sentencesOf(markdown).filter((sentence) => ['`references`', 'React', 'Vue'].every((word) => sentence.includes(word)));
 }
 
-/** True when the page says that the `debug` entry needs the Node types, both the package and the entry of `types`. */
-export function statesNodeTypes(markdown: string): boolean {
-  return sentencesOf(markdown).some((sentence) => ['`debug`', '`@types/node`', '`node`', '`compilerOptions.types`'].every((word) => sentence.includes(word)));
-}
-
 /** The `lua` blocks of the Neovim item of the editor page: up to the next item or heading. */
 export function neovimBlocks(markdown: string): string[] {
   const item = /^- \*\*Neovim\*\*[\s\S]*?(?=^- \*\*|^## |(?![\s\S]))/m.exec(markdown)?.[0] ?? '';
