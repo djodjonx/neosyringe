@@ -285,6 +285,16 @@ describe('reading the imports of the token calls on a dev rebuild', () => {
       (project) => project.edit('augment', augments('ILog')),
       noName('./port.js'),
     );
+
+    // The augmentation takes its member from a module the consumer does not reach by its imports.
+    const shape = 'export interface Shape { log(): void }\n';
+    const shaped = "import type { Shape } from './shape.js';\ndeclare module './port.js' {\n  export type ILog = Shape;\n}\n";
+    expectBrokenThenRepaired(
+      { ...files, augment: shaped, shape },
+      (project) => project.edit('shape', 'export interface Gone {}\n'),
+      (project) => project.edit('shape', shape),
+      unresolvedNameAt('src/augment.ts', shaped, 'Shape', shaped.indexOf('Shape'), noExportedMember('./shape.js', 'Shape')),
+    );
   }, TIMEOUT);
 
   it('a healthy edit asks only what changed', () => {
