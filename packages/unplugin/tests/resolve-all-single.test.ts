@@ -35,6 +35,14 @@ async function refusal(folder: string): Promise<string> {
   }
 }
 
+/** What `tsc` reports on the project of `folder`: a fix that only the plugin accepts is no fix. */
+function typeErrors(folder: string): string[] {
+  const config = path.join(folder, 'tsconfig.json');
+  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, folder, {}, config);
+  const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
+  return ts.getPreEmitDiagnostics(program).map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+}
+
 describe('a list read of a token registered without multi in a build', { timeout: SLOW }, () => {
   it('Vite fails at the call', async () => {
     const message = await refusal(project(CALL));
@@ -94,6 +102,57 @@ describe('a list read of a token registered without multi in a build', { timeout
       expect(message, name).toContain("Duplicate registration: 'Thing' is already registered in partial 'one'.");
       expect(message, name).toContain(fix);
       expect(await answerOf(project(program(fixed)), 'vite'), name).toEqual(['thing', 'thing']);
+    }
+  });
+
+  it('the useValue fix typechecks and builds', async () => {
+    const head = `import { defineBuilderConfig, definePartialConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
+interface Port { id: string }
+const port = useInterface<Port>();
+class Use { constructor(readonly ids: number[]) {} }
+const size = useProperty<number>(Use, 'size');
+`;
+    const replace = (name: string): string =>
+      `Fix: In the registration of ${name}, replace useValue by a factory with useFactory: true, dependencies: [], multi: true and ownership: 'borrowed' (useValue takes no multi)`;
+    const factoryOf = (token: string, value: string): string =>
+      `{ token: ${token}, useFactory: true, dependencies: [], provider: () => (${value}), multi: true, ownership: 'borrowed' }`;
+    const value = "{ token: port, useValue: { id: 'v' } }";
+    const fixedValue = factoryOf('port', "{ id: 'v' }");
+    const other = "{ token: port, useFactory: true, dependencies: [], provider: () => ({ id: 'a' }), multi: true }";
+    const box = (injections: string, more = ''): string => `export const box = defineBuilderConfig({ injections: [${injections}]${more} });\n`;
+    const read = 'export const answer = box.resolveAll(port).map((item) => item.id);\n';
+    const mixed = (name: string): string => `${replace(name)}. Add multi: true to any other registration of ${name} that lacks it.`;
+    const cases = {
+      call: { main: box(value) + read, fix: `${replace("'Port'")}.`, apply: [[value, fixedValue]], list: ['v'] },
+      factory: {
+        main: `${box('{ token: size, useValue: 7 }, { token: Use, provider: (c) => new Use(c.resolveAll(size)), useFactory: true, dependencies: [{ all: size }] }')}export const answer = box.resolve(Use).ids;\n`,
+        fix: `${replace("'size'")}.`,
+        apply: [['{ token: size, useValue: 7 }', factoryOf('size', '7')]],
+        list: [7],
+      },
+      closed: {
+        main: box(value, ", optimization: { mode: 'closed', roots: [port] }") + read,
+        fix: `${replace("'Port'")}, and list { all: 'Port' } in optimization.roots of the closed container, not 'Port'.`,
+        apply: [[value, fixedValue], ['roots: [port]', 'roots: [{ all: port }]']],
+        list: ['v'],
+      },
+      mixed: { main: box(`${other}, ${value}`) + read, fix: mixed("'Port'"), apply: [[value, fixedValue]], list: ['a', 'v'] },
+      mixedAcross: {
+        main: `const part = definePartialConfig({ injections: [${value}] });\n${box(other, ', extends: [part]')}${read}`,
+        fix: mixed("'Port'"),
+        apply: [[value, fixedValue]],
+        list: ['v', 'a'],
+      },
+    };
+    for (const [name, { main, fix, apply, list }] of Object.entries(cases)) {
+      const folder = project(head + main);
+      expect(await refusal(folder), name).toContain(fix);
+
+      const file = path.join(folder, 'src/main.ts');
+      writeFileSync(file, apply.reduce((text, [from, to]) => text.replace(from!, to!), readFileSync(file, 'utf8')));
+
+      expect(typeErrors(folder), name).toEqual([]);
+      expect(await answerOf(folder, 'vite'), name).toEqual(list);
     }
   });
 
