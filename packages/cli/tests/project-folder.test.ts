@@ -65,7 +65,9 @@ function application(): { root: string; app: string } {
   const root = temp();
   const app = path.join(root, 'app');
   write(path.join(app, 'package.json'), JSON.stringify({ name: '@acme/folder', version: '1.0.0' }));
-  write(path.join(app, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['src'] }));
+  // The tokens manifest needs `rootDir`, `outDir` and the emitted declaration of the token.
+  write(path.join(app, 'dist/container.d.ts'), 'export interface User { id: string }\nexport declare const UserToken: unknown;\n');
+  write(path.join(app, 'tsconfig.json'), JSON.stringify({ compilerOptions: { ...compilerOptions, rootDir: 'src', outDir: 'dist' }, include: ['src'] }));
   write(path.join(app, 'src/container.ts'), [
     "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
     'export interface User { id: string }',

@@ -217,12 +217,13 @@ describe('empty analysis', { timeout: TEST_TIMEOUT }, () => {
   it('--json fatal on a tokens-manifest failure carries the counts', () => {
     const dir = oneFile('neo-empty-tokens-', '', ['src/app.ts']);
     write(path.join(dir, 'src/app.ts'), ONE_CONTAINER);
-    // `--tokens-manifest` without `--contract-version` throws before the file is written.
-    const ran = run(dir, ['--json', '--tokens-manifest', 'tokens.json']);
+    // The path of the manifest is a directory: the write fails.
+    write(path.join(dir, 'package.json'), JSON.stringify({ name: '@acme/empty', version: '1.0.0' }));
+    const ran = run(dir, ['--json', '--tokens-manifest', 'src', '--contract-version', 'v1']);
     const report = JSON.parse(ran.stdout) as { fatal?: string; filesAnalyzed?: number; containerCount?: number };
 
     expect(ran.status).toBe(1);
-    expect(report.fatal).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
+    expect(report.fatal).toContain('EISDIR');
     expect(report.filesAnalyzed).toBe(1);
     expect(report.containerCount).toBe(1);
   });
