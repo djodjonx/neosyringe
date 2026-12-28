@@ -5,16 +5,16 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **core:** a class token is answered from the reads of its container (MG-59)
-* **core:** check a provider against a token held by a const or an object
+* **core:** [MG-59] a class token is answered from the reads of its container
+* **core:** [MG-58] check a provider against a token held by a const or an object
 * **plugin:** [MG-54] webpack and Rspack put the errors of a wrong resolve call on the compilation. A build script must read stats.hasErrors() too.
-* **core:** a container reports the refused registrations of the partials it extends
+* **core:** [MG-56] a container reports the refused registrations of the partials it extends
 
 ### Bug Fixes
 
-* **core:** a class token is answered from the reads of its container (MG-59) ([976be9e](https://github.com/djodjonx/neosyringe/commit/976be9e247352310799fe6f24e49f757a931585c))
-* **core:** a container reports the refused registrations of the partials it extends ([855ec56](https://github.com/djodjonx/neosyringe/commit/855ec56f7457b161e6ef9137f669ab0c28b8da9e))
-* **core:** check a provider against a token held by a const or an object ([b4fc4f1](https://github.com/djodjonx/neosyringe/commit/b4fc4f1a06850e979cae3a20151e042c750379db))
+* **core:** [MG-59] a class token is answered from the reads of its container ([976be9e](https://github.com/djodjonx/neosyringe/commit/976be9e247352310799fe6f24e49f757a931585c))
+* **core:** [MG-56] a container reports the refused registrations of the partials it extends ([855ec56](https://github.com/djodjonx/neosyringe/commit/855ec56f7457b161e6ef9137f669ab0c28b8da9e))
+* **core:** [MG-58] check a provider against a token held by a const or an object ([b4fc4f1](https://github.com/djodjonx/neosyringe/commit/b4fc4f1a06850e979cae3a20151e042c750379db))
 * **generator:** name a file with its extension where tsc needs it ([e42e214](https://github.com/djodjonx/neosyringe/commit/e42e214139ed695acba98661b0f34917946b03fc))
 * **plugin:** a build prints a refused registration of a partial once ([038718c](https://github.com/djodjonx/neosyringe/commit/038718c8a5517497185c15115f1054817aea89a0))
 * **plugin:** check a resolve call of a dev server with the tsconfig as it is now ([1fc6f38](https://github.com/djodjonx/neosyringe/commit/1fc6f38b4ac6839ddd9fef5c6988adb3507714a5))
