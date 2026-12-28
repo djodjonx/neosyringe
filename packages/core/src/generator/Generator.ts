@@ -594,7 +594,7 @@ export class Generator {
       stateFields: `${state.stateFields}${state.eagerField}`,
       ...rootMembers(emitted, closed, getImport, context.getForeignImport, this.containerClassName),
       runtimeHelpers: runtimeHelpers(context, needsDisposer(emitted, hasAsync), runsJobs(context), needsSignal(emitted, hasAsync) ? this.containerClassName : undefined, lifeBase !== undefined),
-      debugGetters: emitDebugGetter(emitted, this.emitDebugHelpers),
+      debugGetters: emitDebugGetter(emitted, this.emitDebugHelpers, this.typed),
       asyncDisposalBaseName: this.asyncDisposalBaseName(),
       lifeBase,
     });
@@ -817,7 +817,7 @@ class ${this.containerClassName} {
     return undefined;
   }
 ${aliases ? `\n  ${aliases.members}\n` : ''}
-  ${emitDebugGetter(emitted, this.emitDebugHelpers)}
+  ${emitDebugGetter(emitted, this.emitDebugHelpers, this.typed)}
 }
 ${asyncDisposalTypes(this.containerClassName)}${signalTypes(this.containerClassName, needsSignal(emitted, hasAsync), hasAsync, hasFactory(emitted) ? this.manyNames : undefined)}${observation ? observationTypes(this.containerClassName, reconfigurable) : ''}
 ${this.useDirectSymbolNames ? '' : this.generateContainerVariable()}`;
