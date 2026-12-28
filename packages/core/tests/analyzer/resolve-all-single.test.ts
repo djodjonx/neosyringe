@@ -8,6 +8,7 @@ import { Analyzer } from '../../src/analyzer/index';
 import { fixHintOfError } from '../../src/analyzer/errors/actionableDiagnostic';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
 import type { AnalysisError } from '../../src/analyzer/types';
+import { blockingErrors } from '../../src/app/blockingErrors';
 
 /**
  * #577: a list read (`resolveAll(T)`, `{ all: T }`) of a token that is registered and never with `multi: true` is refused.
@@ -159,6 +160,9 @@ describe('a list read of a token registered without multi', () => {
     );
     expect(seen(check('partMultiAbove'))).toEqual([]);
     expect(check('partAbsent').map((error) => stableCodeOf(error))).toEqual(['NEO_MISSING_PROVIDER']);
+    // An error at a factory is a registration error, which stops the transform of its file. One at a call is not.
+    for (const name of ['partPlain', 'closedFactory', 'inputFactory']) expect(blockingErrors(check(name)), name).toHaveLength(1);
+    expect(blockingErrors(check('own'))).toEqual([]);
   });
 
   it('mixed registration', () => {
