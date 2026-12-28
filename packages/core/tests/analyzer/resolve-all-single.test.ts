@@ -179,9 +179,15 @@ describe('a list read of a token registered without multi', () => {
       expect(codes(build(name)), name).toContainEqual(mixed('mixed-multi-alias'));
       expect(fixOf(name), name).toBe("Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.");
     }
+    // The check is silent here and the build throws the message alone: the fix is in it.
+    const fixes = {
+      'mixed-multi': "Fix: Add multi: true to every registration of 'Thing' that lacks it.",
+      'mixed-multi-alias': "Fix: Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.",
+    };
     for (const [name, reason] of [['builderPlainPartMulti', 'mixed-multi'], ['builderAliasPartMulti', 'mixed-multi-alias'], ['twoParts', 'mixed-multi'], ['twoPartsReversed', 'mixed-multi']] as const) {
       expect(codes(check(name)), name).toEqual([]);
       expect(codes(build(name)), name).toEqual([mixed(reason)]);
+      expect(build(name)[0]!.message.split('\n')[1], name).toBe(fixes[reason]);
     }
   });
 
