@@ -38,6 +38,8 @@
     "packages/neosyringe/src/types.ts",
     "packages/neosyringe/src/observation.ts",
     "tests/golden/sources/diag-NEO_TOKEN_COLLISION/node_modules/@acme/a/package.json",
-    "tests/golden/sources/diag-NEO_TOKEN_COLLISION/node_modules/@acme/a/tokens-manifest.json"
+    "tests/golden/sources/diag-NEO_TOKEN_COLLISION/node_modules/@acme/a/tokens-manifest.json",
+    "tests/golden/sources/setup-shared-tokens-app-main/node_modules/@acme/tokens/package.json",
+    "tests/golden/sources/setup-shared-tokens-app-main/node_modules/@acme/tokens/tokens.json"
   ]
 }
