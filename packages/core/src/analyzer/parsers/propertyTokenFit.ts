@@ -1,4 +1,4 @@
-import type { NodeRef, Semantics, Syntax, TypeRef } from '../../compiler';
+import type { NodeRef, Semantics, SignatureRef, Syntax, TypeRef } from '../../compiler';
 import { classConstructorOf, classNameOf, providerClassOf, type ClassConstructor, type ParameterSlot } from '../shared/registrationGraph';
 import { closestName } from '../shared/registrationKeys';
 
@@ -37,7 +37,7 @@ export function propertyTokenMisfit(syntax: Syntax, semantics: Semantics, call: 
 
   const token = writtenType(semantics, syntax.childrenOf(call, 'typeArguments')[0]);
   const declared = slot.type;
-  if (!token || !declared || !isCompared(syntax, semantics, found, slot, declared)) return undefined;
+  if (!token || !declared || !isCompared(syntax, semantics, provider.node, found, slot)) return undefined;
   if (fits(syntax, semantics, token, slot, declared)) return undefined;
   const written = syntax.textOf(classArg);
   const tokenName = semantics.typeText(token);
@@ -66,10 +66,13 @@ function fits(syntax: Syntax, semantics: Semantics, token: TypeRef, slot: Parame
  * False for a rest parameter, for one with neither annotation nor default (`any`), and for a type that holds a type
  * parameter nothing resolves. A class that inherits the constructor resolves it when its `extends` passes none.
  */
-function isCompared(syntax: Syntax, semantics: Semantics, found: ClassConstructor, slot: ParameterSlot, declared: TypeRef): boolean {
-  const declaration = slot.declaration;
-  if (declaration && syntax.childOf(declaration, 'dotDotDotToken')) return false;
-  if (holdsTypeParameter(semantics, declared, new Set())) return false;
+function isCompared(syntax: Syntax, semantics: Semantics, owner: NodeRef, found: ClassConstructor, slot: ParameterSlot): boolean {
+  const { declaration, type: declared } = slot;
+  if (!declared || (declaration && syntax.childOf(declaration, 'dotDotDotToken'))) return false;
+  const constructor = declaration && syntax.parentOf(declaration);
+  const declaring = constructor && syntax.parentOf(constructor);
+  const walk: TypeWalk = { syntax, semantics, classes: declaring ? [owner, declaring] : [owner], own: new Set(), seen: new Set(), open: [] };
+  if (holdsTypeParameter(walk, declared)) return false;
   if (!declaration) return true;
   const written = syntax.childOf(declaration, 'type') ?? syntax.childOf(declaration, 'initializer');
   if (!written) return false;
@@ -77,12 +80,74 @@ function isCompared(syntax: Syntax, semantics: Semantics, found: ClassConstructo
   return found.heritage !== undefined && !namesTypeParameter(syntax, semantics, found.heritage);
 }
 
-/** A type parameter read from the type itself: an inferred one is written nowhere. */
-function holdsTypeParameter(semantics: Semantics, type: TypeRef, seen: Set<TypeRef>): boolean {
-  if (semantics.typeIs(type, 'typeParameter')) return true;
-  if (seen.has(type)) return false;
-  seen.add(type);
-  return [...semantics.partsOf(type), ...semantics.typeArgumentsOf(type)].some((part) => holdsTypeParameter(semantics, part, seen));
+/** One search of a type for a type parameter. */
+interface TypeWalk {
+  readonly syntax: Syntax;
+  readonly semantics: Semantics;
+  /** The class of the token and the class that writes the constructor. */
+  readonly classes: readonly NodeRef[];
+  /** The type parameters that the signatures on the way declare themselves. */
+  readonly own: Set<NodeRef>;
+  readonly seen: Set<TypeRef>;
+  /** The declarations of the shapes being read. */
+  readonly open: NodeRef[];
+}
+
+/** A type parameter read from the type itself, at any depth: an inferred one is written nowhere. */
+function holdsTypeParameter(walk: TypeWalk, type: TypeRef): boolean {
+  const { semantics } = walk;
+  if (semantics.typeIs(type, 'typeParameter')) return !isOwnParameter(walk, type);
+  if (walk.seen.has(type)) return false;
+  walk.seen.add(type);
+  const inner = [...semantics.partsOf(type), ...semantics.typeArgumentsOf(type)];
+  return inner.some((part) => holdsTypeParameter(walk, part)) || shapeHoldsTypeParameter(walk, type);
+}
+
+function isOwnParameter(walk: TypeWalk, type: TypeRef): boolean {
+  const symbol = walk.semantics.symbolOfType(type);
+  return symbol !== undefined && walk.semantics.declarationsOf(symbol).some((declaration) => walk.own.has(declaration.node));
+}
+
+/** The declarations of an object type with no name: a named one holds a type parameter in its arguments only. */
+const SHAPES = [
+  'ArrowFunction', 'ConstructorType', 'FunctionExpression', 'FunctionType', 'MappedType',
+  'MethodDeclaration', 'MethodSignature', 'ObjectLiteralExpression', 'TypeLiteral',
+] as const;
+
+/** `{ x: one }`, `() => one`: the properties, then the parameters and the result of each signature. */
+function shapeHoldsTypeParameter(walk: TypeWalk, type: TypeRef): boolean {
+  const { syntax, semantics, open } = walk;
+  const symbol = semantics.symbolOfType(type);
+  const node = symbol && semantics.declarationsOf(symbol)[0]?.node;
+  if (!node || !SHAPES.some((kind) => syntax.is(node, kind))) return false;
+  // A shape that expands itself (`next: Nest<T[]>`) is a new type at each level: a few levels of one declaration are read.
+  if (open.filter((other) => other === node).length >= 5) return false;
+  open.push(node);
+  const properties = semantics.propertiesOf(type);
+  const signatures = [...semantics.signaturesOf(type, 'call'), ...semantics.signaturesOf(type, 'construct')];
+  const held = properties.some((property) => holdsTypeParameter(walk, semantics.typeOfSymbol(property)))
+    || signatures.some((signature) => signatureHoldsTypeParameter(walk, signature))
+    || (properties.length === 0 && signatures.length === 0 && textNamesTypeParameter(walk, type, node));
+  open.pop();
+  return held;
+}
+
+function signatureHoldsTypeParameter(walk: TypeWalk, signature: SignatureRef): boolean {
+  const { syntax, semantics } = walk;
+  const declaration = semantics.declarationOfSignature(signature)?.node;
+  for (const own of declaration ? syntax.childrenOf(declaration, 'typeParameters') : []) walk.own.add(own);
+  const types = [...semantics.parametersOf(signature).map((parameter) => semantics.typeOfSymbol(parameter)), semantics.returnTypeOf(signature)];
+  return types.some((type) => holdsTypeParameter(walk, type));
+}
+
+/** The port reads no index signature: a shape with nothing else is searched by its text for a parameter of the classes. */
+function textNamesTypeParameter(walk: TypeWalk, type: TypeRef, at: NodeRef): boolean {
+  const { syntax, semantics, classes } = walk;
+  const names = classes.flatMap((node) => syntax.childrenOf(node, 'typeParameters')).map((parameter) => {
+    const name = syntax.childOf(parameter, 'name');
+    return name && syntax.textOf(name);
+  });
+  return semantics.typeTextAt(type, at).split(/[^\p{ID_Continue}$]+/u).some((word) => names.includes(word));
 }
 
 /** True when `root` names a type parameter declared outside it, at any depth: `V`, `Record<string, V>`, `(x: V) => void`. */
