@@ -1,10 +1,8 @@
 # Editor plugin
 
-Get the same analysis as the build in your editor. It runs on each TypeScript program update. Editor latency is not measured; [the incremental session benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md) measures the build plugin.
+Get the same analysis as the build in your editor. Editor latency is not measured; [the incremental session benchmark](https://github.com/djodjonx/neosyringe/blob/main/contributing/benchmarks/G04-incremental-session.md) measures the build plugin.
 
 ## Set up
-
-Install the package:
 
 ```bash
 npm install -D @djodjonx/neosyringe-lsp
@@ -22,8 +20,10 @@ Add the plugin to `tsconfig.json`:
 }
 ```
 
+If the root `tsconfig.json` only lists `references`, as in the React and Vue templates of Vite, add the plugin to `tsconfig.app.json`.
+
 ::: tip No build-plugin options apply here
-This entry only takes `name`. Options like `debug` (see [How it works](/guide/how-it-works#inspect-the-output)) belong to the ts-patch **transformer** entry (`{ "transform": "@djodjonx/neosyringe-plugin/transformer" }`), a separate plugin. The editor plugin never generates a container.
+This entry only takes `name`. Options like `debug` (see [How it works](/guide/how-it-works#inspect-the-output)) belong to the ts-patch **transformer** entry (`{ "transform": "@djodjonx/neosyringe-plugin/transformer", "transformProgram": true }`). The editor plugin never generates a container.
 :::
 
 The tsserver plugin does not load on TypeScript 7. Use the [VS Code extension](/tools/graph#vs-code-extension) there: it reads the workspace TypeScript and shows the same errors in the Problems panel.
@@ -32,20 +32,12 @@ On TypeScript 5.9 and 6.0, VS Code can run this plugin and the [extension](/tool
 
 The plugin only works with the workspace TypeScript version.
 
-- **VS Code**: run **TypeScript: Select TypeScript Version** from the Command Palette (`Ctrl+Shift+P` or `Cmd+Shift+P`) and choose **Use Workspace Version**.
+- **VS Code**: run **TypeScript: Select TypeScript Version** from the Command Palette and choose **Use Workspace Version**.
 - **JetBrains** (WebStorm, IntelliJ): in **Settings**, **Languages & Frameworks | TypeScript**, select **TypeScript Language Service**. On TypeScript 5.9 and 6.0, the plugin gives its errors to the TypeScript server. This project has not checked that a JetBrains editor shows them. `neosyringe-check` reports the same errors.
-- **Neovim** with nvim-lspconfig:
+- **Neovim** 0.11.3 or later, with nvim-lspconfig and typescript-language-server:
 
 ```lua
-require('lspconfig').tsserver.setup {
-  init_options = {
-    plugins = {
-      {
-        name = "@djodjonx/neosyringe-lsp"
-      }
-    }
-  }
-}
+vim.lsp.enable('ts_ls')
 ```
 
 Then restart the TypeScript server: **TypeScript: Restart TS Server** in VS Code, **File**, **Invalidate Caches / Restart** in WebStorm.
@@ -64,7 +56,7 @@ export const container = defineBuilderConfig({
 });
 ```
 
-An error has the same stable `NEO_*` code, at the same position, in the editor, in the CLI text and in the CLI `--json` report. The editor message starts with `[NeoSyringe] <code>:`. The dependency chain (`Dependency chain: A -> B`) and the fix (`Fix: ...`) are its related information, the same two lines the CLI prints. Whether your editor shows related information is up to the editor.
+An error has the same stable `NEO_*` code, at the same position, in the editor, in the CLI text and in the CLI `--json` report. The editor message starts with `[NeoSyringe] <code>:`. The dependency chain (`Dependency chain: A -> B`) and the fix (`Fix: ...`) are its related information. Whether your editor shows related information is up to the editor.
 
 The plugin checks the constructor dependencies of each class, across files:
 

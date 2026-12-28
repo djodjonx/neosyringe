@@ -160,7 +160,7 @@ describe('the settings of the docs, run (#587)', () => {
   it('each transformer entry of the pages builds with tsc and runs', () => {
     const entries = transformerEntries();
     expect(entries.length, 'the entries found').toBeGreaterThanOrEqual(6);
-    const distinct = [...new Map(entries.map((entry) => [JSON.stringify(Object.entries(entry.value).sort()), entry])).values()];
+    const distinct = [...new Map(entries.map((entry) => [JSON.stringify(Object.entries(entry.value).sort(([a], [b]) => a.localeCompare(b))), entry])).values()];
     const nodeTypes = statesNodeTypes(readPage(HOW_IT_WORKS_PAGE));
     const ws = install();
     const tsc = path.join(ws, 'toolchain/typescript/bin/tsc');
