@@ -1,7 +1,8 @@
 /**
  * `neosyringe-check doctor`: a read-only look at the environment.
  *
- * It reads package.json files, the tsconfig and the text of the known bundler config files. It never runs the
+ * It reads package.json files, the tsconfig and the text of the known bundler config files, and the `deno.lock` of a
+ * Deno project (`doctorDeno.ts`). It never runs the
  * application, never resolves an application service, never writes a file, and prints only check ids, versions,
  * file names and sentences of its own: no config literal, no environment value, no factory source.
  * A fact it cannot prove is `unknown`, never `ok`.
@@ -14,6 +15,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkTypeScript, installedCompiler, isPrerelease, parseVersion, satisfies, selectBinding, type CompilerBinding, type SelectedBinding } from '@djodjonx/neosyringe-core/context';
+import { checkDenoProject } from './doctorDeno';
 
 export { isPrerelease, parseVersion, satisfies };
 
@@ -443,19 +445,21 @@ export interface DoctorOptions {
   readonly onBinding?: (binding: CompilerBinding) => void;
 }
 
-/** Runs every check. Reads package.json files, the tsconfig and bundler config text; writes nothing. */
+/** Runs every check. Reads package.json files, the tsconfig, bundler config text and a Deno lock; writes nothing. */
 export function runDoctor(options: DoctorOptions): DoctorResult {
   const installed = NEOSYRINGE_PACKAGES.flatMap((name) => findInstalled(name, options.cwd) ?? []);
   const ranges = supportedRanges(installed, ownPackage());
-  const typescript = checkTypescript(options.cwd, ranges);
+  // With no `node_modules`, the packages of a Deno project are the ones its lock holds.
+  const deno = checkDenoProject(options.cwd, options.project, NEOSYRINGE_PACKAGES);
+  const typescript = deno?.typescript ?? checkTypescript(options.cwd, ranges);
   const checks: DoctorCheck[] = [
     typescript,
     checkBinding(),
-    checkPackages(installed, options.cwd),
-    checkPackageExports(installed),
+    deno?.packages ?? checkPackages(installed, options.cwd),
+    deno?.exports ?? checkPackageExports(installed),
   ];
   // A compiler outside the range is not loaded: its tsconfig check stays unknown. A missing compiler still is.
-  if (typescript.status === 'error' && typescript.remedy?.includes('typescript@')) {
+  if (deno?.outside ?? (typescript.status === 'error' && typescript.remedy?.includes('typescript@'))) {
     checks.push({
       id: 'tsconfig',
       status: 'unknown',
