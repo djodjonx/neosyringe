@@ -256,10 +256,9 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
         });
       }
       const sourceFile = view.sourceFile(fileName);
-      if (sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile')) {
-        errors.push(...missingDeps.validateResolutionUsages(sourceFile, allConfigs));
-      }
-      return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens }, configsInFile, errors)));
+      const file = sourceFile && !syntax.hasFact(sourceFile, 'isDeclarationFile') ? sourceFile : undefined;
+      if (file) errors.push(...missingDeps.validateResolutionUsages(file, allConfigs));
+      return stampErrors(syntax, listedCaptures(syntax, withUnresolvedImports(view, { root: context.root, tokens, file }, configsInFile, errors)));
     },
     list: (diagnostics) => listedCaptures(syntax, diagnostics),
     graphs: (_program, collection) => graphsFromSnapshot(syntax, env, collection).map((graph) => stampGraph(syntax, markContainer(spelled, graph, collection.configs))),

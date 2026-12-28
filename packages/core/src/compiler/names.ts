@@ -4,12 +4,12 @@
 export type SyntaxKindName =
   | 'ArrayLiteralExpression' | 'ArrowFunction' | 'AsExpression' | 'AsyncKeyword' | 'BinaryExpression' | 'BindingElement'
   | 'Block' | 'BreakStatement' | 'CallExpression' | 'ClassDeclaration' | 'ClassExpression' | 'ClassStaticBlockDeclaration' | 'ComputedPropertyName'
-  | 'ConditionalExpression' | 'Constructor' | 'ContinueStatement' | 'DefaultKeyword' | 'ElementAccessExpression'
+  | 'ConditionalExpression' | 'Constructor' | 'ConstructorType' | 'ContinueStatement' | 'DefaultKeyword' | 'ElementAccessExpression'
   | 'EndOfFileToken' | 'EnumDeclaration' | 'EnumMember' | 'ExportAssignment' | 'ExportDeclaration' | 'ExportKeyword'
   | 'ExportSpecifier' | 'ExpressionStatement' | 'ExpressionWithTypeArguments' | 'ExtendsKeyword' | 'FalseKeyword' | 'FunctionDeclaration'
-  | 'FunctionExpression' | 'GetAccessor' | 'HeritageClause' | 'Identifier' | 'ImplementsKeyword' | 'ImportClause'
-  | 'ImportDeclaration' | 'ImportEqualsDeclaration' | 'ImportSpecifier' | 'InterfaceDeclaration' | 'JsxAttribute'
-  | 'LabeledStatement' | 'MethodDeclaration' | 'MethodSignature' | 'MinusMinusToken' | 'ModuleBlock' | 'ModuleDeclaration'
+  | 'FunctionExpression' | 'FunctionType' | 'GetAccessor' | 'HeritageClause' | 'Identifier' | 'ImplementsKeyword' | 'ImportClause'
+  | 'ImportDeclaration' | 'ImportEqualsDeclaration' | 'ImportSpecifier' | 'ImportType' | 'InterfaceDeclaration' | 'JsxAttribute'
+  | 'LabeledStatement' | 'LiteralType' | 'MappedType' | 'MethodDeclaration' | 'MethodSignature' | 'MinusMinusToken' | 'ModuleBlock' | 'ModuleDeclaration'
   | 'NamedExports' | 'NamedImports' | 'NamedTupleMember' | 'NamespaceExport' | 'NamespaceImport' | 'NoSubstitutionTemplateLiteral'
   | 'NonNullExpression' | 'NumericLiteral' | 'ObjectLiteralExpression' | 'OmittedExpression' | 'Parameter'
   | 'ParenthesizedExpression' | 'PlusPlusToken' | 'PostfixUnaryExpression' | 'PrefixUnaryExpression'
@@ -26,9 +26,9 @@ export type ModifierName = 'abstract' | 'async' | 'decorator' | 'default' | 'exp
 
 /** A child that is one node. The name is the property the classic API reads. */
 export type NodeRole =
-  | 'argumentExpression' | 'body' | 'defaultType' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
-  | 'initializer' | 'left' | 'moduleSpecifier' | 'name' | 'namedBindings' | 'operand' | 'operatorToken' | 'propertyName'
-  | 'questionToken' | 'right' | 'tag' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
+  | 'argument' | 'argumentExpression' | 'body' | 'defaultType' | 'dotDotDotToken' | 'exportClause' | 'exprName' | 'expression' | 'importClause'
+  | 'initializer' | 'left' | 'literal' | 'moduleSpecifier' | 'name' | 'namedBindings' | 'operand' | 'operatorToken' | 'propertyName'
+  | 'qualifier' | 'questionToken' | 'right' | 'tag' | 'type' | 'typeName' | 'whenFalse' | 'whenTrue';
 
 /** A child that is a list of nodes. Absent gives an empty list. */
 export type NodeListRole =

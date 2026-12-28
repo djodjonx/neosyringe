@@ -121,11 +121,13 @@ function init(modules: { typescript: typeof import('typescript') }) {
       const text = sourceFile.getText();
       const holdsBuilder = text.includes('defineBuilderConfig');
       const holdsPartial = text.includes('definePartialConfig');
-      if (!holdsBuilder && !holdsPartial && !textCallsResolve(text)) return prior;
+      // A token call over a broken import is an error of its own, in a file with no container.
+      const holdsToken = /\b(useInterface|useProperty)\b/.test(text);
+      if (!holdsBuilder && !holdsPartial && !holdsToken && !textCallsResolve(text)) return prior;
 
       try {
         // The text matched only a resolve call. Skip the project when none of them is a container.
-        if (!holdsBuilder && !holdsPartial) {
+        if (!holdsBuilder && !holdsPartial && !holdsToken) {
           const usages = collectResolutionUsages(sourceFile, program.getTypeChecker(), { root, validation: 'strict' });
           if (usages.length === 0) return prior;
         }

@@ -64,7 +64,7 @@ export function toTsDiagnostic(
       file: imported,
       start: error.origin.start,
       length: error.origin.length,
-      messageText: error.type === 'duplicate' ? 'The duplicate registration is here.' : 'This import names no module.',
+      messageText: error.type === 'duplicate' ? 'The duplicate registration is here.' : 'The import is here.',
     }];
   const relatedInformation = [...importLine, ...lines].map((line) => ({ ...line, category: ts.DiagnosticCategory.Message, code }));
   return {
