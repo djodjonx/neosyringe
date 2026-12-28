@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import * as ts from 'typescript';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer/Analyzer';
+import { planFileTransform, type FilePlan } from '../../src/app/planFileTransform';
 import { createClassicBinding } from '../../src/bindings/typescript-classic';
 import { createNativeBinding, type NativeBinding, type NativeProgram } from '../../src/bindings/typescript-native';
 import type { ProgramView } from '../../src/compiler';
@@ -83,8 +84,11 @@ function tokenFiles(n: number): string {
   return writeProject(sources(files));
 }
 
-/** The requests to the native compiler of the analysis of every file of `root`, by method. */
-function requestsOf(root: string, readsImports: boolean): Record<string, number> {
+/** What is measured: it reads the program of `view` as the check does, or as a build does. */
+type Run = (view: ProgramView) => void;
+
+/** The requests to the native compiler of `run` on the program of `root`, by method. */
+function requestsOf(root: string, readsImports: boolean, run: Run): Record<string, number> {
   const api = new sync.API({ cwd: root });
   const snapshot = api.createSnapshot({ openProjects: [`${root}/tsconfig.json`] });
   const client = (api as unknown as { client: { apiRequest: (method: string, params: unknown) => unknown } }).client;
@@ -98,8 +102,7 @@ function requestsOf(root: string, readsImports: boolean): Record<string, number>
     const view = native.viewOf(snapshot.getProjects()[0]!.program as unknown as NativeProgram);
     opened.push(view);
     // Without `compilerFailure` the analysis reads no import: the difference is what reading them costs.
-    const read = readsImports ? view : { ...view, compilerFailure: undefined };
-    expect(new Analyzer(read, { root, validation: 'strict' }).extractAllErrors()).toEqual([]);
+    run(readsImports ? view : { ...view, compilerFailure: undefined });
     return requests;
   } finally {
     client.apiRequest = apiRequest;
@@ -108,14 +111,45 @@ function requestsOf(root: string, readsImports: boolean): Record<string, number>
   }
 }
 
-/** What reading the imports adds to the requests of a healthy project of `n` files of token calls. */
-function addedRequests(n: number): Record<string, number> {
+/** The check: the errors of every file of a healthy project. */
+const checked = (root: string): Run => (view) => {
+  expect(new Analyzer(view, { root, validation: 'strict' }).extractAllErrors()).toEqual([]);
+};
+
+/** The plan of `src/<name>.ts`, as a build asks for it. */
+function planOf(view: ProgramView, root: string, name: string): FilePlan {
+  return planFileTransform({
+    view,
+    file: `${root}/src/${name}.ts`,
+    context: { root, validation: 'strict' },
+    options: {
+      debugHelpers: false,
+      testOverrides: false,
+      tsconfig: `${root}/tsconfig.json`,
+      dependenciesOf: () => [],
+      state: { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() },
+    },
+  });
+}
+
+/** The build: the plan of each of the `n` files of token calls of a healthy project. */
+const built = (root: string, n: number): Run => (view) => {
+  for (let index = 0; index < n; index += 1) {
+    expect(planOf(view, root, `t${index}`)).toMatchObject({ kind: 'transform', diagnostics: [] });
+  }
+};
+
+/**
+ * What reading the imports adds to the requests of `run` on a healthy project of `n` files of token calls. A request its batch
+ * saves is not added: without it, a build asks the types of the names of each file in turn.
+ */
+function addedRequests(n: number, run: (root: string, n: number) => Run): Record<string, number> {
   const root = tokenFiles(n);
-  const without = requestsOf(root, false);
+  const without = requestsOf(root, false, run(root, n));
   return Object.fromEntries(
-    Object.entries(requestsOf(root, true))
+    Object.entries(requestsOf(root, true, run(root, n)))
       .map(([method, count]) => [method, count - (without[method] ?? 0)] as const)
-      .filter(([, count]) => count !== 0),
+      .filter(([, count]) => count > 0),
   );
 }
 
@@ -255,11 +289,18 @@ describe('a token call over a broken import', () => {
 
   it('requests', () => {
     const app = source("import type { Zzz } from './k.js';", 'export const T = useInterface<Zzz>();');
-    expectOnBoth(writeProject(sources({ k: K, app })), [named('app', app, 'Zzz', noExportedMember('./k.js', 'Zzz'))]);
+    const root = writeProject(sources({ k: K, app }));
+    const refusal = named('app', app, 'Zzz', noExportedMember('./k.js', 'Zzz'));
+    expectOnBoth(root, [refusal]);
+    const view = native.openView(native.resolveProject({ cwd: root }));
+    opened.push(view);
+    expect(planOf(view, root, 'app')).toMatchObject({ kind: 'transform', diagnostics: [{ message: refusal }] });
 
     // One request names the imports of the whole program, one types the names the token calls of all its files write.
-    const one = addedRequests(1);
-    expect(addedRequests(20)).toEqual(one);
-    expect(Object.values(one).reduce((total, count) => total + count, 0)).toBeLessThanOrEqual(4);
+    for (const run of [checked, built]) {
+      const one = addedRequests(1, run);
+      expect(addedRequests(20, run), run.name).toEqual(one);
+      expect(Object.values(one).reduce((total, count) => total + count, 0), run.name).toBeLessThanOrEqual(4);
+    }
   }, TIMEOUT);
 });
