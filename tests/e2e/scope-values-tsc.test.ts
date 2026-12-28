@@ -161,7 +161,7 @@ describe.skipIf(skipOnNative('the tsc transformer (ts-patch) is refused on 7.1: 
     for (const error of errors) expect(error.text).toContain('userId');
   });
 
-  it('a missing scope value fails tsc at the source line', { timeout: MINUTE }, () => {
+  it('a missing scope value fails tsc at the source line', { timeout: 2 * MINUTE }, () => {
     const dir = project({
       'container.ts': `${CONTAINER}export const inContainer = () => requests.createScope();\n`,
       'main.ts': MAIN,
@@ -180,6 +180,29 @@ describe.skipIf(skipOnNative('the tsc transformer (ts-patch) is refused on 7.1: 
       ...[0, 1, 2, 3, 4, 5].map((index) => lineOf(dir, 'wrong.ts', `call${index}`)),
     ].toSorted());
     expectRefused(dir, places(alone));
+
+    // A template or a bound scope held by a type parameter or by an interface that extends it. One project each: any refused
+    // call of a program makes `tsc` print every error of the source.
+    for (const held of [
+      '<X extends Template>(scope: X): unknown => scope.createScope({ values: [] })',
+      '(scope: HeldTemplate): unknown => scope.createScope({ values: [] })',
+      '<X extends Bound>(scope: X): unknown => scope.createScope({ values: [] })',
+      '(scope: HeldBound): unknown => scope.createScope({ values: [] })',
+    ]) {
+      const only = project({
+        'container.ts': CONTAINER,
+        'main.ts': MAIN,
+        'held.ts': `${IMPORTS}export const used: unknown = [req, env, aReq, anEnv, Handler];
+type Template = typeof requests;
+const right = () => requests.createScope({ values: [aReq, anEnv] });
+type Bound = ReturnType<typeof right>;
+interface HeldTemplate extends Template {}
+interface HeldBound extends Bound {}
+export const byHeld = ${held};
+`,
+      });
+      expectRefused(only, [`${lineOf(only, 'held.ts', 'const byHeld')} TS2322`]);
+    }
   });
 
   it('a resolve on a template fails tsc at the source line', { timeout: MINUTE }, () => {
