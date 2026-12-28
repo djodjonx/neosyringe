@@ -121,10 +121,11 @@ describe('a class imported as a type only', () => {
     });
   });
 
-  it('a cycle of consts ends without a type-only refusal', () => {
+  it('a cycle of consts ends: the analysis answers its own error', () => {
     const found = refusals(`const a: any = b.x;\nconst b: any = a.y;\n${PORT}${box('{ token: port, provider: a.z }')}`);
 
-    expect(found.map((error) => error.reason)).not.toContain('type-only-class');
+    expect(found.map((error) => error.message))
+      .toEqual(['NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; this expression is not read.']);
   });
 
   it('A7 accepted forms', () => {
