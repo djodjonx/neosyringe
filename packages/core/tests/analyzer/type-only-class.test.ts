@@ -21,6 +21,7 @@ const MODULES: Record<string, string> = {
   'named.ts': "export type { A } from './k';",
   'star.ts': "export type * from './k';",
   'held.ts': "import type { A } from './k';\nexport const T = A;",
+  'val.ts': "import { A } from './k';\nexport const T = A;\nexport const O = { x: A, A };",
 };
 
 const HEAD = `
@@ -56,6 +57,14 @@ function assertRefused(cases: Record<string, readonly [before: string, registrat
 
 const TYPE = "import type { A } from './k';";
 
+/** A type-only import of a value in the middle of the way: a const stands before it. */
+const MIDDLE: Record<string, readonly [before: string, name: string, read: string]> = {
+  'const of a type-only const': ["import type { T } from './val';\nconst U = T;", 'T', 'U'],
+  'const of a member of a type-only object': ["import type { O } from './val';\nconst P = O.x;", 'O.x', 'P'],
+  'member of a const of a type-only object': ["import type { O } from './val';\nconst P = O;", 'P.x', 'P.x'],
+  'shorthand of a const of a type-only object': ["import type { O } from './val';\nconst P = O;", 'P.A', 'P.A'],
+};
+
 describe('a class imported as a type only', () => {
   it('A1 token', () => {
     assertRefused({
@@ -68,6 +77,9 @@ describe('a class imported as a type only', () => {
       'useExisting token': [`${TYPE}\nimport { B } from './k';\n`, '{ token: A, useExisting: B }', 'A'],
       'factory token': [TYPE, "{ token: A, useFactory: true, dependencies: [], provider: () => ({ id: 'x' }) }", 'A'],
     });
+    for (const [label, [before, name, read]] of Object.entries(MIDDLE)) {
+      assertRefused({ [label]: [before, `{ token: ${read} }`, name] });
+    }
     const registration = '{ token: A }';
     const partial = `${TYPE}\nconst part = definePartialConfig({ injections: [${registration}] });`;
     expect(refusals(`${partial}\nexport const box = defineBuilderConfig({ extends: [part], injections: [] });`), 'partial')
@@ -81,6 +93,9 @@ describe('a class imported as a type only', () => {
       const: [`${before}const T = A;`, '{ token: port, provider: T }', 'A'],
       'shorthand member': [`${before}const T = { A };`, '{ token: port, provider: T.A }', 'A'],
     });
+    for (const [label, [middle, name, read]] of Object.entries(MIDDLE)) {
+      assertRefused({ [label]: [`${PORT}${middle}`, `{ token: port, provider: ${read} }`, name] });
+    }
   });
 
   it('A3 dependency', () => {
@@ -104,6 +119,12 @@ describe('a class imported as a type only', () => {
       'export type *': ["import { A } from './star';", '{ token: A }', 'A'],
       'namespace of export type': ["import * as ns from './named';", '{ token: ns.A }', 'ns.A'],
     });
+  });
+
+  it('a cycle of consts ends without a type-only refusal', () => {
+    const found = refusals(`const a: any = b.x;\nconst b: any = a.y;\n${PORT}${box('{ token: port, provider: a.z }')}`);
+
+    expect(found.map((error) => error.reason)).not.toContain('type-only-class');
   });
 
   it('A7 accepted forms', () => {
