@@ -115,6 +115,37 @@ describe('neosyringe-check usage errors', { timeout: TEST_TIMEOUT }, () => {
     expect(output).not.toContain('NEO_UNKNOWN_CONTAINER');
   });
 
+  it('refuses one manifest option without the other before reading a project', () => {
+    const root = fixture();
+    const cases = [
+      { args: ['--tokens-manifest', 'tokens.json'], missing: '--contract-version' },
+      { args: ['--tokens-manifest', 'tokens.json', '--contract-version', ''], missing: '--contract-version' },
+      { args: ['--contract-version', 'v1'], missing: '--tokens-manifest' },
+      { args: ['--tokens-manifest', '', '--contract-version', 'v1'], missing: '--tokens-manifest' },
+    ];
+    for (const { args, missing } of cases) {
+      const label = args.join(' ');
+      // The project does not exist: exit 2 and not 1 says that none was read.
+      const text = run(root, [...args, '-p', 'gone.json']);
+      expect(text.status, label).toBe(2);
+      expect(text.stdout, label).toBe('');
+      expect(text.stderr, label).toContain(`needs ${missing}`);
+      expect(text.stderr, label).toContain('--help');
+      expect(text.stderr.split('--help'), `${label}: --help once`).toHaveLength(2);
+
+      const json = run(root, ['--json', ...args]);
+      expect(json.status, label).toBe(2);
+      const { fatal } = JSON.parse(json.stdout) as { fatal: string };
+      expect(fatal, label).toContain(`needs ${missing}`);
+      expect(fatal, label).toContain('--help');
+
+      // `--explain` ignores the manifest options.
+      const explained = run(root, ['--explain', 'A', ...args]);
+      expect(explained.status, `--explain A ${label}\n${explained.stderr}`).toBe(0);
+    }
+    expect(existsSync(path.join(root, 'tokens.json'))).toBe(false);
+  });
+
   it('refuses --tokens-manifest at the end', () => {
     const ran = run(fixture(), ['--tokens-manifest']);
     expect(ran.status).toBe(2);
