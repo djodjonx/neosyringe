@@ -1,5 +1,36 @@
 # @djodjonx/neosyringe-lsp
 
+## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.7.0...neosyringe-lsp-v0.8.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **generator:** [MG-53] call the function of a partial when a copy of it would lose a name
+* **core:** [MG-55] refuse linked built declarations with no manifest in every tool
+* **core:** [MG-56] a container reports the refused registrations of the partials it extends
+* **core:** [MG-57] a generic class token stands for its default type arguments
+* **core:** [MG-58] check a provider against a token held by a const or an object
+* **core:** [MG-59] a class token is answered from the reads of its container
+* **core:** [MG-60] a test override in either spelling of a class reaches every consumer
+
+### Bug Fixes
+
+* **cli:** state that a minor version of the check can refuse more code ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-55] refuse linked built declarations with no manifest in every tool ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-56] a container reports the refused registrations of the partials it extends ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-57] a generic class token stands for its default type arguments ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-58] check a provider against a token held by a const or an object ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-59] a class token is answered from the reads of its container ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **core:** [MG-60] a test override in either spelling of a class reaches every consumer ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+* **generator:** [MG-53] call the function of a partial when a copy of it would lose a name ([0680f63](https://github.com/djodjonx/neosyringe/commit/0680f639834e49fcbf962afd09a6032a0249591e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.3.0
+
 ## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.6.0...neosyringe-lsp-v0.7.0) (2026-12-25)
 
 
