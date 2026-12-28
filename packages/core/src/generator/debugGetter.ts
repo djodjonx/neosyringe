@@ -10,8 +10,12 @@ import type { DependencyGraph } from '../model/graph';
  * so resolved values are not exposed at runtime, but the literals remain in
  * the bundle. Bundlers with static dead-code elimination (e.g., esbuild with
  * NODE_ENV inlined) will strip the literal entirely.
+ *
+ * `typed` (ts-patch Program): `tsc` checks the output, in a project that may have
+ * no Node types, so the variable is read through `globalThis` with a cast. The
+ * other path keeps its text: bundlers remove the branch by it.
  */
-export function emitDebugGetter(graph: DependencyGraph, emitDebugHelpers: boolean): string {
+export function emitDebugGetter(graph: DependencyGraph, emitDebugHelpers: boolean, typed: boolean): string {
   if (!emitDebugHelpers) {
     // Build-time strip: the data is never written into the output at all —
     // nothing for a bundler's DCE to depend on, and nothing shipped for the
@@ -34,9 +38,13 @@ export function emitDebugGetter(graph: DependencyGraph, emitDebugHelpers: boolea
     }
   }
 
+  const inProduction = typed
+    ? "(globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV === 'production'"
+    : "typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production'";
+
   return `// For debugging/inspection — token IDs are stripped by DCE in production
   public get _graph() {
-    if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
+    if (${inProduction}) return [];
     return ${JSON.stringify(Array.from(graph.nodes.keys()))};
   }
 
@@ -44,7 +52,7 @@ export function emitDebugGetter(graph: DependencyGraph, emitDebugHelpers: boolea
   // enough to render an actual dependency graph (e.g. as DOT or mermaid)
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
-    if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
+    if (${inProduction}) return [];
     return ${JSON.stringify(edges)};
   }`;
 }

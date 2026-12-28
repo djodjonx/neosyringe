@@ -82,7 +82,7 @@ neoSyringePlugin.vite({ debug: true }) // or .rollup(), .webpack(), .esbuild()
 { "transform": "@djodjonx/neosyringe-plugin/transformer", "transformProgram": true, "debug": true }
 ```
 
-The second entry is the ts-patch transformer in `tsconfig.json`. With `debug`, that entry needs `@types/node` installed and `node` in `compilerOptions.types`. The choice is made at build time: when it is off, the token data is never written. The editor plugin never generates a container, so `debug` does nothing there. See [Editor plugin](/tools/editor).
+The second entry is the ts-patch transformer in `tsconfig.json`. The choice is made at build time: when it is off, the token data is never written. The editor plugin never generates a container, so `debug` does nothing there. See [Editor plugin](/tools/editor).
 
 With the option on, the container lists its tokens:
 
