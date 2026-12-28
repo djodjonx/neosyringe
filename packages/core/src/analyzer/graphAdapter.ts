@@ -18,6 +18,7 @@ import type {
   ValidationMode,
 } from './types';
 import { DependencyResolver } from './resolvers/DependencyResolver';
+import { fixHintOf } from './errors/actionableDiagnostic';
 import { ParentContainerResolver } from './resolvers/ParentContainerResolver';
 import {
   assignRetention,
@@ -717,8 +718,11 @@ export class GraphAdapter {
     const alias = isMulti
       ? graph.nodes.get(tokenId)?.service.type === 'alias'
       : propertyAssignment(this.syntax, obj, 'useExisting') !== undefined;
-    const context = { tokenText: tokenId, reason: alias ? 'mixed-multi-alias' as const : 'mixed-multi' as const };
-    this.pushError(graph, { type: 'duplicate', message, node: obj, sourceFile: this.sourceFileOf(obj), context });
+    const reason = alias ? 'mixed-multi-alias' as const : 'mixed-multi' as const;
+    // The check is silent on some of these shapes, and the build throws this message alone: the fix is part of it.
+    const fix = fixHintOf({ code: 'NEO_DUPLICATE_PROVIDER', token: tokenText, reason });
+    const context = { tokenText: tokenId, reason };
+    this.pushError(graph, { type: 'duplicate', message: `${message}\nFix: ${fix}`, node: obj, sourceFile: this.sourceFileOf(obj), context });
     return true;
   }
 
