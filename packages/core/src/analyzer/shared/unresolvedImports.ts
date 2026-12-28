@@ -539,12 +539,13 @@ function oneForEach(syntax: Syntax, errors: readonly LocatedError[]): LocatedErr
 }
 
 /**
- * The refused imports of the token calls of one file, for a build that transforms it: that file alone is walked, whatever the
- * program holds.
+ * The refused imports of the token calls of one file, for a build that transforms it. As for the check, the calls are read only
+ * when an import of the program can be refused.
  */
 export function tokenImportErrors(view: ProgramView, { root, tokens, file }: Required<Reading>): LocatedError[] {
   const rule = ruleOf(view, tokens);
-  return rule?.nameReasonOf === undefined ? [] : oneForEach(view.syntax, siteFailures(readOf(view, rule, root), file));
+  if (rule?.nameReasonOf === undefined || !rule.applies()) return [];
+  return oneForEach(view.syntax, siteFailures(readOf(view, rule, root), file));
 }
 
 /**
