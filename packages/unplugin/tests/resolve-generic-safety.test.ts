@@ -58,7 +58,7 @@ function check(profile: 'full' | 'minimal', closed: boolean, invalid: boolean, c
         { token: clock, useValue: { now: () => 1 } },
         { token: count, useFactory: true, dependencies: [], provider: () => 2 },
         { token: Plugin, multi: true },
-        { token: tick, useValue: { at: () => 1 }, multi: true },
+        { token: tick, useFactory: true, dependencies: [], provider: () => ({ at: () => 1 }), multi: true },
         { token: size, useFactory: true, dependencies: [], provider: () => 3, multi: true },
         { token: Consumer, useFactory: true, dependencies: [Logger, clock, count, { all: Plugin }, { all: tick }, { all: size }], provider: (ctx) => {
           ${context ? `const target = ctx; ${calls}` : ''}
