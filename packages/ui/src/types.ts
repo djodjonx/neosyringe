@@ -65,6 +65,8 @@ export interface SerializableMultiRegistration {
   type: 'explicit' | 'autowire' | 'parent' | 'factory' | 'value' | 'alias';
   dependencies: string[];
   optionalDependencies: string[];
+  /** The name of the implementation class. Absent for a factory, a value and an anonymous default class. */
+  providerName?: string;
 }
 
 export interface SerializableBorrowedRegistration {

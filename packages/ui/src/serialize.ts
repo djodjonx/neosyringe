@@ -18,10 +18,18 @@ export type {
   SerializableRetentionEntry,
 } from './types';
 
+/** The name of the implementation class, for a person. `default` names nothing. */
+function providerName({ type, implementationClass }: DependencyNode['service']): string | undefined {
+  if (type === 'factory' || type === 'value' || implementationClass === undefined) return undefined;
+  const { declaredName, name } = implementationClass;
+  return declaredName ?? (name === 'default' ? undefined : name);
+}
+
 function serializeMulti(multiNodes: Map<string, DependencyNode[]>): SerializableMultiRegistration[] {
   const serialized: SerializableMultiRegistration[] = [];
   for (const registrations of multiNodes.values()) {
     for (const node of registrations) {
+      const provider = providerName(node.service);
       serialized.push({
         ...(node.service.registrationId !== undefined ? { registrationId: node.service.registrationId } : {}),
         tokenId: node.service.tokenId,
@@ -29,6 +37,7 @@ function serializeMulti(multiNodes: Map<string, DependencyNode[]>): Serializable
         type: node.service.type,
         dependencies: node.dependencies,
         optionalDependencies: node.optionalDependencies ? [...node.optionalDependencies] : [],
+        ...(provider !== undefined ? { providerName: provider } : {}),
       });
     }
   }

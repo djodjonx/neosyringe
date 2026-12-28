@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { boxEdges, registrationBoxes, type RegistrationBox } from './multiRegistrations';
 import { tokenName } from './tokenName';
 import type { SerializableGraph, SerializableNode } from './types';
 
@@ -63,19 +64,19 @@ export function buildStandaloneHtml(graphs: SerializableGraph[]): string {
  * What a dependency the container does not hold is: `missing` when a service requires it and nobody provides it,
  * `absent` when every service that asks for it does without, else `parent`.
  */
-function ghostType(g: SerializableGraph, token: string): 'parent' | 'missing' | 'absent' {
+function ghostType(g: SerializableGraph, boxes: RegistrationBox[], token: string): 'parent' | 'missing' | 'absent' {
   if (!g.unresolvedDependencies?.includes(token)) return 'parent';
-  const required = g.nodes.some(n => n.dependencies.includes(token) && !n.optionalDependencies.includes(token));
+  const required = boxes.some(({ registration: n }) => n.dependencies.includes(token) && !n.optionalDependencies.includes(token));
   return required ? 'missing' : 'absent';
 }
 
-/** The nodes of a container, then one ghost node per dependency the container does not hold. */
-function nodesData(g: SerializableGraph) {
-  const nodeIds = new Set(g.nodes.map(n => n.tokenId));
+/** The boxes of a container, then one ghost node per dependency the container does not hold. */
+function nodesData(g: SerializableGraph, boxes: RegistrationBox[]) {
+  const held = new Set(boxes.map(box => box.registration.tokenId));
 
-  const nodes = g.nodes.map(n => ({
-    id: n.tokenId,
-    label: tokenName(n.tokenId),
+  const nodes = boxes.map(({ id, label, registration: n }) => ({
+    id,
+    label,
     lifecycle: n.lifecycle,
     type: n.type as SerializableNode['type'] | 'missing' | 'absent',
     isRoot: g.roots.includes(n.tokenId),
@@ -84,11 +85,11 @@ function nodesData(g: SerializableGraph) {
 
   // Add ghost nodes for dependencies that don't exist in this graph
   const ghostIds = new Set<string>();
-  for (const n of g.nodes) {
-    for (const dep of n.dependencies) {
-      if (!nodeIds.has(dep) && !ghostIds.has(dep)) {
+  for (const { registration } of boxes) {
+    for (const dep of registration.dependencies) {
+      if (!held.has(dep) && !ghostIds.has(dep)) {
         ghostIds.add(dep);
-        const type = ghostType(g, dep);
+        const type = ghostType(g, boxes, dep);
         nodes.push({ id: dep, label: tokenName(dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
       }
     }
@@ -98,17 +99,11 @@ function nodesData(g: SerializableGraph) {
 
 /** What the page script reads for one container. */
 function containerData(g: SerializableGraph) {
-  const nodes = nodesData(g);
+  const boxes = registrationBoxes(g);
+  const nodes = nodesData(g, boxes);
+  const edges = boxEdges(boxes);
 
-  const edges = g.nodes.flatMap(n =>
-    n.dependencies.map(dep => ({
-      source: n.tokenId,
-      target: dep,
-      optional: n.optionalDependencies.includes(dep),
-    }))
-  );
-
-  const localNodes = g.nodes.filter(n => n.type !== 'parent');
+  const localNodes = boxes.map(box => box.registration).filter(n => n.type !== 'parent');
   const missing = nodes.filter(n => n.type === 'missing').length;
   return {
     name: containerDisplayName(g),
@@ -133,7 +128,7 @@ function pageData(projects: ProjectGraphs[]): string {
   const projectData = projects.map(p => ({
     name: p.projectName,
     containers: p.graphs
-      .filter(g => g.nodes.length > 0) // skip empty containers
+      .filter(g => g.nodes.length > 0 || (g.multiNodes?.length ?? 0) > 0) // skip empty containers
       .map(containerData),
   }));
 

@@ -169,7 +169,9 @@ describe('serializeGraph', () => {
       type: node.service.type,
       dependencies: node.dependencies,
       optionalDependencies: [...(node.optionalDependencies ?? [])],
+      providerName: node.service.implementationClass?.name,
     }))));
+    expect(serialized.multiNodes?.map((registration) => registration.providerName)).toEqual(['MultiOne', 'MultiTwo']);
     expect(serialized.borrowedRegistrations).toEqual(child!.borrowedRegistrations!.map((registration) => ({
       registrationId: registration.registrationId,
       tokenId: registration.tokenId,
