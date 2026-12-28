@@ -4,7 +4,8 @@ import { child, children } from './syntaxReads';
 
 // A generic class as the provider of an interface token (#589): `class Memory<T> implements Repo<T>` for `Repo<User>`.
 // The port instantiates no type. The shape is read on the class with `any` for each parameter (the type of its static
-// `prototype`), then what the class writes in `implements` and `extends` binds its parameters, to check what `any` hides.
+// `prototype`), then what the class writes in `implements` and `extends` binds its parameters, to check what `any` hides. When
+// `any` refuses (`keyof T`, a conditional type), the class is held to the interface it writes with its own parameters.
 
 /** Why a class does not provide a token. `member` follows the sentence of the mismatch; '' when no member is at fault. */
 export interface Refusal {
@@ -32,8 +33,11 @@ export function providerRefusal(syntax: Syntax, semantics: Semantics, instance: 
   if (symbol === semantics.symbolOfType(expected)) return undefined;
   const shape = isOwnClass(semantics, symbol, free) ? erasedShape(semantics, symbol) : undefined;
   if (shape === undefined) return { member: '' };
-  if (!semantics.isAssignable(shape, expected)) return { member: faultyMember(syntax, semantics, shape, expected) };
-  return bindingsHold(syntax, semantics, symbol, free, appliedOf(semantics, expected)) ? undefined : { member: '' };
+  const wanted = appliedOf(syntax, semantics, expected);
+  const fits = semantics.isAssignable(shape, expected)
+    || (wanted.symbol !== undefined && keepsItsWord(syntax, semantics, symbol, wanted.symbol, new Set()));
+  if (!fits) return { member: faultyMember(syntax, semantics, shape, expected) };
+  return bindingsHold(syntax, semantics, symbol, free, wanted) ? undefined : { member: '' };
 }
 
 /** True when `free` are the parameters of the class itself, not of something written around it. */
@@ -72,8 +76,46 @@ export function isOptional(syntax: Syntax, declaration: NodeRef): boolean {
   return optional;
 }
 
-function appliedOf(semantics: Semantics, type: TypeRef): Applied {
-  return semantics.aliasOf(type) ?? { symbol: semantics.symbolOfType(type), typeArguments: semantics.typeArgumentsOf(type) };
+/** An interface or a class is named by itself, however the type was written. An alias names an anonymous type only. */
+function appliedOf(syntax: Syntax, semantics: Semantics, type: TypeRef): Applied {
+  const symbol = semantics.symbolOfType(type);
+  const named = symbol !== undefined && declarationNodes(semantics, symbol).some((declaration) =>
+    syntax.is(declaration, 'InterfaceDeclaration') || syntax.is(declaration, 'ClassDeclaration') || syntax.is(declaration, 'ClassExpression'));
+  const alias = named ? undefined : semantics.aliasOf(type);
+  return alias ? unfolded(syntax, semantics, alias) : { symbol, typeArguments: semantics.typeArgumentsOf(type) };
+}
+
+/** `type Users = Shape<User>` of an object type `Shape<T>`: the type keeps the name `Users` only, so the alias is read as written. */
+function unfolded(syntax: Syntax, semantics: Semantics, alias: { symbol: SymbolRef; typeArguments: readonly TypeRef[] }): Applied {
+  const [declaration] = declarationNodes(semantics, alias.symbol);
+  const written = declaration && child(syntax, declaration, 'type');
+  const name = written && syntax.is(written, 'TypeReference') ? child(syntax, written, 'typeName') : undefined;
+  const found = name && semantics.symbolAt(name);
+  if (!written || !found) return alias;
+  const parameters = semantics.aliasOf(semantics.declaredTypeOf(alias.symbol))?.typeArguments ?? [];
+  const typeArguments = children(syntax, written, 'typeArguments').map((node) => {
+    const argument = semantics.typeFromTypeNode(node);
+    return alias.typeArguments[parameters.indexOf(argument)] ?? argument;
+  });
+  const symbol = semantics.symbolIs(found, 'alias') ? semantics.aliasedSymbol(found) : found;
+  return unfolded(syntax, semantics, { symbol, typeArguments });
+}
+
+/**
+ * True when the class is `target` for every argument: each type on the way hands only its own parameters on, and the
+ * declaration is assignable to what it writes. Its arguments are then the ones to check, not its shape with `any`.
+ */
+function keepsItsWord(syntax: Syntax, semantics: Semantics, symbol: SymbolRef, target: SymbolRef, seen: Set<SymbolRef>): boolean {
+  seen.add(symbol);
+  const declared = semantics.declaredTypeOf(symbol);
+  const parameters = semantics.typeArgumentsOf(declared);
+  return heritageOf(syntax, semantics, symbol).some((heritage) => {
+    const written = semantics.typeFromTypeNode(heritage);
+    const base = appliedOf(syntax, semantics, written);
+    if (!base.symbol || !base.typeArguments.every((argument) => parameters.includes(argument))) return false;
+    if (!semantics.isAssignable(declared, written)) return false;
+    return base.symbol === target || (!seen.has(base.symbol) && keepsItsWord(syntax, semantics, base.symbol, target, seen));
+  });
 }
 
 /**
@@ -108,7 +150,7 @@ function namedArguments(
   seen.add(symbol);
   const found: (readonly TypeRef[])[] = [];
   for (const heritage of heritageOf(syntax, semantics, symbol)) {
-    const base = appliedOf(semantics, semantics.typeFromTypeNode(heritage));
+    const base = appliedOf(syntax, semantics, semantics.typeFromTypeNode(heritage));
     if (base.symbol === target) found.push(base.typeArguments);
     else if (base.symbol !== undefined && !seen.has(base.symbol)) {
       const inherited = namedArguments(syntax, semantics, base.symbol, target, seen);
