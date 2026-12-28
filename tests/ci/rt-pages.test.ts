@@ -154,8 +154,8 @@ describe('runtime setup pages', () => {
     expect(prose('deno')).toContain('To bundle an npm package, set `"nodeModulesDir": "auto"` in `deno.json` and run `deno install` again, or `deno task build` fails with `Could not resolve`.');
   });
 
-  it('the Deno page says what a linked deno needs', () => {
-    expect(paragraphs(sectionOf(page('deno'), 'Limits')).join(' ')).toContain('When `deno` is a link, put the path that the error gives in `--allow-run=`.');
+  it('the Deno page asks nothing of a linked deno', () => {
+    expect(paragraphs(sectionOf(page('deno'), 'Limits')).join(' ')).not.toMatch(/\blink\b|path that the error gives/);
   });
 
   it('watch limit', () => {

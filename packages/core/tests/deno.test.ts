@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Analyzer } from '../src/analyzer/Analyzer';
 import { HashUtils } from '../src/analyzer/shared/HashUtils';
 import { createClassicBinding } from '../src/bindings/typescript-classic';
+import { createDenoInfo } from '../src/bindings/typescript-classic/denoInfo';
 import { createNativeBinding } from '../src/bindings/typescript-native';
 import type { ProjectInput } from '../src/compiler';
 import { Generator, type GeneratorOptions } from '../src/generator/Generator';
@@ -21,6 +22,8 @@ import { Generator, type GeneratorOptions } from '../src/generator/Generator';
 const deno = vi.hoisted(() => ({
   /** The imported files of each `deno info` call, and the length of its last argument. */
   calls: [] as { files: string[]; length: number }[],
+  /** Each process started: the command and its first argument. */
+  spawned: [] as string[],
   info: undefined as undefined | ((call: number) => { status?: number; stdout: string; stderr?: string }),
 }));
 // The setup file of the package loads the sources before the mock below: without this, they keep the real `spawnSync`.
@@ -35,6 +38,7 @@ vi.mock('node:child_process', async (actual) => {
   return {
     ...real,
     spawnSync: (command: string, args: readonly string[]) => {
+      deno.spawned.push(`${command} ${args[0] ?? ''}`);
       if (args[0] === '--version') return answer(0, 'deno 2.9.9 (stable, release, x86_64-unknown-linux-gnu)\n');
       const asked = args.at(-1) ?? '';
       const imports = decodeURIComponent(asked.slice(asked.indexOf(',') + 1));
@@ -51,10 +55,12 @@ beforeEach(() => {
   // `.native` expands the 8.3 short names of a Windows runner.
   scratch = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'neo-deno-'))).replace(/\\/g, '/');
   deno.calls.length = 0;
+  deno.spawned.length = 0;
   deno.info = undefined;
 });
 afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
+  vi.unstubAllGlobals();
 });
 
 function write(folder: string, files: Readonly<Record<string, string>>): string {
@@ -575,4 +581,32 @@ it('unknown container with no node_modules', () => {
   expect(read.diagnostics.map(({ code: found, origin, line, character }) => ({ code: found, file: origin.file.replace(/\\/g, '/'), line, character })))
     .toEqual([{ code: 'NEO_UNKNOWN_CONTAINER', file: `${root}/c.ts`, line: 3, character: 2 }]);
   expect(existsSync(`${root}/node_modules`)).toBe(false);
+});
+
+it('spawns only what is granted', () => {
+  const execPath = '/opt/deno/bin/deno';
+  /** Runs on the Deno of `execPath`, whose `run` permission is granted for these commands. The `deno` of the PATH is 2.9.9. */
+  const onDeno = (version: string, granted: readonly string[]): void => {
+    const querySync = ({ command }: { command: string }) => ({ state: granted.includes(command) ? 'granted' : 'prompt' });
+    vi.stubGlobal('Deno', { execPath: () => execPath, version: { deno: version }, permissions: { querySync } });
+    deno.spawned.length = 0;
+  };
+  const ask = () => createDenoInfo(scratch)([`${scratch}/main.ts`]);
+  deno.info = () => answered({ modules: [] });
+
+  onDeno('2.9.9', ['deno']);
+  ask();
+  expect(deno.spawned, 'a path that is not granted is never spawned').toEqual(['deno --version', 'deno info']);
+
+  onDeno('2.9.9', [execPath, 'deno']);
+  ask();
+  expect(deno.spawned, 'a granted path: only its info').toEqual([`${execPath} info`]);
+
+  onDeno('2.9.10', ['deno']);
+  expect(ask).toThrow(`add --allow-run=${execPath}`);
+  expect(deno.spawned, 'another deno is not asked').toEqual(['deno --version']);
+
+  onDeno('2.9.9', []);
+  expect(ask).toThrow('Add --allow-run=deno');
+  expect(deno.spawned, 'no run permission: nothing is spawned').toEqual([]);
 });
