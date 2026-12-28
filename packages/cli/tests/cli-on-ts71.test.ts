@@ -33,6 +33,9 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // A10 `build` with a killed compiler prints one message
 // Line deno-json-418 (#418):
 // A9 `doctor` on a project of a deno.json names TypeScript 5.9 and 6.0
+// Line scope-values-tsc-579 (#579):
+// A4 `build` refuses the wrong scope calls at the source position
+// A10 `build` runs a right scope beside a used `@ts-expect-error`, and reports a stale one once
 //
 // The CLI is the built `dist/index.mjs`, copied with core, ui and the plugin into a temporary `node_modules` whose `typescript` is the 7.1.2
 // package of core (`typescript-native`). It resolves its compiler beside itself: it reads 7.1.2 there, whatever the workspace holds.
@@ -1010,4 +1013,116 @@ it('build on 7.1.2 refuses a plain resolveAll', { timeout: SLOW }, () => {
   expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(1);
   expect(`${built.stdout}${built.stderr}`).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Service' is registered without multi: true; the list is empty");
   expect(filesUnder(path.join(directory, 'dist'))).toEqual([]);
+});
+
+// ---------------------------------------------------------------- the values of a scope (#579)
+
+const SCOPED_CONTAINER = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+
+export interface Req { id: string }
+export interface Env { name: string }
+export class Handler {
+  constructor(readonly req: Req) {}
+  run(): string { return this.req.id; }
+}
+export class Plugin {}
+export const requests = defineBuilderConfig({
+  name: 'Requests',
+  scopeInputs: [useInterface<Req>(), useInterface<Env>()],
+  injections: [{ token: Handler }, { token: Plugin, multi: true }],
+});
+export const req = useInterface<Req>();
+export const env = useInterface<Env>();
+export const aReq = { token: req, useValue: { id: 'a' } };
+export const anEnv = { token: env, useValue: { name: 'test' } };
+`;
+const SCOPED_IMPORTS = "import { aReq, anEnv, env, Handler, Plugin, req, requests } from './container.js';\n";
+const RIGHT_SCOPE = 'requests.createScope({ values: [aReq, anEnv] })';
+const WRONG_SCOPE = 'requests.createScope({ values: [{ token: req, useValue: { userId: 1 } }, anEnv] })';
+const SCOPED_PACKAGE = JSON.stringify({ name: 'scoped', private: true, type: 'module' });
+
+/** The first line of each error `tsc` of 7.1.2 alone prints for the source, as `file:line:column: error TS1: text`. */
+function sevenAlone(directory: string): string[] {
+  const ran = spawnSync(process.execPath, [path.join(NATIVE_PACKAGE, 'bin/tsc'), '-p', '.', '--noEmit', '--pretty', 'false'], {
+    cwd: directory,
+    encoding: 'utf8',
+    timeout: ENDS_BEFORE,
+  });
+  return [...ran.stdout.matchAll(/^(.+?)\((\d+),(\d+)\): (error TS\d+: .*?)\r?$/gm)]
+    .map(([, file, line, column, rest]) => `${file}:${line}:${column}: ${rest}`)
+    .sort();
+}
+
+/** The errors of a build that name a place in the source, the `[NeoSyringe]` ones left out. */
+const placedErrors = (stderr: string): string[] => stderr.split(/\r?\n/).filter((line) => /^src\/.+: error TS\d+: /.test(line)).sort();
+
+it('build refuses the wrong scope calls on 7.1.2 at the source position', { timeout: SLOW }, () => {
+  const wrong = [
+    WRONG_SCOPE,
+    'requests.createScope({ values: [] })',
+    'requests.createScope({ values: [aReq] })',
+    'requests.resolve(Handler)',
+    'requests.resolveAll(Plugin)',
+    'requests.resolveMany([Handler])',
+    'requests.initialize()',
+  ];
+  const directory = application({
+    'package.json': SCOPED_PACKAGE,
+    'tsconfig.json': tsconfig(),
+    'src/container.ts': `${SCOPED_CONTAINER}export const inContainer = () => requests.createScope();\n`,
+    'src/wrong.ts': `${SCOPED_IMPORTS}export const used = [req, env, anEnv];\n${wrong.map((call, index) => `export const call${index} = () => ${call};\n`).join('')}`,
+  });
+  const alone = sevenAlone(directory);
+  expect(alone.map((line) => line.split(':').slice(0, 2).join(':')), 'the calls the compiler alone refuses')
+    .toEqual([`src/container.ts:${SCOPED_CONTAINER.split('\n').length}`, ...wrong.map((_, index) => `src/wrong.ts:${index + 3}`)].sort());
+
+  const built = build(directory);
+  expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(1);
+  expect(placedErrors(built.stderr), built.stderr).toEqual(alone);
+  expect(built.stderr).toContain('userId');
+  expect(filesUnder(path.join(directory, 'dist')), 'no file written').toEqual([]);
+});
+
+it('build on 7.1.2 runs a right scope and honours only a used expected error', { timeout: SLOW }, () => {
+  const files = {
+    'package.json': SCOPED_PACKAGE,
+    'src/container.ts': `${SCOPED_CONTAINER}export const inContainer = () =>
+  // @ts-expect-error the value is wrong on purpose
+  ${WRONG_SCOPE};
+`,
+    'src/main.ts': `${SCOPED_IMPORTS}// @ts-expect-error the value is wrong on purpose
+${WRONG_SCOPE};
+console.log(${RIGHT_SCOPE}.resolve(Handler).run(), typeof env, '// @ts-expect-error');
+export const template = () => {
+  /* @ts-expect-error a template does not resolve */
+  return requests.resolve(Handler);
+};
+`,
+    // A file the build writes nothing into: it only reads the container.
+    'src/consumer.ts': `${SCOPED_IMPORTS}export const used = [req, env, aReq, Handler, Plugin];
+export const inside = () => requests.createScope({
+  // @ts-expect-error the value is wrong on purpose
+  values: [{ token: req, useValue: { userId: 1 } }, anEnv],
+});
+`,
+  };
+  const stale = `${SCOPED_IMPORTS}export const used = [req, env, anEnv, aReq, Handler, Plugin];
+// @ts-expect-error this call is right
+export const right = () => ${RIGHT_SCOPE};
+// @ts-expect-error nothing is wrong here
+export const other = 1;
+`;
+  for (const options of [{}, { noEmitOnError: true }]) {
+    const label = JSON.stringify(options);
+    const directory = application({ ...files, 'tsconfig.json': tsconfig(options) });
+    const built = build(directory);
+    expect(`${built.status}\n${built.stderr}`, label).toBe('0\n');
+    const ran = spawnSync(process.execPath, ['dist/main.js'], { cwd: directory, encoding: 'utf8', timeout: ENDS_BEFORE });
+    expect(ran.stdout + ran.stderr, label).toBe('a string // @ts-expect-error\n');
+
+    const refused = build(application({ ...files, 'src/stale.ts': stale, 'tsconfig.json': tsconfig(options) }));
+    expect(refused.status, `${label}\n${refused.stderr}`).toBe(1);
+    expect(placedErrors(refused.stderr).map((line) => line.split(':').slice(0, 2).join(':') + line.split(': ')[1]), label)
+      .toEqual(['src/stale.ts:3error TS2578', 'src/stale.ts:5error TS2578']);
+  }
 });
