@@ -146,6 +146,89 @@ const CONSTRAINTS: Case[] = [
   { name: 'a constraint naming another parameter', declarations: [KEYED], token: "Pair<User, 'name'>", provider: 'Keyed' },
 ];
 
+const USERS = 'export type Users = Repo<User>;';
+const SAME = 'export type Same<T> = Repo<T>;';
+const ALIASED = 'export class Aliased<T extends { total: number }> implements Same<T> { find(id: string): T { return null as never } }';
+const SHAPE = 'export type Shape<T> = { find(id: string): T };';
+const SHAPED = 'export class Shaped<T extends { total: number }> implements Shape<T> { find(id: string): T { return null as never } }';
+
+const ALIASED_CONSTRAINTS: Case[] = [
+  { name: 'an alias of the form', declarations: [TOTALLED, USERS], token: 'Users', provider: 'Totalled', refused: { provider: 'Totalled<T>' } },
+  { name: 'a generic alias, outside', declarations: [TOTALLED, SAME], token: 'Same<User>', provider: 'Totalled', refused: { provider: 'Totalled<T>' } },
+  { name: 'a generic alias, inside', declarations: [TOTALLED, SAME], token: 'Same<Order>', provider: 'Totalled' },
+  { name: 'implements through an alias', declarations: [SAME, ALIASED], token: 'Repo<User>', provider: 'Aliased', refused: { provider: 'Aliased<T>' } },
+  {
+    name: 'an alias of an alias of an object type',
+    declarations: [SHAPE, SHAPED, 'export type Shapes = Shape<User>;'],
+    token: 'Shapes',
+    provider: 'Shaped',
+    refused: { provider: 'Shaped<T>' },
+  },
+  { name: 'an alias of an object type, inside', declarations: [SHAPE, SHAPED, 'export type Shapes = Shape<Order>;'], token: 'Shapes', provider: 'Shaped' },
+];
+
+// A member that reads its parameter with `keyof` or a condition says nothing with `any`: the class is held to what it writes.
+const FIELDS = 'export interface Fields<T> { fields(): (keyof T)[] }';
+const LISTED = 'export class Listed<T> implements Fields<T> { fields(): (keyof T)[] { return [] } }';
+
+const KEPT_WORD: Case[] = [
+  { name: 'keyof returned', declarations: [FIELDS, LISTED], token: 'Fields<User>', provider: 'Listed' },
+  {
+    name: 'keyof held',
+    declarations: ['export interface Key<T> { key: keyof T }', 'export class Held<T> implements Key<T> { key!: keyof T }'],
+    token: 'Key<User>',
+    provider: 'Held',
+  },
+  {
+    name: 'keyof filtered',
+    declarations: [
+      'export interface Names<T> { name(): Extract<keyof T, string> }',
+      'export class Text<T> implements Names<T> { name(): Extract<keyof T, string> { return null as never } }',
+    ],
+    token: 'Names<User>',
+    provider: 'Text',
+  },
+  {
+    name: 'a condition',
+    declarations: [
+      'export interface Rank<T> { rank(): T extends string ? 1 : 2 }',
+      'export class Ranked<T> implements Rank<T> { rank(): T extends string ? 1 : 2 { return null as never } }',
+    ],
+    token: 'Rank<User>',
+    provider: 'Ranked',
+  },
+  {
+    name: 'inherited, through an interface',
+    declarations: [FIELDS, 'export interface Wide<T> extends Fields<T> {}', 'export class Low<T> implements Wide<T> { fields(): (keyof T)[] { return [] } }', 'export class Up<U> extends Low<U> {}'],
+    token: 'Fields<User>',
+    provider: 'Up',
+  },
+  {
+    name: 'outside the constraint',
+    declarations: [FIELDS, 'export class Sums<T extends { total: number }> implements Fields<T> { fields(): (keyof T)[] { return [] } }'],
+    token: 'Fields<User>',
+    provider: 'Sums',
+    refused: { provider: 'Sums<T>' },
+  },
+  {
+    name: 'a member it writes and lacks',
+    declarations: [FIELDS, 'export class Liar<T> implements Fields<T> {}'],
+    token: 'Fields<User>',
+    provider: 'Liar',
+    refused: { provider: 'Liar<T>', detail: " Missing member: 'fields'." },
+  },
+  {
+    name: 'an argument of its own beside its parameter',
+    declarations: [
+      'export interface At<K, T> { at(key: K): (keyof T)[] }',
+      'export class Text<T> implements At<string, T> { at(key: string): (keyof T)[] { return [] } }',
+    ],
+    token: 'At<number, User>',
+    provider: 'Text',
+    refused: { provider: 'Text<T>', detail: " Incompatible member: 'at'." },
+  },
+];
+
 const UNNAMED: Case[] = [
   {
     name: 'a class that does not name the interface',
@@ -160,6 +243,14 @@ const TWICE = 'export class Twice<T> implements Pair<T, T> { first(): T { return
 const BOUND_TWICE: Case[] = [
   { name: 'two arguments that do not agree', declarations: [TWICE], token: 'Pair<User, Order>', provider: 'Twice', refused: { provider: 'Twice<T>' } },
   { name: 'the same argument twice', declarations: [TWICE], token: 'Pair<User, User>', provider: 'Twice' },
+  {
+    name: 'an alias of two that do not agree',
+    declarations: [TWICE, 'export type Crossed = Pair<User, Order>;'],
+    token: 'Crossed',
+    provider: 'Twice',
+    refused: { provider: 'Twice<T>' },
+  },
+  { name: 'an alias of the same twice', declarations: [TWICE, 'export type Even = Pair<User, User>;'], token: 'Even', provider: 'Twice' },
 ];
 
 const MADE = 'export function make<T>() { return class Made implements Repo<T> { find(id: string): T { return null as never } }; }';
@@ -196,6 +287,14 @@ describe('a generic class for a generic interface', { timeout: TIMEOUT }, () => 
     expectCases(CONSTRAINTS);
   });
 
+  it('a type alias hides no constraint', () => {
+    expectCases(ALIASED_CONSTRAINTS);
+  });
+
+  it('a class is held to the interface it names', () => {
+    expectCases(KEPT_WORD);
+  });
+
   it('an unnamed shape is accepted', () => {
     expectCases(UNNAMED);
   });
@@ -209,7 +308,7 @@ describe('a generic class for a generic interface', { timeout: TIMEOUT }, () => 
   });
 
   it('both bindings agree on generic classes', () => {
-    const cases = [...MISSING_MEMBER, ...ARRAY_FOR_VALUE, ...CONSTRAINTS, ...BOUND_TWICE];
+    const cases = [...MISSING_MEMBER, ...ARRAY_FOR_VALUE, ...CONSTRAINTS, ...ALIASED_CONSTRAINTS, ...KEPT_WORD, ...BOUND_TWICE];
     for (const binding of [createClassicBinding(ts), native]) {
       expectCases(cases, binding);
       expectFixed(binding);
