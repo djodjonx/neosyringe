@@ -119,6 +119,8 @@ function transformFailure(root: string, name: string): string {
   };
   const file = `${root}/src/${name}`;
   try {
+    // The build error names its files from the root of the Vite project.
+    hook('configResolved', [{ command: 'build', root }]);
     hook('buildStart', [{}]);
     hook('transform', [readFileSync(file, 'utf8'), file]);
     return '';
