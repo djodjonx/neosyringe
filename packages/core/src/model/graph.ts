@@ -622,7 +622,8 @@ export interface ErrorContext {
  *   when both spellings register the class).
  * - `type-mismatch`, a type with no `NEO_*` code: `provider-type` (a provider that is not assignable to the type of its token).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
- *   `dependencies`), `captured-container` (a call on another container the factory captured).
+ *   `dependencies`), `captured-container` (a call on another container the factory captured,
+ *   declared in its file or imported).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
  *   `multi: true` registrations). A cause without a reason is an alias of a multi token or a `resolve()` of one.
  *   A list read of a token never registered with `multi: true`: `single-registration`, `single-root` (a closed

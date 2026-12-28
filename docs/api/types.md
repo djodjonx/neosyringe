@@ -109,7 +109,7 @@ The registration lists the token the factory resolves in `dependencies`.
 - The context is only valid while the factory runs. Keeping it and calling it later, or reading its `signal`, throws `NEO_FACTORY_CONTEXT_EXPIRED`.
 - A factory may return a value or a promise. A promise makes the token async: `initialize()` waits for it.
 - An async factory cannot be `lifecycle: 'transient'`: the build fails with `NEO_ASYNC_TRANSIENT`.
-- A factory that calls `resolve` or `resolveAll` directly on a captured container, such as `otherContainer.resolve(Dep)`, fails the build with `NEO_UNDECLARED_FACTORY_DEP` ("resolves a captured container instead of its context"). Only indirect access is out of reach of the build: a helper function that holds the container, or a receiver that is not a plain variable. Nothing checks it. Pass the value in as a token instead.
+- A factory that calls `resolve`, `resolveAll` or `resolveMany` directly on a captured container, declared in its file or imported, such as `otherContainer.resolve(Dep)`, fails the build with `NEO_UNDECLARED_FACTORY_DEP` ("resolves a captured container instead of its context"). Only indirect access is out of reach of the build: a helper function that holds the container, or a receiver that is not a plain variable. Nothing checks it. Pass the value in as a token instead. A container read from built declarations (`.d.ts`) has no definition to read: the call on it fails as `NEO_UNKNOWN_CONTAINER`, not as this rule.
 
 ## Injection
 

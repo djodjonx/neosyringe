@@ -54,7 +54,7 @@ Fix: Use a token the build can identify (an exported class, useInterface<T>() or
 
 sources/diag-NEO_UNDECLARED_FACTORY_DEP/container.ts:8:3 error NEO_UNDECLARED_FACTORY_DEP
 NEO_UNDECLARED_FACTORY_DEP: factory 'main' resolves a captured container instead of its context.
-Fix: Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.
+Fix: Resolve through the factory context and list the token in dependencies. If another container registers it, make that container the parent (useContainer) on the builder, or on the builder that extends a partial. Do not call resolve on a captured container.
 
 sources/diag-NEO_UNKNOWN_CONTAINER/container.ts:4:32 error NEO_UNKNOWN_CONTAINER
 NEO_UNKNOWN_CONTAINER: resolve receiver is not a known container

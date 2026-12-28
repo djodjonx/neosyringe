@@ -151,7 +151,7 @@
       "column": 3,
       "type": "unsupported",
       "message": "NEO_UNDECLARED_FACTORY_DEP: factory 'main' resolves a captured container instead of its context.",
-      "hint": "Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container."
+      "hint": "Resolve through the factory context and list the token in dependencies. If another container registers it, make that container the parent (useContainer) on the builder, or on the builder that extends a partial. Do not call resolve on a captured container."
     },
     {
       "code": "NEO_UNKNOWN_CONTAINER",
