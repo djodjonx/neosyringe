@@ -10,7 +10,7 @@ import type { EmitContext, GetImport } from './emitContext';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
 import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
-import { generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
+import { followStatement, generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
 import { boundGuard, boundInitializeGuard, hasScopeInputs, inputConstructor, inputMembers } from './inputEmitter';
@@ -338,13 +338,13 @@ export class Generator {
   /**
    * The values every emitter reads, fixed for this container. `minimal` is the profile the text is written for. Optimized: the
    * reconfiguration state is a test-override feature of the full profile, so a full container built without `testOverrides`,
-   * and every minimal container, writes none of that text. Reference: no container is minimal, and `override()` is written
+   * and a minimal container with no parent, writes none of that text. Reference: no container is minimal, and `override()` is written
    * for every profile when test overrides are on, so the guards follow that flag.
    */
   private emitContext(parts: Pick<EmitContext, 'graph' | 'sorted' | 'getImport' | 'getForeignImport' | 'hasAsync' | 'closed' | 'minimal' | 'parents' | 'members' | 'providerTypes' | 'copy'>): EmitContext {
     return {
       ...parts,
-      reconfigurable: this.testOverrides && !parts.minimal,
+      reconfigurable: this.testOverrides && (!parts.minimal || parts.parents),
       testOverrides: this.testOverrides,
       observation: this.observation,
       className: this.containerClassName,
@@ -457,7 +457,7 @@ export class Generator {
     const members: MemberNames = this.useOptimizedEmitter() && !this.emitDebugHelpers ? shortNames() : READABLE_NAMES;
     const eagerLines = eagerSyncLines(emitted, getImport, hasAsync, members);
     // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
-    // built without testOverrides, and every minimal container, writes none of that text.
+    // built without testOverrides, and a minimal container with no parent, writes none of that text.
     // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
     // The reference emitter writes the real override() and the reconfiguration state for every profile when test overrides are on.
     const minimal = this.useOptimizedEmitter() && emitted.runtimeProfile === 'minimal';
@@ -763,12 +763,12 @@ class ${this.containerClassName} {
   ${concat([...factories, ...multiFactories], '\n  ')}${factoryHelpers.length > 0 ? fragment`\n\n  ${concat(factoryHelpers, '\n\n  ')}` : ''}
 
   ${hasScopeInputs(emitted)
-    ? inputConstructor(this.legacyParentName, 'NeoContainer', parents)
+    ? inputConstructor(this.legacyParentName, 'NeoContainer', parents, followStatement(context))
     : parents
       ? `constructor(
     private legacy?: ${this.legacyParentName}[],
     private name: string = 'NeoContainer'
-  ) {}`
+  ) {${followStatement(context)}}`
       : `constructor(
     private name: string = 'NeoContainer'
   ) {}`}

@@ -267,6 +267,7 @@ describe('T20 documentation examples', () => {
       'multi-containers.ts',
       'multi.ts',
       'observability.ts',
+      'parent-mock.ts',
       'parent.ts',
       'partials.ts',
       'profiles.ts',
