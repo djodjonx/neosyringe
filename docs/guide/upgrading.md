@@ -22,9 +22,9 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # registers it, make that container the parent (useContainer) on the builder, or on the builder that
 # extends a partial.
 
-# tsc and neosyringe-check build refuse a wrong createScope value, and a resolve on a template
+# tsc and neosyringe-check build refuse a wrong scope value, and a resolve on a template
 # that needs a scope. They built, and the program failed at run time.
-# Give each scope input a value of its type, and resolve on the scope that createScope returns.
+# Give each scope input a value of its type, and resolve on the scope it returns.
 ```
 
 ## 0.6 → 0.7
