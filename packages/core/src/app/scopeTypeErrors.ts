@@ -60,23 +60,31 @@ function packageOf(file: string): unknown {
   }
 }
 
-/** Whether a type is a template or a bound scope of NeoSyringe, and which. */
+/** The name of the interface of NeoSyringe that declares a member, or `undefined` for a member that is not one of NeoSyringe. */
+function neoOwnerOf(view: ProgramView, member: NodeRef): string | undefined {
+  const { syntax } = view;
+  const owner = syntax.parentOf(member);
+  const name = owner === undefined ? undefined : syntax.nameOfDeclaration(owner);
+  if (name === undefined || packageOf(syntax.fileNameOf(syntax.sourceFileOf(member))) !== '@djodjonx/neosyringe') return undefined;
+  return syntax.textOf(name);
+}
+
+/**
+ * Whether a type is a template or a bound scope of NeoSyringe, and which. It is told by the declaration of its `createScope`,
+ * which the compiler also finds through the constraint of a type parameter and through the bases of an interface.
+ */
 function scopeKind(view: ProgramView, type: TypeRef): Kind | undefined {
-  const { syntax, semantics } = view;
+  const { semantics } = view;
   const own = semantics.nonNullable(type);
-  for (const symbol of [semantics.aliasOf(own)?.symbol, semantics.symbolOfType(own)]) {
-    if (symbol === undefined) continue;
-    const name = semantics.nameOf(symbol);
-    const kind = name === 'ContainerTemplate' ? 'template' : name === 'BoundContainer' || name === 'BoundCore' ? 'bound' : undefined;
-    const declaredByNeo = (): boolean => semantics.declarationsOf(symbol)
-      .some(({ node }) => packageOf(syntax.fileNameOf(syntax.sourceFileOf(node))) === '@djodjonx/neosyringe');
-    if (kind && declaredByNeo()) return kind;
+  if (semantics.typeIs(own, 'union')) {
+    const kinds = semantics.partsOf(own).map((part) => scopeKind(view, part));
+    if (kinds.includes(undefined)) return undefined;
+    return kinds.includes('bound') ? 'bound' : 'template';
   }
-  const union = semantics.typeIs(own, 'union');
-  if (!union && !semantics.typeIs(own, 'intersection')) return undefined;
-  const kinds = semantics.partsOf(own).map((part) => scopeKind(view, part));
-  if (union && kinds.includes(undefined)) return undefined;
-  return kinds.includes('bound') ? 'bound' : kinds.find((kind) => kind !== undefined);
+  const member = semantics.propertyOf(own, 'createScope');
+  const owners = member === undefined ? [] : semantics.declarationsOf(member).map(({ node }) => neoOwnerOf(view, node));
+  if (owners.includes('BoundCore')) return 'bound';
+  return owners.includes('ContainerTemplate') ? 'template' : undefined;
 }
 
 /** True for `template.createScope(...)`, `template['resolve'](...)` and the other calls whose types the rewrite loses. */
