@@ -186,6 +186,16 @@ describe('doctor on a Deno project', () => {
 
     expect(read.typescript.message).toContain('typescript 6.0.3 (deno.lock)');
     expect(read.packages.message).toContain(`${PLUGIN}@0.10.0`);
+
+    // A member of a Deno workspace: `node_modules` and the lock are at the root, above its `deno.json`.
+    const member = (name: string, version: string): ReturnType<typeof doctor> => {
+      const root = project({ 'deno.json': '{"workspace":["./app"],"nodeModulesDir":"auto"}', 'deno.lock': LOCK, 'app/deno.json': DENO_JSON, 'app/src/main.ts': 'export const answer = 1;\n' });
+      installed(root, name, version);
+      return doctor(path.join(root, 'app'));
+    };
+
+    expect(member('typescript', '5.9.3').typescript.message, 'typescript at the root').toContain('typescript 5.9.3 (../node_modules/typescript)');
+    expect(member(PLUGIN, '9.9.9').packages.message, 'a NeoSyringe package at the root').toContain(`${PLUGIN}@9.9.9`);
   });
 
   it('tsconfig.json wins until removed', () => {
