@@ -30,7 +30,8 @@ import { HashUtils } from './shared/HashUtils';
 import { getSimpleName } from './utils/TokenUtils';
 import type { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
-import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch, classProvides } from './shared/aliasLinks';
+import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch } from './shared/aliasLinks';
+import { providerRefusal } from './shared/genericProvider';
 import { ClassImports } from './shared/classImports';
 import { createClassReferences, originOf, type ClassReferences } from './shared/plainFacts';
 import { isRegistrationKeyNode } from './shared/registrationKeys';
@@ -767,10 +768,15 @@ export class GraphAdapter {
     const providerInstanceType = constructSignatures[0] !== undefined ? semantics.returnTypeOf(constructSignatures[0]) : providerType;
     if (!providerInstanceType) return;
 
-    if (classProvides(semantics, providerInstanceType, tokenType)) return;
+    const refusal = providerRefusal(this.syntax, semantics, providerInstanceType, tokenType);
+    if (!refusal) return;
     this.pushError(graph, {
       type: 'type-mismatch',
-      message: aliasMismatchMessage({ expected: semantics.typeText(tokenType), actual: semantics.typeText(providerInstanceType) }),
+      message: aliasMismatchMessage({
+        ...refusal,
+        expected: semantics.typeText(tokenType),
+        actual: semantics.typeText(providerInstanceType),
+      }),
       node: registrationNode,
       sourceFile: this.sourceFileOf(registrationNode),
       context: { reason: 'provider-type' },
