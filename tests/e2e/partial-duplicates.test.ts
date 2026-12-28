@@ -137,19 +137,20 @@ describe('duplicates between partials', () => {
     await refused([{ source, expected: inPartial(source, 'p1') }]);
   });
 
-  it('multi mixed', async () => {
-    const sources = [
-      pair(MULTI, MARKED),
-      pair(ONE, marked(MULTI)),
-      lines(partial('p1', MULTI), builder('c', MARKED, 'extends: [p1], '), run('1')),
-      lines(partial('p1', ONE), builder('c', marked(MULTI), 'extends: [p1], '), run('1')),
-    ];
-    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
+  it.each([
+    ['multi then plain partial', pair(MULTI, MARKED)],
+    ['plain then multi partial', pair(ONE, marked(MULTI))],
+    ['multi partial, plain builder', lines(partial('p1', MULTI), builder('c', MARKED, 'extends: [p1], '), run('1'))],
+    ['plain partial, multi builder', lines(partial('p1', ONE), builder('c', marked(MULTI), 'extends: [p1], '), run('1'))],
+  ])('multi mixed: %s', async (_, source) => {
+    await refused([{ source, expected: mixedInPartial(source, 'p1') }]);
   });
 
-  it('multi, scoped partial', async () => {
-    const sources = [pair(MULTI, marked(SCOPED)), pair(SCOPED, marked(MULTI))];
-    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
+  it.each([
+    ['multi then scoped', pair(MULTI, marked(SCOPED))],
+    ['scoped then multi', pair(SCOPED, marked(MULTI))],
+  ])('multi, scoped partial: %s', async (_, source) => {
+    await refused([{ source, expected: mixedInPartial(source, 'p1') }]);
   });
 
   it('multi, scoped builder', async () => {
@@ -157,13 +158,12 @@ describe('duplicates between partials', () => {
     await refused([{ source, expected: mixedInPartial(source, 'p1') }]);
   });
 
-  it('single, scoped multi', async () => {
-    const scopedMulti = '{ token: A, multi: true, scoped: true }';
-    const sources = [
-      lines(partial('p1', ONE), builder('c', marked(scopedMulti), 'extends: [p1], '), run('1')),
-      pair(ONE, marked(scopedMulti)),
-    ];
-    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
+  const SCOPED_MULTI = '{ token: A, multi: true, scoped: true }';
+  it.each([
+    ['in the builder', lines(partial('p1', ONE), builder('c', marked(SCOPED_MULTI), 'extends: [p1], '), run('1'))],
+    ['in a partial', pair(ONE, marked(SCOPED_MULTI))],
+  ])('single, scoped multi: %s', async (_, source) => {
+    await refused([{ source, expected: mixedInPartial(source, 'p1') }]);
   });
 
   it('p0', async () => {
@@ -198,89 +198,97 @@ describe('duplicates between partials', () => {
     await refused([{ source, expected: inParent(source) }]);
   });
 
-  it('parent', async () => {
-    const child = builder('c', '', 'useContainer: k, extends: [p], ');
-    const own = lines(builder('k', ONE), partial('p', MARKED), child, run('1'));
-    const fromPartial = lines(partial('kp', ONE), builder('k', '', 'extends: [kp], '), partial('p', MARKED), child, run('1'));
-    const declared = lines('const k = declareContainerTokens<{ A: A }>({ resolve: () => new A() });', partial('p', MARKED), child, run('1'));
-    const value = "{ token: useInterface<I>(), useValue: { tag: 'v' } }";
-    const useValue = lines(builder('k', value), partial('p', marked(value)), child, run('1'));
-    await refused([
-      { source: own, expected: inParent(own) },
-      { source: fromPartial, expected: inParent(fromPartial) },
-      { source: declared, expected: inParent(declared) },
-      { source: useValue, expected: inParent(useValue, 'useInterface<I>()') },
-    ]);
+  const CHILD = builder('c', '', 'useContainer: k, extends: [p], ');
+  const USE_VALUE = "{ token: useInterface<I>(), useValue: { tag: 'v' } }";
+  it.each([
+    ['own', lines(builder('k', ONE), partial('p', MARKED), CHILD, run('1')), 'A'],
+    ['from a partial', lines(partial('kp', ONE), builder('k', '', 'extends: [kp], '), partial('p', MARKED), CHILD, run('1')), 'A'],
+    ['declared', lines('const k = declareContainerTokens<{ A: A }>({ resolve: () => new A() });', partial('p', MARKED), CHILD, run('1')), 'A'],
+    ['useValue', lines(builder('k', USE_VALUE), partial('p', marked(USE_VALUE)), CHILD, run('1')), 'useInterface<I>()'],
+  ])('parent: %s', async (_, source, token) => {
+    await refused([{ source, expected: inParent(source, token) }]);
   });
 
-  it('parent multi', async () => {
-    const own = lines(builder('k', MULTI), builder('c', MARKED, 'useContainer: k, '), run('1'));
-    const folded = lines(builder('k', MULTI), partial('p', MARKED), builder('c', '', 'useContainer: k, extends: [p], '), run('1'));
-    await refused([own, folded].map((source) => ({ source, expected: inParent(source) })));
+  it.each([
+    ['own', lines(builder('k', MULTI), builder('c', MARKED, 'useContainer: k, '), run('1'))],
+    ['folded', lines(builder('k', MULTI), partial('p', MARKED), builder('c', '', 'useContainer: k, extends: [p], '), run('1'))],
+  ])('parent multi: %s', async (_, source) => {
+    await refused([{ source, expected: inParent(source) }]);
   });
 
-  it('scoped second', async () => {
+  const TAG_OF_I = run('c.resolve(useInterface<I>()).tag');
+  it('scoped second: override', async () => {
     const overridden = lines(
       partial('p1', iface('X')),
       partial('p2', iface('Y', ', scoped: true')),
       builder('c', '', 'extends: [p1, p2], '),
-      run('c.resolve(useInterface<I>()).tag'),
+      TAG_OF_I,
     );
     await accepted(overridden, 'y');
+  });
+
+  it('scoped second: twin', async () => {
     const twin = pair(SCOPED, MARKED);
     await refused([{ source: twin, expected: inPartial(twin, 'p1') }]);
   });
 
-  it('scoped winner', async () => {
-    const parent = builder('k', iface('X'));
-    const answer = run('c.resolve(useInterface<I>()).tag');
-    const scopedPartial = lines(parent, partial('p', iface('Y', ', scoped: true')), builder('c', '', 'useContainer: k, extends: [p], '), answer);
-    const replacedByPartial = lines(
-      parent,
+  const PARENT_OF_I = builder('k', iface('X'));
+  it.each([
+    ['scoped partial', lines(PARENT_OF_I, partial('p', iface('Y', ', scoped: true')), CHILD, TAG_OF_I), 'y'],
+    ['replaced by partial', lines(
+      PARENT_OF_I,
       partial('p1', iface('Y')),
       partial('p2', iface('Z', ', scoped: true')),
       builder('c', '', 'useContainer: k, extends: [p1, p2], '),
-      answer,
-    );
-    const replacedByBuilder = lines(
-      parent,
+      TAG_OF_I,
+    ), 'z'],
+    ['replaced by builder', lines(
+      PARENT_OF_I,
       partial('p', iface('Y')),
       builder('c', iface('Z', ', scoped: true'), 'useContainer: k, extends: [p], '),
-      answer,
-    );
-    await accepted(scopedPartial, 'y');
-    await accepted(replacedByPartial, 'z');
-    await accepted(replacedByBuilder, 'z');
-    const twin = lines(parent, partial('p', marked(iface('Y'))), builder('c', '', 'useContainer: k, extends: [p], '), answer);
+      TAG_OF_I,
+    ), 'z'],
+  ])('scoped winner: %s', async (_, source, value) => {
+    await accepted(source, value);
+  });
+
+  it('scoped winner: twin', async () => {
+    const twin = lines(PARENT_OF_I, partial('p', marked(iface('Y'))), CHILD, TAG_OF_I);
     await refused([{ source: twin, expected: inParent(twin, 'useInterface<I>()') }]);
   });
 
-  it('closed private', async () => {
-    const closed = builder('k', `${ONE}, { token: B }`, "optimization: { mode: 'closed', roots: [B] }, ");
-    const child = builder('c', '', 'useContainer: k, extends: [p], ');
-    await accepted(lines(closed, partial('p', ONE), child, run('c.resolve(A).tag')), 'a');
-    const twin = lines(closed, partial('p', `{ ${AT}token: B }`), child, run('1'));
+  const CLOSED = builder('k', `${ONE}, { token: B }`, "optimization: { mode: 'closed', roots: [B] }, ");
+  it('closed private: override', async () => {
+    await accepted(lines(CLOSED, partial('p', ONE), CHILD, run('c.resolve(A).tag')), 'a');
+  });
+
+  it('closed private: twin', async () => {
+    const twin = lines(CLOSED, partial('p', `{ ${AT}token: B }`), CHILD, run('1'));
     await refused([{ source: twin, expected: inParent(twin, 'B') }]);
   });
 
-  it('useValue', async () => {
-    const value = (tag: string, more = ''): string => `{ token: useInterface<I>(), useValue: { tag: '${tag}' }${more} }`;
-    const all = run('c.resolveAll(useInterface<I>()).map((item) => item.tag).join()');
-    const one = run('c.resolve(useInterface<I>()).tag');
-    const both = builder('c', '', 'extends: [p1, p2], ');
-    await accepted(lines(partial('p1', value('1')), partial('p2', value('2')), both, one), '2');
-    await accepted(lines(partial('p1', iface('X', ', multi: true')), partial('p2', iface('Y', ', multi: true')), both, all), 'x,y');
-    await accepted(
-      lines(builder('k', iface('X')), partial('p', iface('Y', ', multi: true')), builder('c', '', 'useContainer: k, extends: [p], '), all),
-      'y',
-    );
-    const twin = lines(partial('p1', value('1')), partial('p2', marked(iface('Y'))), both, one);
+  const value = (tag: string, more = ''): string => `{ token: useInterface<I>(), useValue: { tag: '${tag}' }${more} }`;
+  const ALL_TAGS = run('c.resolveAll(useInterface<I>()).map((item) => item.tag).join()');
+  const BOTH = builder('c', '', 'extends: [p1, p2], ');
+  it.each([
+    ['last value', lines(partial('p1', value('1')), partial('p2', value('2')), BOTH, TAG_OF_I), '2'],
+    ['multi', lines(partial('p1', iface('X', ', multi: true')), partial('p2', iface('Y', ', multi: true')), BOTH, ALL_TAGS), 'x,y'],
+    ['parent multi', lines(builder('k', iface('X')), partial('p', iface('Y', ', multi: true')), CHILD, ALL_TAGS), 'y'],
+  ])('useValue: %s', async (_, source, expected) => {
+    await accepted(source, expected);
+  });
+
+  it('useValue: twin', async () => {
+    const twin = lines(partial('p1', value('1')), partial('p2', marked(iface('Y'))), BOTH, TAG_OF_I);
     await refused([{ source: twin, expected: inPartial(twin, 'p1', 'useInterface<I>()') }]);
   });
 
-  it('one removed', async () => {
+  it('one removed: twice', async () => {
     const twice = pair(ONE, MARKED);
     await refused([{ source: twice, expected: inPartial(twice, 'p1') }]);
+  });
+
+  it('one removed: removed', async () => {
     await accepted(lines(partial('p1', ONE), partial('p2', ''), builder('c', '', 'extends: [p1, p2], '), run('c.resolve(A).tag')), 'a');
   });
 });
