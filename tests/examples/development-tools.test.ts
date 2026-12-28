@@ -86,6 +86,28 @@ function archivesOfCommit(): Record<string, string> {
   return Object.fromEntries(manifests.map(({ name, version }) => [name, path.join(dir, `${name.replace('@', '').replace('/', '-')}-${version}.tgz`)]));
 }
 
+const LAYOUT = `export default function Layout({ children }: { children: React.ReactNode }) {
+  return <html lang="en"><body>{children}</body></html>;
+}
+`;
+const PAGE_TSX = `import { container } from '../container.ts';
+import { UserService } from '../services/user.service.ts';
+
+export default function Page() {
+  const user = container.resolve(UserService).createUser('John Doe');
+  return <main>{\`created \${user.name}\`}</main>;
+}
+`;
+
+/** The stylesheets of the Next build, as one text. */
+function builtCss(): string {
+  const dir = path.join(project, '.next/static');
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.css'))
+    .map((file) => readFileSync(path.join(dir, file), 'utf8'))
+    .join('\n');
+}
+
 let installed = false;
 
 /** The quick start with the configs of the page, installed once for the file. */
@@ -102,18 +124,8 @@ async function install(): Promise<void> {
 
   cpSync(path.join(root, 'examples/setup/deno/src'), path.join(project, 'src'), { recursive: true });
   for (const config of CONFIGS) cpSync(path.join(root, config), path.join(project, path.basename(config)));
-  write('src/app/layout.tsx', `export default function Layout({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
-}
-`);
-  write('src/app/page.tsx', `import { container } from '../container.ts';
-import { UserService } from '../services/user.service.ts';
-
-export default function Page() {
-  const user = container.resolve(UserService).createUser('John Doe');
-  return <main>{\`created \${user.name}\`}</main>;
-}
-`);
+  write('src/app/layout.tsx', LAYOUT);
+  write('src/app/page.tsx', PAGE_TSX);
   const compilerOptions = {
     target: 'ES2022', lib: ['dom', 'dom.iterable', 'es2022'], module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx',
     allowImportingTsExtensions: true, noEmit: true, strict: true, skipLibCheck: true, esModuleInterop: true, isolatedModules: true,
@@ -204,6 +216,34 @@ describe('the tools of the development page', () => {
       expect(ran.status, `${tool}\n${said(ran)}`).not.toBe(0);
       expect(`${ran.stdout}\n${ran.stderr}`, tool).toContain(quoted);
       expect(ran.stdout, tool).not.toContain('[LOG] Creating user');
+    }
+  });
+
+  // A Tailwind starter of `create-next-app`: its stylesheet and a utility class. The package and the PostCSS config are
+  // those the page gives, nothing else.
+  it('the Next build of a Tailwind starter writes its utility classes', { timeout: MINUTES }, async () => {
+    await cleanNext();
+    const section = page().split('\n## Next.js with webpack\n')[1]?.split('\n## ')[0] ?? '';
+    const packages = [...section.matchAll(/^npm install -D (.+)$/gm)].flatMap((match) => (match[1] ?? '').split(' '));
+    const includes = [...section.matchAll(/^<<< @\/\.\.\/(\S+)$/gm)].map((match) => match[1] ?? '');
+    write('src/app/globals.css', '@import "tailwindcss";\n');
+    write('src/app/layout.tsx', `import './globals.css';\n\n${LAYOUT}`);
+    write('src/app/page.tsx', PAGE_TSX.replace('<main>', '<main className="flex">'));
+    try {
+      const added = await execute(shell(`pnpm add -D ${['tailwindcss', ...packages].map((name) => `${name}@4.3.3`).join(' ')}`));
+      expect(added.status, said(added)).toBe(0);
+      for (const file of includes) cpSync(path.join(root, file), path.join(project, path.basename(file)));
+
+      const ran = await execute(shell(commandOfPage('next build')));
+
+      expect(ran.status, said(ran)).toBe(0);
+      const css = builtCss();
+      expect(css, 'a utility class of the page').toMatch(/\.flex\s*\{\s*display:\s*flex/);
+      expect(css).not.toContain('@tailwind');
+    } finally {
+      write('src/app/layout.tsx', LAYOUT);
+      write('src/app/page.tsx', PAGE_TSX);
+      for (const file of ['src/app/globals.css', 'postcss.config.mjs']) rmSync(path.join(project, file), { force: true });
     }
   });
 });

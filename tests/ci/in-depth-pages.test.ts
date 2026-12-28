@@ -228,8 +228,8 @@ describe('In depth pages (#182)', () => {
     const lines = text.split('\n');
     // The config, the container, then the first test: the first code of the page.
     const includes = vitestIncludesOf(text);
-    expect(includes.map((entry) => entry.file)).toEqual(['vitest.config.ts', 'container.ts', 'service.test.ts']);
-    const [config, container, test] = includes;
+    expect(includes.map((entry) => entry.file)).toEqual(['vitest.config.ts', 'tsconfig.json', 'container.ts', 'service.test.ts']);
+    const [config, , container, test] = includes;
     expect(config?.line, 'the config is at or before line 12').toBeLessThanOrEqual(12);
     expect(firstCodeBlockLine(text), 'the config is the first block').toBe(config?.line);
     expect(includesOf(text).filter((entry) => entry.line < (test?.line ?? 0)), 'no other include before the first test').toEqual([]);
