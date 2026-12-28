@@ -55,6 +55,39 @@ const noParameter = (owner: string, param: string): string =>
 
 const PRICING = 'class Pricing { constructor(public rate: number, public max?: number) {} }';
 
+/** Parameters whose type holds `V` in a shape no type argument of the source writes. */
+const INFERRED = [
+  'declare function record<T>(value: T): Record<string, T>;',
+  'declare function getter<T>(value: T): { get(): T };',
+  'declare function maker<T>(value: T): new () => T;',
+  'class Shape<V> {',
+  '  constructor(public one: V, public key: string, public f = () => one, public o = { x: one }, public t: { x: typeof one },',
+  '    public l = [{ x: one }], public g = (x: typeof one) => 1, public n = { a: { b: () => ({ c: one }) } }, public i = { [key]: one },',
+  '    public r = record(one), public w = getter(one), public c = maker(one), public h = function () { return one; },',
+  '    public m = { get() { return one; } }, public id: <T>(x: T) => T) {}',
+  '}',
+  'class Passing<Q> extends Shape<Q[]> {}',
+  'class IntShape extends Shape<number> {}',
+].join('\n');
+
+const INFERRED_OPEN = [
+  "useProperty<() => string>(Shape, 'f')",
+  "useProperty<{ x: string }>(Shape, 'o')",
+  "useProperty<{ x: string }>(Shape, 't')",
+  "useProperty<{ x: string }[]>(Shape, 'l')",
+  "useProperty<(x: string) => number>(Shape, 'g')",
+  "useProperty<{ a: { b: () => { c: string } } }>(Shape, 'n')",
+  "useProperty<Record<string, string>>(Shape, 'i')",
+  "useProperty<Record<string, string>>(Shape, 'r')",
+  "useProperty<{ get(): string }>(Shape, 'w')",
+  "useProperty<new () => string>(Shape, 'c')",
+  "useProperty<() => string>(Shape, 'h')",
+  "useProperty<{ get(): string }>(Shape, 'm')",
+  "useProperty<{ x: string[] }>(Passing, 'o')",
+  "useProperty<() => string[]>(Passing, 'f')",
+  "useProperty<Record<string, string[]>>(Passing, 'i')",
+];
+
 describe('a property token fits the constructor parameter it names', () => {
   it('the error names class, parameter, types, fix', () => {
     const registration = "{ token: useProperty<string>(Pricing, 'rate'), useValue: '0.2' }";
@@ -174,6 +207,9 @@ describe('a property token fits the constructor parameter it names', () => {
       'class Box<V> { constructor(public value: V) {} }',
       'class IntBox extends Box<number> {}',
       'class Passed<W> extends Box<W> {}',
+      INFERRED,
+      'type Nest<T> = { next: Nest<T[]> };',
+      'class Deep { constructor(public nest: Nest<string>) {} }',
     ].join('\n');
 
     expect(
@@ -190,12 +226,20 @@ describe('a property token fits the constructor parameter it names', () => {
         "useProperty<string>(Open, 'count')",
         "useProperty<string>(Open, 'won')",
         "useProperty<string>(IntBox, 'value')",
+        ...INFERRED_OPEN,
+        "useProperty<{ x: string }>(IntShape, 'o')",
+        "useProperty<string>(Shape, 'id')",
+        "useProperty<number>(Deep, 'nest')",
       ]),
     ).toEqual([
       [], [], [], [], [], [], [], [], [],
       [misfit('Open', 'count', 'string', 'number')],
       [unknown('Open', 'won', "Did you mean 'one'?")],
       [misfit('IntBox', 'value', 'string', 'number')],
+      ...INFERRED_OPEN.map(() => []),
+      [misfit('IntShape', 'o', '{ x: string; }', '{ x: number; }')],
+      [misfit('Shape', 'id', 'string', '<T>(x: T) => T')],
+      [misfit('Deep', 'nest', 'number', 'Nest<string>')],
     ]);
   }, 60_000);
 
@@ -251,6 +295,7 @@ describe('a property token fits the constructor parameter it names', () => {
         'class IntBox extends Box<number> {}',
         'class Failure extends Error {}',
         'class Empty {}',
+        INFERRED,
       ].join('\n');
 
       expect(
@@ -264,6 +309,9 @@ describe('a property token fits the constructor parameter it names', () => {
             "useProperty<string[]>(IntBox, 'list')",
             "useProperty<number>(Failure, 'message')",
             "useProperty<number>(Empty, 'x')",
+            ...INFERRED_OPEN,
+            "useProperty<{ x: string }>(IntShape, 'o')",
+            "useProperty<string>(Shape, 'id')",
           ],
           native,
         ),
@@ -275,6 +323,9 @@ describe('a property token fits the constructor parameter it names', () => {
         [misfit('IntBox', 'list', 'string[]', 'number[]')],
         [],
         [noParameter('Empty', 'x')],
+        ...INFERRED_OPEN.map(() => []),
+        [misfit('IntShape', 'o', '{ x: string; }', '{ x: number; }')],
+        [misfit('Shape', 'id', 'string', '<T>(x: T) => T')],
       ]);
     } finally {
       for (const view of opened.splice(0)) view.close();
