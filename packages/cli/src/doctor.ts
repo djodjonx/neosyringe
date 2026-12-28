@@ -449,8 +449,10 @@ export interface DoctorOptions {
 export function runDoctor(options: DoctorOptions): DoctorResult {
   const installed = NEOSYRINGE_PACKAGES.flatMap((name) => findInstalled(name, options.cwd) ?? []);
   const ranges = supportedRanges(installed, ownPackage());
+  // A package in a `node_modules` above the `deno.json`, as at the root of a workspace, is read there.
+  const inNodeModules = installed.length > 0 || findInstalled('typescript', options.cwd) !== undefined;
   // With no `node_modules`, the packages of a Deno project are the ones its lock holds.
-  const deno = checkDenoProject(options.cwd, options.project, NEOSYRINGE_PACKAGES);
+  const deno = inNodeModules ? undefined : checkDenoProject(options.cwd, options.project, NEOSYRINGE_PACKAGES);
   const typescript = deno?.typescript ?? checkTypescript(options.cwd, ranges);
   const checks: DoctorCheck[] = [
     typescript,
