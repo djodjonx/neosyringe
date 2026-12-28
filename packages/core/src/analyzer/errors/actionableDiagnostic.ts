@@ -193,6 +193,9 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     if (input.reason === 'unnamed-type') {
       return 'Declare an interface over the type, then use it in useInterface<T>() and as the parameter type: interface Config extends z.infer<typeof schema> {}. For a function: interface Handler { (event: string): void }.';
     }
+    if (input.reason === 'type-only-class') {
+      return 'Import the class as a value, without type on the import. When a module exports it as a type only (export type), export it as a value there.';
+    }
     return input.reason === 'declared-entry'
       ? 'Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.'
       // A refused array is never `array`: nothing can read `{ all: ... }` of elements with no token.

@@ -12,6 +12,7 @@ import { copiedReads } from './copiedBindings';
 import { ModuleExports } from '../shared/moduleExports';
 import { DisposableDetector, type DisposableFlags, type ParsedRegistrationType } from './disposableDetection';
 import { FactoryContractReader, type FactoryContract } from './factoryContract';
+import { TypeOnlyClasses } from './typeOnlyClass';
 import { expressionOf, isFunctionLiteral, plainAssignment, sourceFileOf } from './syntaxReaders';
 
 export type { DisposableFlags, ParsedRegistrationType };
@@ -139,6 +140,7 @@ export class InjectionParser {
   private readonly disposal: DisposableDetector;
   private readonly factory: FactoryContractReader;
   private readonly exports: ModuleExports;
+  private readonly typeOnly: TypeOnlyClasses<ts.Expression>;
 
   constructor(
     view: ProgramView,
@@ -149,7 +151,8 @@ export class InjectionParser {
     this.semantics = view.semantics;
     this.disposal = new DisposableDetector(this.syntax, this.semantics);
     this.exports = new ModuleExports(this.syntax, this.semantics, (symbol) => tokenResolverService.resolveSymbol(symbol));
-    this.factory = new FactoryContractReader(this.syntax, this.semantics, tokenResolverService, context);
+    this.typeOnly = new TypeOnlyClasses(this.syntax, this.semantics, TokenResolverService.nameReads(tokenResolverService), this.exports);
+    this.factory = new FactoryContractReader(this.syntax, this.semantics, tokenResolverService, context, this.typeOnly);
   }
 
   parse(
@@ -186,7 +189,8 @@ export class InjectionParser {
 
     // 4. A provider that is a function literal, and a property token, are factories
     const useFactory = props.useFactory || read.isValueToken || (providerNode !== undefined && isFunctionLiteral(this.syntax, providerNode));
-    return this.parseProvided(obj, sourceFile, props, { read, useFactory });
+    const refused = useFactory || !providerNode ? undefined : this.typeOnly.refusal(providerNode, obj, sourceFile);
+    return refused ?? this.parseProvided(obj, sourceFile, props, { read, useFactory });
   }
 
   /**
@@ -302,6 +306,8 @@ export class InjectionParser {
         : providerNode && this.checkPropertyProviderType(resolvedTokenNode, providerNode, obj, sourceFile);
       if (propertyTypeError) return propertyTypeError;
     } else {
+      const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
+      if (refused) return refused;
       const tokenType = this.semantics.typeAt(tokenNode);
       tokenId = readingAt(tokenNode, () => this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode));
       if (isNamedToken(this.syntax, tokenNode)) {
@@ -535,6 +541,8 @@ export class InjectionParser {
       tokenId = readingAt(tokenNode, () => this.tokenResolverService.extractInterfaceTokenId(resolvedTokenNode));
       isInterfaceToken = true;
     } else {
+      const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
+      if (refused) return refused;
       tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeAt(tokenNode), tokenNode));
       if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
     }

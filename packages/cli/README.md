@@ -37,6 +37,8 @@ On TypeScript 5.9 and 6.0 it refuses: build with ts-patch, as the [tsc setup pag
 
 ## Diagnostics in text
 
+A class that a registration names by a name imported as a type only is an error: `NEO_TOKEN_UNSUPPORTED`, reason `type-only-class`.
+
 Each error is one block: `<file>:<line>:<column> <severity> <code>`, the message, `Dependency chain: A -> B` when the analyzer recorded one,
 and `Fix: <hint>` when the error has a code. The position is the registration in your source. The text used to be one line per error
 (`<file>:<line>:<column>  [<type>]  <message>`): read the first line of a block, or use `--json`.

@@ -11,6 +11,10 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # NEO_MULTI_REQUIRES_RESOLVE_ALL. They answered an empty list, or threw in a closed container.
 # Add multi: true to the registration of the token. A closed container then lists { all: T } in roots.
 # An alias and a scope input take no multi: read them with resolve.
+
+# A token, a provider or a factory dependency that names a class imported as a type only fails the build:
+# NEO_TOKEN_UNSUPPORTED, type-only-class. This covers import type and a barrel that says export type.
+# Import the class as a value. When a module exports it as a type only, export it as a value there.
 ```
 
 ## 0.6 → 0.7

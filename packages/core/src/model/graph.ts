@@ -612,8 +612,8 @@ export interface ErrorContext {
  * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
  *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import a registration needs that names no module,
  *   at its specifier), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
- *   can import), `unnamed-type` (a mapped, inferred or function type, or an intersection: no declaration names it). The other
- *   reasons are in the message.
+ *   can import), `unnamed-type` (a mapped, inferred or function type, or an intersection: no declaration names it),
+ *   `type-only-class` (a class a registration names by a name imported as a type only). The other reasons are in the message.
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
  * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered),
@@ -665,6 +665,7 @@ export type DiagnosticReason =
   | 'type-arguments'
   | 'provider-type'
   | 'unnamed-type'
+  | 'type-only-class'
   | 'other-spelling';
 
 /** Machine-readable diagnostic codes this analyzer emits. */

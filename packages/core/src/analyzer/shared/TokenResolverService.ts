@@ -29,6 +29,20 @@ export function namesClass(service: TokenResolverService, tokenId: TokenId): boo
   return classKeys.get(service)?.has(tokenId) ?? false;
 }
 
+/** What the expressions of the compiler answer about the names a value is read by. */
+export interface NameReads<N> {
+  /** `resolveToInitializer`. */
+  follow(node: N): N | undefined;
+  unwrap(node: N): N;
+  /** A `useInterface<T>()` or `useProperty<T>()` call: a token of no class. */
+  namesNoClass(node: N): boolean;
+  /**
+   * The object a member read reads, the name, and the symbol it gives when the object writes it in shorthand
+   * (`T.A` of `const T = { A }`): `follow` stops before it on a class, which has no initializer.
+   */
+  member(node: N): { object: N; name: string; shorthand: SymbolRef | undefined } | undefined;
+}
+
 /**
  * Service for resolving TypeScript nodes to token IDs.
  *
@@ -171,6 +185,23 @@ export class TokenResolverService {
     return expr;
   }
 
+  /** The reads of a name that the rule of type-only classes takes. Beside the class: the public one takes no member for them. */
+  static nameReads(service: TokenResolverService): NameReads<ts.Expression> {
+    return {
+      follow: (node) => service.resolveToInitializer(node),
+      unwrap: (node) => service.unwrap(node),
+      namesNoClass: (node) => service.isUseInterfaceCall(node) || service.isUsePropertyCall(node),
+      member: (node) => {
+        const isAccess = isKind(service.syntax, node, 'PropertyAccessExpression') || isKind(service.syntax, node, 'ElementAccessExpression');
+        const parts = isAccess ? service.memberParts(node) : undefined;
+        if (parts === undefined) return undefined;
+        const found = service.objectMember(parts.target, parts.name, 0);
+        const shorthand = found && service.syntax.is(found, 'ShorthandPropertyAssignment') ? service.semantics.shorthandValueSymbol(found) : undefined;
+        return { object: service.unwrap(parts.target), name: parts.name, shorthand };
+      },
+    };
+  }
+
   /**
    * One step per link, to the call the value comes from: a const that copies another, a member of an object literal
    * (`TOKENS.Logger`, `TOKENS['Logger']`, `TOKENS.a.Logger`), a member of a module (`T.Logger`), an import, a default
@@ -275,13 +306,32 @@ export class TokenResolverService {
     access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
     depth: number,
   ): ts.Expression | undefined {
-    const name = this.memberName(access);
-    if (name === undefined) return undefined;
+    const parts = this.memberParts(access);
+    if (parts === undefined) return undefined;
 
-    const target = child<ts.Expression>(this.syntax, access, 'expression') as ts.Expression;
+    const { target, name } = parts;
     const moduleMember = this.moduleMemberInitializer(target, name);
     if (moduleMember) return moduleMember;
 
+    const found = this.objectMember(target, name, depth);
+    if (!found) return undefined;
+    if (this.syntax.is(found, 'PropertyAssignment')) return child<ts.Expression>(this.syntax, found, 'initializer');
+    if (this.syntax.is(found, 'ShorthandPropertyAssignment')) {
+      const symbol = this.semantics.shorthandValueSymbol(found);
+      return symbol ? this.initializerOfSymbol(this.unalias(symbol)) : undefined;
+    }
+    return undefined;
+  }
+
+  /** The object a member read reads and the name it spells out, `undefined` for a computed name. */
+  private memberParts(access: ts.PropertyAccessExpression | ts.ElementAccessExpression): { target: ts.Expression; name: string } | undefined {
+    const name = this.memberName(access);
+    if (name === undefined) return undefined;
+    return { target: child<ts.Expression>(this.syntax, access, 'expression') as ts.Expression, name };
+  }
+
+  /** The property `name` of the object literal `target` holds. */
+  private objectMember(target: ts.Expression, name: string, depth: number): ts.ObjectLiteralElementLike | undefined {
     const object = this.objectLiteralOf(target, depth);
     if (!object) return undefined;
 
@@ -296,13 +346,7 @@ export class TokenResolverService {
       const propName = child<ts.PropertyName>(this.syntax, prop, 'name');
       if (propName && this.propertyNameText(propName) === name) found = prop;
     }
-    if (!found) return undefined;
-    if (this.syntax.is(found, 'PropertyAssignment')) return child<ts.Expression>(this.syntax, found, 'initializer');
-    if (this.syntax.is(found, 'ShorthandPropertyAssignment')) {
-      const symbol = this.semantics.shorthandValueSymbol(found);
-      return symbol ? this.initializerOfSymbol(this.unalias(symbol)) : undefined;
-    }
-    return undefined;
+    return found;
   }
 
   private propertyNameText(name: ts.PropertyName): string | undefined {
