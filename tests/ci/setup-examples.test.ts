@@ -1,13 +1,13 @@
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
-import { placeArchives } from './helpers/archives';
 import { satisfies } from './helpers/ranges';
-import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } from './helpers/workspace-install';
+import {
+  BUILD_TIMEOUT, commandsOf, EXPECTED_BINDING, includeFile, includesOf, linkedToolchains, makeWorkspace, modules, namedFilesOf, NATIVE, nativeTypescript,
+  patchTypescript, removeWorkspaces, root, run, versionOf,
+} from './helpers/setup-workspace';
 
 // One setup page per toolchain (docs/guide/setup/), each backed by a project of examples/setup/<toolchain>/. The test
 // installs the packed packages and the linked toolchains of this repository into a scratch workspace, copies each
@@ -15,14 +15,13 @@ import { attemptsFor, forcedInstaller, installWorkspace, type WorkspaceInput } f
 // The test adds no file, loader or plugin to an example. It checks the pages (sections, includes, size, links) and that
 // the toolchain versions the build used satisfy the ranges the example declares.
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SETUP = 'examples/setup';
 const BASE = 'examples/getting-started';
 const EXAMPLES = ['vite', 'rollup', 'rolldown', 'webpack', 'rspack', 'esbuild', 'tsc'] as const;
 const PAGES = ['vite', 'rollup', 'webpack', 'esbuild', 'tsc'] as const;
-const PUBLIC = ['neosyringe', 'core', 'ui', 'cli', 'unplugin'];
 const PACKED = ['@djodjonx/neosyringe', '@djodjonx/neosyringe-core', '@djodjonx/neosyringe-ui', '@djodjonx/neosyringe-cli', '@djodjonx/neosyringe-plugin'];
 const ANSWER = '[LOG] Creating user: John Doe';
+const BUILT_PACKAGE = 'examples/setup/shared-tokens';
 const TOOLCHAINS = ['vite', 'rollup', 'rolldown', 'webpack', '@rspack/core', 'esbuild', 'typescript', 'rollup-plugin-esbuild', 'esbuild-loader', 'ts-patch'];
 const SECTIONS = ['Install', 'Configure', 'Scripts', 'Build and run', 'Common mistakes', 'Next'];
 /** The H2 list of each page: Rolldown follows Build and run on the Rollup page, Rspack on the webpack page. */
@@ -43,7 +42,7 @@ const INCLUDED: Record<(typeof PAGES)[number], string[]> = {
 };
 const MAX_WORDS = 300;
 const FIRST_CODE_LINE = 12;
-const BUILD_TIMEOUT = 120_000;
+const BUILT = EXAMPLES;
 
 function read(file: string, base: string = root): string {
   return readFileSync(path.join(base, file), 'utf8');
@@ -138,19 +137,6 @@ function h2Of(markdown: string): string[] {
   return proseLines(markdown).filter(({ text }) => text.startsWith('## ')).map(({ text }) => text.slice(3).trim());
 }
 
-/** The targets of the `<<<` lines of a page, with the `{lang}` and `#region` suffixes dropped. */
-function includesOf(markdown: string): string[] {
-  return markdown
-    .split('\n')
-    .filter((line) => line.startsWith('<<<'))
-    .map((line) => (line.slice(3).trim().split(/\s+/)[0] ?? '').replace(/#.*$/, ''));
-}
-
-/** The file an include names, from `docs/`: `@` is the docs folder. */
-function includeFile(target: string, base: string): string {
-  return path.join(base, 'docs', target.replace(/^@\//, ''));
-}
-
 /** The sentences of the prose of a page: one ends at a period followed by a space or by the end of its line. */
 function sentencesOf(markdown: string): string[] {
   return proseLines(markdown).flatMap(({ text }) => text.split(/(?<=\.)(?:\s+|$)/)).filter((sentence) => sentence !== '');
@@ -229,117 +215,10 @@ function write(file: string, text: string): void {
 
 let ws = '';
 
-/** The workspaces of the tests that need another `typescript` than the one of `ws`. */
-const otherWorkspaces: string[] = [];
-
-afterAll(() => {
-  if (ws !== '') rmSync(ws, { recursive: true, force: true });
-  for (const dir of otherWorkspaces) rmSync(dir, { recursive: true, force: true });
-});
-
-function modules(name: string): string {
-  return realpathSync(path.join(root, 'packages/unplugin/node_modules', name));
-}
-
-function versionOf(directory: string): string {
-  return (JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8')) as { version: string }).version;
-}
-
-/**
- * The job `TypeScript 7.1` names the binding the projects must read with. For `typescript-native` they get the 7.1.2 package of core
- * as their `typescript`; the tsc project then builds with `npm run build:ts7`, with no ts-patch. Its ts-patch build on the
- * repository's own compiler (6.0.3 in that job) is the project of the test of the two toolchains.
- */
-const EXPECTED_BINDING = process.env.NEOSYRINGE_EXPECT_BINDING;
-const NATIVE = EXPECTED_BINDING === 'typescript-native';
-const BUILT = EXAMPLES;
-
-/** `ts-patch install -s` on `typescript`, a copy: ts-patch writes into the folder it is given. */
-function patchCopy(typescript: string, cwd: string): void {
-  const patched = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'install', '-s', '--no-cache', '--dir', typescript], cwd);
-  expect(patched.status, `ts-patch install\n${patched.stdout}\n${patched.stderr}`).toBe(0);
-}
-
-const patchedCopies = new Map<string, string>();
-
-/**
- * A patched copy of the TypeScript of `source`, made once: what a workspace links as `typescript`. The plugin resolves it, and
- * `neosyringe-tsc-guard` stops an unpatched one; the repository's `node_modules` stays unpatched.
- */
-function patchedTypescript(source: string): string {
-  const known = patchedCopies.get(source);
-  if (known !== undefined) return known;
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-typescript-')));
-  otherWorkspaces.push(dir);
-  const copy = path.join(dir, 'typescript');
-  cpSync(source, copy, { recursive: true, dereference: true });
-  patchCopy(copy, dir);
-  patchedCopies.set(source, copy);
-  return copy;
-}
-
-/** The toolchains linked from this repository, by package name. TypeScript is the repository's own, copied into the tsc project. */
-function linkedToolchains(): Record<string, string> {
-  return {
-    typescript: NATIVE ? realpathSync(path.join(root, 'packages/core/node_modules/typescript-native')) : path.join(root, 'node_modules/typescript'),
-    vite: modules('vite'),
-    rollup: modules('rollup'),
-    rolldown: modules('rolldown'),
-    webpack: modules('webpack'),
-    esbuild: modules('esbuild'),
-    'rollup-plugin-esbuild': modules('rollup-plugin-esbuild'),
-    'esbuild-loader': modules('esbuild-loader'),
-    '@rspack/core': modules('@rspack/core'),
-    'ts-patch': modules('ts-patch'),
-  };
-}
-
-/** `typescript`, the repository's own by default, is linked as a patched copy; 7.1.2 takes no ts-patch and is linked as it is. */
-function workspaceInput(dir: string, typescript: string = linkedToolchains().typescript ?? ''): WorkspaceInput {
-  const prefixes: Record<string, string> = {
-    neosyringe: 'djodjonx-neosyringe-0',
-    core: 'djodjonx-neosyringe-core-',
-    ui: 'djodjonx-neosyringe-ui-',
-    cli: 'djodjonx-neosyringe-cli-',
-    unplugin: 'djodjonx-neosyringe-plugin-',
-  };
-  const files = readdirSync(path.join(dir, 'archives'));
-  const archive = (name: string): string => path.join(dir, 'archives', files.find((file) => file.startsWith(prefixes[name] ?? '\0')) ?? '');
-  return {
-    dir,
-    archives: {
-      '@djodjonx/neosyringe': archive('neosyringe'),
-      '@djodjonx/neosyringe-core': archive('core'),
-      '@djodjonx/neosyringe-ui': archive('ui'),
-      '@djodjonx/neosyringe-cli': archive('cli'),
-      '@djodjonx/neosyringe-plugin': archive('unplugin'),
-    },
-    linked: { ...linkedToolchains(), typescript: versionOf(typescript).startsWith('7.') ? typescript : patchedTypescript(typescript) },
-    workspaces: ['packages/*'],
-  };
-}
+afterAll(removeWorkspaces);
 
 function installWorkspaceOnce(): void {
-  if (ws !== '') return;
-  ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-')));
-  mkdirSync(path.join(ws, 'archives'));
-  placeArchives(path.join(ws, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
-  installWorkspace(workspaceInput(ws), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
-}
-
-/** A second workspace of the same packages, whose `typescript` is `typescript`: what a project that builds with ts-patch resolves. */
-function installWorkspaceWith(typescript: string): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-setup-examples-ts-')));
-  otherWorkspaces.push(dir);
-  mkdirSync(path.join(dir, 'archives'));
-  placeArchives(path.join(dir, 'archives'), process.env.NEOSYRINGE_CANDIDATE, root, PUBLIC);
-  installWorkspace(workspaceInput(dir, typescript), attemptsFor(forcedInstaller(process.env.NEOSYRINGE_WORKSPACE_INSTALLER)));
-  return dir;
-}
-
-function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): { stdout: string; stderr: string; status: number | null } {
-  const ran = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: 'production', ...env } });
-  return { stdout: ran.stdout, stderr: ran.stderr, status: ran.status };
+  if (ws === '') ws = makeWorkspace();
 }
 
 /** The `.js` files of a folder, recursively, concatenated: the output of a build. */
@@ -348,22 +227,6 @@ function outputOf(dist: string): string {
     .filter((file) => file.endsWith('.js'))
     .map((file) => readFileSync(path.join(dist, file), 'utf8'))
     .join('\n');
-}
-
-/**
- * The tsc project holds its own patched copy of a TypeScript, `source`: `ts-patch install -s` (what the `prepare` script
- * of the example runs, which the installs of this test skip with `--ignore-scripts`) runs on the copy, and
- * `node_modules/.bin/tsc` of the project links to the copy, so `npm run build` runs the patched `tsc`.
- */
-function patchTypescript(project: string, source: string): void {
-  const copy = path.join(project, 'node_modules/typescript');
-  cpSync(source, copy, { recursive: true, dereference: true });
-  patchCopy(copy, project);
-  mkdirSync(path.join(project, 'node_modules/.bin'), { recursive: true });
-  symlinkSync('../typescript/bin/tsc', path.join(project, 'node_modules/.bin/tsc'));
-  expect(realpathSync(path.join(project, 'node_modules/.bin/tsc'))).toBe(realpathSync(path.join(copy, 'bin/tsc')));
-  const checked = run(process.execPath, [path.join(modules('ts-patch'), 'bin/ts-patch.js'), 'check', '--dir', copy], project);
-  expect(`${checked.stdout}${checked.stderr}`, 'ts-patch check on the copy').toMatch(/patched/i);
 }
 
 /** Versions of the toolchains of the build: the linked ones, and the copy of TypeScript in the project. */
@@ -392,24 +255,6 @@ function projectOfPage(name: 'vite' | 'esbuild' | 'rollup' | 'webpack', folder: 
   return project;
 }
 
-/** The lines of an included file: the whole file, or its region, as VitePress shows it. */
-function shownText(target: string): string {
-  const [file = '', region] = target.split('#');
-  const text = readFileSync(includeFile(file, root), 'utf8');
-  if (region === undefined) return text;
-  return new RegExp(`// #region ${region}\\n([\\s\\S]*?)// #endregion ${region}\\n`).exec(text)?.[1] ?? '';
-}
-
-/** The files a page shows under a line that is their path (`` `src/main.ts`: ``), by path. */
-function namedFilesOf(markdown: string): Record<string, string> {
-  return Object.fromEntries([...markdown.matchAll(/^`([^`\n]+)`:\n\n<<< (\S+)$/gm)].map((match) => [match[1] ?? '', shownText(match[2] ?? '')]));
-}
-
-/** The lines of the shell blocks of a page, in order. */
-function commandsOf(markdown: string): string[] {
-  return [...markdown.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].flatMap((match) => (match[1] ?? '').trimEnd().split('\n'));
-}
-
 /** `npm run build` and `npm start` in `project`, as the page writes them, and the line of the container. */
 function buildsAndStarts(name: string, project: string): void {
   const built = run('npm', ['run', 'build'], project);
@@ -420,11 +265,6 @@ function buildsAndStarts(name: string, project: string): void {
 }
 
 // ---------------------------------------------------------------- the `prepare` script of the tsc example
-
-/** The TypeScript of core that is 7.1.2: what a project on 7.1 has as `typescript`. */
-function nativeTypescript(): string {
-  return realpathSync(path.join(root, 'packages/core/node_modules/typescript-native'));
-}
 
 /**
  * A scratch project that holds `prepare.mjs` of the tsc example and nothing installed. The script is written empty while the
@@ -685,7 +525,7 @@ describe('setup examples', () => {
 
     const rootTypescript = path.join(root, 'node_modules/typescript');
     expect(versionOf(rootTypescript), 'the TypeScript of the repository').toMatch(/^(5\.9|6\.0)\./);
-    const sixWorkspace = installWorkspaceWith(rootTypescript);
+    const sixWorkspace = makeWorkspace(rootTypescript);
     const six = path.join(sixWorkspace, 'projects/tsc');
     cpSync(path.join(root, SETUP, 'tsc'), six, { recursive: true });
     patchTypescript(six, rootTypescript);
@@ -835,7 +675,7 @@ describe('setup examples', () => {
   }, 20 * BUILD_TIMEOUT);
 
   it('each example: tsc builds with the 7.1.2 command', () => {
-    const workspace = installWorkspaceWith(nativeTypescript());
+    const workspace = makeWorkspace(nativeTypescript());
     const project = path.join(workspace, 'projects/tsc');
     cpSync(path.join(root, SETUP, 'tsc'), project, { recursive: true });
     expect(versionOf(realpathSync(path.join(workspace, 'node_modules/typescript'))), 'the TypeScript of the build').toBe('7.1.2');
@@ -844,6 +684,27 @@ describe('setup examples', () => {
     const started = run('npm', ['start'], project);
     expect(started.status, `tsc: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
     expect(started.stdout).toContain(ANSWER);
+  }, 20 * BUILD_TIMEOUT);
+
+  // The token package of docs/guide/monorepos.md: tests/ci/shared-tokens-page.test.ts follows the rest of that page.
+  it('each example: the shared tokens package builds with the 7.1.2 command', () => {
+    const markdown = read('docs/guide/monorepos.md');
+    const shown = includesOf(markdown).filter((target) => target.includes(`/${BUILT_PACKAGE}/`) && !target.includes('/app/'));
+    expect(shown, 'the page includes the package.json of the package').toContain(`@/../${BUILT_PACKAGE}/package.json`);
+    const section = sectionOf(markdown, 'Publish a token package');
+    expect(commandsOf(section).filter((command) => command.startsWith('npm run build:ts7')), 'the page writes the 7.1 command').toHaveLength(1);
+    expect(section, 'the page says what the 7.1 script runs').toContain('`neosyringe-check build`');
+    expect(section).toContain('](/guide/setup/tsc)');
+
+    const workspace = makeWorkspace(nativeTypescript());
+    const project = path.join(workspace, 'projects/tokens');
+    for (const target of shown) cpSync(includeFile(target, root), path.join(project, target.split(`${BUILT_PACKAGE}/`)[1] ?? ''));
+    expect(versionOf(realpathSync(path.join(workspace, 'node_modules/typescript'))), 'the TypeScript of the build').toBe('7.1.2');
+    const built = run('npm', ['run', 'build:ts7'], project);
+    expect(built.status, `tokens: npm run build:ts7\n${built.stdout}\n${built.stderr}`).toBe(0);
+    const key = /LoggerToken = "(Logger_[0-9a-f]+)"/.exec(read('dist/index.js', project))?.[1];
+    expect(key, 'the transformer wrote the key of the token').toBeDefined();
+    expect(readOrEmpty('tokens.json', project), 'the manifest lists the same key').toContain(`"${key}"`);
   }, 20 * BUILD_TIMEOUT);
 
   // A real `npm install` with its scripts, on the example without its dependencies: `dir/node_modules` holds them.
