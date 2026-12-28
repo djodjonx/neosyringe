@@ -49,8 +49,8 @@ export class DuplicateValidator implements IValidator {
   }
 
   /** The error at the refused registration. One of a partial also names the element of `extends` that brings it. */
-  private report({ info, source, element }: Duplicate): LocatedError {
-    const error = this.errorFormatter.formatDuplicateError(info, source);
+  private report({ info, source, element, mixed }: Duplicate): LocatedError {
+    const error = this.errorFormatter.formatDuplicateError(info, source, mixed);
     return element ? { ...error, neededBy: originOf(this.syntax, element) } : error;
   }
 }

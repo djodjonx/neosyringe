@@ -18,6 +18,8 @@ export interface Duplicate {
   source: TokenSource;
   /** The element of the builder's `extends` that brings a registration of a partial: the editor shows the error there. */
   element?: LocatedError['node'];
+  /** The builder reads the token both with and without `multi: true`: what the fix of the duplicate has to say. */
+  mixed?: 'mixed-multi' | 'mixed-multi-alias';
 }
 
 /**
@@ -86,6 +88,14 @@ function reportedByItsConfig({ info, config }: Replayed): boolean {
   return config.duplicates.includes(info) || (config.conflicts?.includes(info) ?? false);
 }
 
+/** The mix of one token among the registrations a builder reads, whichever comes first. An alias cannot take `multi: true`. */
+function mixedMultiOf(registrations: readonly Replayed[], token: TokenId): Duplicate['mixed'] {
+  const own = registrations.filter(({ info }) => info.definition.tokenId === token);
+  const plain = own.filter(({ info }) => !info.isMulti);
+  if (plain.length === 0 || plain.length === own.length) return undefined;
+  return plain.some(({ info }) => info.definition.type === 'alias') ? 'mixed-multi-alias' : 'mixed-multi';
+}
+
 /**
  * Every registration the build refuses a builder as a duplicate, its own and those of its partials: each one once, with
  * what provides its token first. A token of the parent is the parent's, whatever else registers it.
@@ -100,7 +110,8 @@ export function refusedDuplicates(syntax: Syntax, config: ConfigGraph, { allConf
     found.set(info, { info, source, element: through === undefined ? undefined : elements?.[through] });
   };
 
-  const { single, refused } = replay(buildOrder(syntax, config, allConfigs, new Set([config.containerKey ?? ''])));
+  const registrations = buildOrder(syntax, config, allConfigs, new Set([config.containerKey ?? '']));
+  const { single, refused } = replay(registrations);
   for (const [registration, first] of refused) {
     if (reportedByItsConfig(registration) || found.has(registration.info)) continue;
     add(registration, { name: first.name, type: 'extends' });
@@ -111,5 +122,9 @@ export function refusedDuplicates(syntax: Syntax, config: ConfigGraph, { allConf
     if (registration.info.isScoped || !provided.has(tokenId)) continue;
     if (found.get(registration.info)?.source.type !== 'parent') add(registration, parentSource(config));
   }
-  return [...found.values()];
+  // A token of the parent is refused for the parent, whatever the builder mixes.
+  return [...found.values()].map((duplicate) =>
+    duplicate.source.type === 'parent'
+      ? duplicate
+      : { ...duplicate, mixed: mixedMultiOf(registrations, duplicate.info.definition.tokenId) });
 }

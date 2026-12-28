@@ -396,9 +396,6 @@ export interface TokenSource {
 
   /** Full chain for deep inheritance */
   chain?: string[];
-
-  /** The inherited registration is an alias (`useExisting`). */
-  alias?: true;
 }
 
 // ============================================================================
