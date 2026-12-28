@@ -150,6 +150,7 @@ const USERS = 'export type Users = Repo<User>;';
 const SAME = 'export type Same<T> = Repo<T>;';
 const ALIASED = 'export class Aliased<T extends { total: number }> implements Same<T> { find(id: string): T { return null as never } }';
 const SHAPE = 'export type Shape<T> = { find(id: string): T };';
+const AGAIN = 'export type Again<T> = Shape<T>;';
 const SHAPED = 'export class Shaped<T extends { total: number }> implements Shape<T> { find(id: string): T { return null as never } }';
 
 const ALIASED_CONSTRAINTS: Case[] = [
@@ -157,14 +158,15 @@ const ALIASED_CONSTRAINTS: Case[] = [
   { name: 'a generic alias, outside', declarations: [TOTALLED, SAME], token: 'Same<User>', provider: 'Totalled', refused: { provider: 'Totalled<T>' } },
   { name: 'a generic alias, inside', declarations: [TOTALLED, SAME], token: 'Same<Order>', provider: 'Totalled' },
   { name: 'implements through an alias', declarations: [SAME, ALIASED], token: 'Repo<User>', provider: 'Aliased', refused: { provider: 'Aliased<T>' } },
+  { name: 'an object type, outside', declarations: [SHAPE, SHAPED], token: 'Shape<User>', provider: 'Shaped', refused: { provider: 'Shaped<T>' } },
+  { name: 'an object type, inside', declarations: [SHAPE, SHAPED], token: 'Shape<Order>', provider: 'Shaped' },
   {
-    name: 'an alias of an alias of an object type',
-    declarations: [SHAPE, SHAPED, 'export type Shapes = Shape<User>;'],
-    token: 'Shapes',
-    provider: 'Shaped',
-    refused: { provider: 'Shaped<T>' },
+    name: 'implements through an alias of an object type',
+    declarations: [SHAPE, AGAIN, 'export class Twin<T extends { total: number }> implements Again<T> { find(id: string): T { return null as never } }'],
+    token: 'Shape<User>',
+    provider: 'Twin',
+    refused: { provider: 'Twin<T>' },
   },
-  { name: 'an alias of an object type, inside', declarations: [SHAPE, SHAPED, 'export type Shapes = Shape<Order>;'], token: 'Shapes', provider: 'Shaped' },
 ];
 
 // A member that reads its parameter with `keyof` or a condition says nothing with `any`: the class is held to what it writes.
