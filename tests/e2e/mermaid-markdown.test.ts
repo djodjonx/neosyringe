@@ -34,13 +34,32 @@ export class Clock {}
 export const unnamed = defineBuilderConfig({ injections: [{ token: Clock, lifecycle: 'transient' }] });
 `;
 
-/** A project with a named and an unnamed container, and the command of the page run in it by a shell. */
-function followPage(): string {
+const MULTI = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+export class Dep {}
+export interface Handler { handle(): void }
+export interface Bus { size: number }
+export interface Flag { on: boolean }
+export class First implements Handler { handle(): void {} }
+export class Second implements Handler { constructor(readonly dep: Dep) {} handle(): void {} }
+export const appContainer = defineBuilderConfig({
+  name: 'App',
+  injections: [
+    { token: Dep },
+    { token: useInterface<Handler>(), provider: First, multi: true },
+    { token: useInterface<Handler>(), provider: Second, multi: true },
+    { token: useInterface<Bus>(), useFactory: true, dependencies: [useInterface<Handler>()], provider: (handlers: Handler[]) => ({ size: handlers.length }) },
+    { token: useInterface<Flag>(), useValue: { on: true }, multi: true },
+  ],
+});
+`;
+
+/** A project holding \`source\`, and the command of the page run in it by a shell. */
+function followPage(source: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'mermaid-markdown-'));
   scratch.push(dir);
   mkdirSync(path.join(dir, 'src'));
   mkdirSync(path.join(dir, 'docs'));
-  writeFileSync(path.join(dir, 'src/container.ts'), SOURCE);
+  writeFileSync(path.join(dir, 'src/container.ts'), source);
   const runtime = path.join(repoRoot, 'packages/neosyringe').replace(/\\/g, '/');
   writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({
     compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', noEmit: true, skipLibCheck: true, types: [], paths: { '@djodjonx/neosyringe': [runtime] } },
@@ -85,7 +104,7 @@ describe('neosyringe-check --mermaid', () => {
   let markdown = '';
 
   beforeAll(() => {
-    markdown = followPage();
+    markdown = followPage(SOURCE);
   });
 
   it('writes Markdown whose diagrams the mermaid package reads', async () => {
@@ -98,5 +117,21 @@ describe('neosyringe-check --mermaid', () => {
     // A diagram outside a block is text on GitHub: nothing is left but the titles, which name each container.
     const rest = markdown.replace(/^```mermaid\n[\s\S]*?^```$/gm, '').split('\n').filter((line) => line !== '' && line !== '---');
     expect(rest).toEqual(['## App', '## unnamed']);
+  });
+});
+
+describe('neosyringe-check --mermaid with multi registrations', () => {
+  let markdown = '';
+
+  beforeAll(() => {
+    markdown = followPage(MULTI);
+  });
+
+  it('the mermaid package reads the boxes and edges of a multi token', async () => {
+    const [, diagram = ''] = /^```mermaid\n([\s\S]*?)^```$/m.exec(markdown) ?? [];
+    expect(await readDiagram(diagram)).toEqual({
+      boxes: ['Bus', 'Dep', 'Flag #1', 'Handler (First)', 'Handler (Second)'],
+      arrows: ['Bus -> Handler (First)', 'Bus -> Handler (Second)', 'Handler (Second) -> Dep'],
+    });
   });
 });
