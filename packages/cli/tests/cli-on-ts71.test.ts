@@ -1065,12 +1065,14 @@ it('build refuses the wrong scope calls on 7.1.2 at the source position', { time
     'requests.resolveAll(Plugin)',
     'requests.resolveMany([Handler])',
     'requests.initialize()',
+    '<X extends Template>(template: X) => template.createScope({ values: [] })',
+    '(template: Held) => template.createScope({ values: [] })',
   ];
   const directory = application({
     'package.json': SCOPED_PACKAGE,
     'tsconfig.json': tsconfig(),
     'src/container.ts': `${SCOPED_CONTAINER}export const inContainer = () => requests.createScope();\n`,
-    'src/wrong.ts': `${SCOPED_IMPORTS}export const used = [req, env, anEnv];\n${wrong.map((call, index) => `export const call${index} = () => ${call};\n`).join('')}`,
+    'src/wrong.ts': `${SCOPED_IMPORTS}export const used = [req, env, anEnv];\n${wrong.map((call, index) => `export const call${index} = () => ${call};\n`).join('')}type Template = typeof requests;\ninterface Held extends Template {}\n`,
   });
   const alone = sevenAlone(directory);
   expect(alone.map((line) => line.split(':').slice(0, 2).join(':')), 'the calls the compiler alone refuses')
