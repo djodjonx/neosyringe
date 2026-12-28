@@ -286,7 +286,6 @@ export class TokenResolver implements ITokenResolver {
             name: sourceName,
             type,
             chain: chain.length > 0 ? [...chain] : undefined,
-            ...(info.definition.type === 'alias' ? { alias: true as const } : {}),
           },
         });
       }

@@ -10,7 +10,8 @@ import { findTokenAssignment } from '../utils/PropertyFinder';
 export interface IErrorFormatter {
   formatDuplicateError(
     injection: InjectionInfo,
-    source: TokenSource | { name: string; type: 'internal' }
+    source: TokenSource | { name: string; type: 'internal' },
+    mixed?: 'mixed-multi' | 'mixed-multi-alias'
   ): LocatedError;
 
   formatTypeMismatchError(
@@ -36,7 +37,8 @@ export class ErrorFormatter implements IErrorFormatter {
 
   formatDuplicateError(
     injection: InjectionInfo,
-    source: TokenSource | { name: string; type: 'internal' }
+    source: TokenSource | { name: string; type: 'internal' },
+    mixed?: 'mixed-multi' | 'mixed-multi-alias'
   ): LocatedError {
     let message: string;
 
@@ -50,11 +52,6 @@ export class ErrorFormatter implements IErrorFormatter {
 
     // Use the token node for precise error positioning
     const errorNode = findTokenAssignment(this.syntax, injection.node) ?? injection.node;
-
-    // A partial only gives single tokens here: a multi registration over one is the mixed registration.
-    const mixed = injection.isMulti && source.type === 'extends'
-      ? ('alias' in source && source.alias ? 'mixed-multi-alias' as const : 'mixed-multi' as const)
-      : undefined;
 
     return {
       type: 'duplicate',
