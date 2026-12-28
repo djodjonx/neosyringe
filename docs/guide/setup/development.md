@@ -80,6 +80,16 @@ Add the plugin to webpack in `next.config.ts`:
 
 <<< @/../examples/setup/next/next.config.ts
 
+A starter with Tailwind styles its CSS through Turbopack only: built with webpack, it gets no utility class. For such a starter, add the PostCSS plugin of Tailwind:
+
+```bash
+npm install -D @tailwindcss/postcss
+```
+
+`postcss.config.mjs`:
+
+<<< @/../examples/setup/next/postcss.config.mjs
+
 Have a `tsconfig.json` before the first build, or it stops with `Could not find tsconfig.json`.
 
 Turbopack is the default of Next.js, so give both commands the `--webpack` flag:
