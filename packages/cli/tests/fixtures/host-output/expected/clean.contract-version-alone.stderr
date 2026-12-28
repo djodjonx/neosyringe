@@ -1,1 +1,2 @@
-❌ --tokens-manifest <file> is required
+❌ --contract-version needs --tokens-manifest.
+   Run with --help for the flags.

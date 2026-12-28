@@ -28,13 +28,13 @@ export const CLI_USAGE = `Usage: neosyringe-check [options]
 Validates the dependency injection graph of a TypeScript project.
 
 Options:
-  -p, --project <path>          tsconfig.json or deno.json to analyze (default: ./tsconfig.json)
+  -p, --project <path>          tsconfig.json or deno.json to analyze, or a folder (default: ./tsconfig.json)
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph
   --mermaid                     print the Mermaid diagrams on stdout, as Markdown (validation still runs)
   --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
-  --contract-version <version>  explicit token contract version
+  --contract-version <version>  explicit token contract version (needs --tokens-manifest)
   --explain <token>             tell why a token is kept (simple name or full token id)
   --container <name|key>        narrow --explain to one container (containerKey first, then name)
   --retention-report [path]     write the versioned retention report to path, or print it to stdout
@@ -67,6 +67,9 @@ A flag without its value, or --container without --explain, is a usage error (ex
 An unknown argument, a positional argument or a --name=value form is a usage error (exit 2).
 The retention report gives causes and paths only: no size attribution.
 `;
+
+/** Ends a usage error that has to name `--help` in the `fatal` of `--json` too. */
+export const HELP_HINT = 'Run with --help for the flags.';
 
 /** True when `value` is a flag value: present and not another flag (`--x` or `-x`). */
 function isValue(value: string | undefined): value is string {
@@ -154,6 +157,11 @@ export function findUsageError(argv: string[], args: CliArgs): string | undefine
   }
   if (args.json && args.mermaid) {
     return '--mermaid prints the diagram on stdout; it cannot be combined with --json.';
+  }
+  // `--explain` reads neither manifest option. An empty value is no value.
+  if (args.explain === undefined && Boolean(args.tokensManifest) !== Boolean(args.contractVersion)) {
+    const [given, missing] = args.tokensManifest ? ['--tokens-manifest', '--contract-version'] : ['--contract-version', '--tokens-manifest'];
+    return `${given} needs ${missing}. ${HELP_HINT}`;
   }
   return undefined;
 }

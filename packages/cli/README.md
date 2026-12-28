@@ -23,13 +23,13 @@ On TypeScript 5.9 and 6.0 it refuses: build with ts-patch, as the [tsc setup pag
 
 ## Options
 
-- `--project <path>` (`-p`): `tsconfig.json` or `deno.json` to analyze.
+- `--project <path>` (`-p`): `tsconfig.json` or `deno.json` to analyze, or a folder: its `tsconfig.json`, else its `deno.json`, else its `deno.jsonc`.
 - `--json`: machine-readable output.
 - `--allow-empty`: exit 0 when the project holds no container.
 - `--graph [path]`: write the HTML dependency graph.
 - `--mermaid`: print the Mermaid diagrams on stdout, as Markdown that GitHub renders. Progress goes to stderr. Exit 1 when the graph has errors.
 - `--tokens-manifest <path>`: write the tokens manifest (needs `--contract-version`).
-- `--contract-version <version>`: explicit token contract version.
+- `--contract-version <version>`: explicit token contract version (needs `--tokens-manifest`).
 - `--explain <token>`: tell why a token is kept.
 - `--container <name|key>`: narrow `--explain` to one container.
 - `--retention-report [path]`: write the retention report to `path`, or print it to stdout.
@@ -125,6 +125,7 @@ so the redirect gives a valid JSON file. With a path, the report is written to t
 | `--explain` with `--retention-report`, `--graph` or `--mermaid` | usage error (exit 2) |
 | `--explain` without a token, `--container` without a value, `--container` without `--explain` | usage error (exit 2) |
 | unknown argument, positional argument, `--name=value`, `-p`/`--tokens-manifest`/`--contract-version` without a value | usage error (exit 2) |
+| `--tokens-manifest` without `--contract-version`, or the reverse, except with `--explain`, which ignores both | usage error (exit 2) |
 
 | Exit | Meaning |
 |---|---|

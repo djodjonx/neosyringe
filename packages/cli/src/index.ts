@@ -21,13 +21,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, snapshotFor } from '@djodjonx/neosyringe-core/analyzer';
 import { SUPPORTED_TYPESCRIPT, type CompilerBinding, type ProgramView, type ResolvedProject, type ViewHooks } from '@djodjonx/neosyringe-core/context';
-import { parseArgs, buildJsonReport, buildFatalReport, findBuildUsageError, findUsageError, findDoctorUsageError, isBuildCommand, isDoctorCommand, CLI_USAGE, type CliArgs, type ReportCounts } from './report';
+import { parseArgs, buildJsonReport, buildFatalReport, findBuildUsageError, findUsageError, findDoctorUsageError, isBuildCommand, isDoctorCommand, CLI_USAGE, HELP_HINT, type CliArgs, type ReportCounts } from './report';
 import { buildNeedsSevenMessage, buildProject, isEmittingSession } from './build';
 import { renderTextReport } from './diagnostics';
-import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor, selectedBinding } from './doctor';
+import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor, selectedBinding, type DoctorResult } from './doctor';
 import type { AnalysisError, ContainerLookup, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { renderRetentionReport, runExplain, writeRetentionReport } from './explain';
 import { exportGraphHtml, exportMermaid } from './graphExport';
+import { projectPathOf } from './projectPath';
 import { emitTokensManifest } from './tokensManifest';
 
 /**
@@ -62,6 +63,11 @@ async function withCompilers(body: (keep: Keep) => number | Promise<number>): Pr
   }
 }
 
+/** `doctor` of a folder with no project file: its `tsconfig` error names what was looked for. An `unknown` check stays. */
+function withMissingProject(result: DoctorResult, message: string): DoctorResult {
+  return doctorResult(result.checks.map((check) => (check.id === 'tsconfig' && check.status === 'error' ? { ...check, message } : check)));
+}
+
 /** `doctor`: reads the environment, never the application. Exit 1 when a check is an error, 2 on a usage error. */
 async function runDoctorCommand(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
@@ -79,7 +85,9 @@ async function runDoctorCommand(argv: string[]): Promise<number> {
     return 2;
   }
   return withCompilers(async (keep) => {
-    const first = runDoctor({ cwd: process.cwd(), project: args.project, onBinding: keep });
+    const found = projectPathOf(process.cwd(), args.project);
+    const report = runDoctor({ cwd: process.cwd(), project: 'missing' in found ? args.project : found.project, onBinding: keep });
+    const first = 'missing' in found ? withMissingProject(report, found.missing) : report;
     // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
     const result = argv.includes('--probe-build')
       ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
@@ -110,7 +118,9 @@ async function runBuildCommand(argv: string[]): Promise<number> {
   return withCompilers(async (keep) => {
     keep(binding);
     const cwd = process.cwd();
-    const context = { args, cwd, info: console.log, keep };
+    const read = withProjectFile(args, cwd);
+    if (typeof read === 'number') return read;
+    const context = { args: read, cwd, info: console.log, keep };
     const project = openProject(binding, context);
     if (typeof project === 'number') return project;
     try {
@@ -127,7 +137,7 @@ async function runBuildCommand(argv: string[]): Promise<number> {
           return 1;
         }
         // A project with no container still compiles: the check that none was found is for `neosyringe-check`, not for a build.
-        const checked = analyseView(view, project, { ...context, args: { ...args, allowEmpty: true } });
+        const checked = analyseView(view, project, { ...context, args: { ...read, allowEmpty: true } });
         if (checked !== 0) return checked;
         return await buildProject(session, view, project, context);
       } finally {
@@ -191,8 +201,19 @@ function usageOutcome(argv: string[], args: CliArgs): number | undefined {
   }
   const usageError = findUsageError(argv, args);
   if (!usageError) return undefined;
-  reportFailure(args, usageError, undefined, `❌ ${usageError}\n   Run with --help for the flags.`);
+  // A message that names `--help` itself, for `fatal`, keeps the same two lines in text.
+  reportFailure(args, usageError, undefined, `❌ ${usageError.replace(` ${HELP_HINT}`, '')}\n   ${HELP_HINT}`);
   return 2;
+}
+
+/** `args` with a folder given to `--project` replaced by its project file, or 1 when the folder holds none. */
+function withProjectFile(args: CliArgs, cwd: string): CliArgs | number {
+  const found = projectPathOf(cwd, args.project);
+  if ('missing' in found) {
+    reportFailure(args, `[NeoSyringe] ${found.missing}`);
+    return 1;
+  }
+  return { ...args, project: found.project };
 }
 
 /** The binding of the TypeScript installed beside this tool, which is not always the one beside core. 1 when it is unsupported. */
@@ -407,7 +428,9 @@ export function run(argv: string[], hooks?: ViewHooks): number | Promise<number>
 
   return withCompilers((keep) => {
     keep(binding);
-    return checkProject(binding, { args, cwd, info, keep }, hooks);
+    const read = withProjectFile(args, cwd);
+    if (typeof read === 'number') return read;
+    return checkProject(binding, { args: read, cwd, info, keep }, hooks);
   });
 }
 

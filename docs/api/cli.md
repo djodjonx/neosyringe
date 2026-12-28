@@ -8,13 +8,13 @@ Every flag of `neosyringe-check`, its output, its exit codes and its JSON report
 neosyringe-check [options]
 
 Options:
-  -p, --project <path>          tsconfig.json or deno.json to analyze (default: ./tsconfig.json)
+  -p, --project <path>          tsconfig.json or deno.json to analyze, or a folder (default: ./tsconfig.json)
   --json                        machine-readable output, schemaVersion 1
   --allow-empty                 exit 0 when the project holds no container
   --graph [path]                write the HTML dependency graph
   --mermaid                     print the Mermaid diagrams on stdout, as Markdown (validation still runs)
   --tokens-manifest <path>      write the tokens manifest (needs --contract-version)
-  --contract-version <version>  explicit token contract version
+  --contract-version <version>  explicit token contract version (needs --tokens-manifest)
   --explain <token>             tell why a token is kept (simple name or full token id)
   --container <name|key>        narrow --explain to one container (containerKey first, then name)
   --retention-report [path]     write the versioned retention report to path, or print it to stdout
@@ -27,7 +27,7 @@ This is the `Options` section that `neosyringe-check --help` prints.
 
 | Flag | Value | Default | Meaning |
 |------|-------|---------|---------|
-| `-p, --project <path>` | path | `./tsconfig.json` | The configuration to analyze: a tsconfig, a `deno.json` or a `deno.jsonc`. Without the flag, a `deno.json` or `deno.jsonc` is read when no `tsconfig.json` is found. |
+| `-p, --project <path>` | path | `./tsconfig.json` | The configuration to analyze: a tsconfig, a `deno.json`, a `deno.jsonc` or a folder. A folder is read, as `tsc -p` does, as its `tsconfig.json`, else its `deno.json`, else its `deno.jsonc`. Without the flag, a `deno.json` or `deno.jsonc` is read when no `tsconfig.json` is found. |
 | `--allow-empty` | switch | off | Exit 0 when the project holds no container. A token producer has none. |
 | `--help` | switch | off | Print the usage text. |
 
@@ -44,7 +44,7 @@ This is the `Options` section that `neosyringe-check --help` prints.
 | Flag | Value | Default | Meaning |
 |------|-------|---------|---------|
 | `--tokens-manifest <path>` | path | off | Write the tokens manifest. It needs `--contract-version`. |
-| `--contract-version <version>` | string | unset | The explicit token contract version. |
+| `--contract-version <version>` | string | unset | The explicit token contract version. It needs `--tokens-manifest`. |
 
 Both are explained in [Monorepos](/guide/monorepos).
 
@@ -61,6 +61,8 @@ Read the result in [Profiles and closed mode](/guide/profiles#see-why-something-
 ### Usage errors
 
 A flag without its value, an unknown argument, a positional argument and a `--name=value` form are usage errors (exit 2).
+
+`--tokens-manifest` without `--contract-version`, or the reverse, is a usage error too (exit 2), except with `--explain`, which ignores both.
 
 ## Output
 

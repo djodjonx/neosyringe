@@ -1,1 +1,2 @@
-❌ NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version
+❌ --tokens-manifest needs --contract-version.
+   Run with --help for the flags.
