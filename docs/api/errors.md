@@ -157,8 +157,8 @@ All registrations for a token must consistently use multi: true or not at all.
 **Fix**: Keep one declaration of 'UserService': remove the duplicate.
 **Fix** (reason `parent-override`): Remove the duplicate registration of 'UserService', or add scoped: true to override the token of the parent.
 **Fix** (reason `other-spelling`): Write every registration of this token the same way: the class, or useInterface\<T>().
-**Fix** (reason `mixed-multi`): Add multi: true to every registration of 'IPlugin' that lacks it.
-**Fix** (reason `mixed-multi-alias`): Replace the alias of 'IPlugin' (useExisting) by a provider with multi: true, or remove the alias.
+**Fix** (reason `mixed-multi`): Add multi: true to every registration of 'UserService' that lacks it.
+**Fix** (reason `mixed-multi-alias`): Replace the alias of 'UserService' (useExisting) by a provider with multi: true, or remove the alias.
 
 **Example**
 
@@ -270,7 +270,8 @@ The other direction is refused too: a list read of a token that is registered, a
 
 **Fix**: Use resolveAll('Plugin') for a multi token: resolve() answers one object.
 **Fix** (reason `multi-only-parameter`): Register 'Plugin' once without multi: true (a single provider), or read every contribution with resolveAll('Plugin').
-**Fix** (reason `single-registration`, or `single-dependency` at a factory): Add multi: true to the registration of 'Plugin'.
+**Fix** (reason `single-registration`): Add multi: true to the registration of 'Plugin'.
+**Fix** (reason `single-dependency`): Add multi: true to the registration of 'Plugin'.
 **Fix** (reason `single-root`): Add multi: true to the registration of 'Plugin', and list { all: 'Plugin' } in optimization.roots of the closed container, not 'Plugin'.
 **Fix** (reason `single-root-dependency`): Add multi: true to the registration of 'Plugin'. Where optimization.roots lists 'Plugin', write { all: 'Plugin' } instead.
 **Fix** (reason `single-parent-list`): Add multi: true to the registration of 'Plugin', and call resolveAll on the parent container, which lists { all: 'Plugin' } in optimization.roots when it is closed: a closed container reads no list of its parent.
