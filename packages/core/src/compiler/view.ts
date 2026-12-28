@@ -29,6 +29,19 @@ export class CompilerProcessError extends Error {
 /** How a program resolved a module specifier: to a file, or to no file. */
 export type ModuleResolution = 'resolved' | 'unresolved';
 
+/** A semantic error the compiler reports in one file. Line and character are zero-based. */
+export interface CompilerError {
+  readonly line: number;
+  readonly character: number;
+  readonly code: number;
+  /** The head of the message. */
+  readonly text: string;
+  /** The lines of the message chain under the head, indented as `tsc` prints them. */
+  readonly chain: readonly string[];
+  /** The diagnostic of the compiler: a classic host lists it as it is. */
+  readonly source: object;
+}
+
 /** One program, read through the port. */
 export interface ProgramView {
   /** Changes when a file of the view changes. */
@@ -53,6 +66,11 @@ export interface ProgramView {
    * of that one file. A project without `importFailure` has this.
    */
   compilerFailure?(specifier: NodeRef): string | undefined;
+  /**
+   * The semantic errors of one file, as the compiler reports them on this program. It asks for the diagnostics of that one
+   * file. A view of a binding has it.
+   */
+  compilerErrors?(file: SourceFileRef): readonly CompilerError[];
   /** A second call does nothing. */
   close(): void;
 }

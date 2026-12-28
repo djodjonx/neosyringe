@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
-import { planFileTransform, type TransformState } from '@djodjonx/neosyringe-core/app';
+import { checkScopeTypes, planFileTransform, type ScopeTypeError, type ScopeTypes, type TransformState } from '@djodjonx/neosyringe-core/app';
 import type { CompilerSession, ProgramView, ResolvedProject } from '@djodjonx/neosyringe-core/context';
 import type { MapSource, SessionFileMap } from '@djodjonx/neosyringe-plugin';
 import { renderTextReport } from './diagnostics';
@@ -73,9 +73,11 @@ interface Planned {
 
 /**
  * Plans every file of the project on one view. A file with no marker is left as it is. The errors of the containers are collected,
- * not thrown: the report lists them all. A marker the build cannot read throws, with the text the build prints.
+ * not thrown: the report lists them all. A marker the build cannot read throws, with the text the build prints. A file with an
+ * accepted `@ts-expect-error` of a scope call is given its `ignored` text, whether the plan edits it or not: every offset of it is
+ * the one of the source.
  */
-function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaited<ReturnType<typeof loadPlugin>>): Planned {
+function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaited<ReturnType<typeof loadPlugin>>, ignored: ScopeTypes['ignored']): Planned {
   const { applyMappedEdits, siblingSourceName } = plugin;
   const state: TransformState = { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() };
   const planned: Planned = { overlays: new Map(), maps: new Map(), errors: [] };
@@ -99,9 +101,12 @@ function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaite
     }
     if (plan.edits.length === 0) continue;
     const extras: MapSource[] = plan.copies.map((copy) => ({ name: siblingSourceName(file, plan.file, copy.file), text: copy.text }));
-    const edited = applyMappedEdits(text, plan.edits, file, extras);
+    const edited = applyMappedEdits(ignored.get(file) ?? text, plan.edits, file, extras);
     planned.overlays.set(file, edited.code);
     planned.maps.set(file, { map: edited.map, originalText: text });
+  }
+  for (const [file, text] of ignored) {
+    if (!planned.overlays.has(file)) planned.overlays.set(file, text);
   }
   return planned;
 }
@@ -115,23 +120,43 @@ function describeDiagnostic(diagnostic: EmitDiagnostic, planned: Planned, cwd: s
   return `${where}: error TS${code}: ${text}`;
 }
 
-/**
- * Builds the project. 0 when it compiled with no error, 1 on a container error (nothing written) and on a type error (`noEmitOnError`
- * decides whether the files were written). The caller closes the session and the view.
- */
-export async function buildProject(session: EmittingSession, view: ProgramView, project: ResolvedProject, { cwd, info }: BuildContext): Promise<number> {
-  const plugin = await loadPlugin();
-  let planned: Planned;
-  try {
-    planned = planProject(view, project, plugin);
-  } catch (error: unknown) {
-    console.error(`\n❌ ${error instanceof Error ? error.message : String(error)}`);
-    return 1;
-  }
+/** `file:line:column: error TS2322: text` of an error read on the source program, with the chain of its message under it. */
+function describeScopeError({ file, line, character, code, text, chain }: ScopeTypeError, cwd: string): string {
+  return [`${slashed(path.relative(cwd, file))}:${line + 1}:${character + 1}: error TS${code}: ${text}`, ...chain].join('\n');
+}
+
+/** Prints what stops the build before the compiler is given a file: the report of the containers, then the scope calls. */
+function reportRefusal(planned: Planned, scopes: ScopeTypes, cwd: string): void {
   if (planned.errors.length > 0) {
     console.error(`\n❌ Validation failed — ${planned.errors.length} error(s) found:\n`);
     console.error(renderTextReport(planned.errors, cwd, undefined));
     console.error('');
+  }
+  if (scopes.errors.length > 0) {
+    console.error('');
+    for (const error of scopes.errors) console.error(describeScopeError(error, cwd));
+    console.error(`\n❌ Build failed — ${scopes.errors.length} error(s) found, no file written.`);
+  }
+}
+
+/**
+ * Builds the project. 0 when it compiled with no error, 1 on a container error or a type error inside a scope call (nothing written)
+ * and on any other type error (`noEmitOnError` decides whether the files were written). The caller closes the session and the view.
+ */
+export async function buildProject(session: EmittingSession, view: ProgramView, project: ResolvedProject, { cwd, info }: BuildContext): Promise<number> {
+  const plugin = await loadPlugin();
+  let planned: Planned;
+  let scopes: ScopeTypes;
+  try {
+    // Read on the source program: before the session is given a file.
+    scopes = checkScopeTypes(view);
+    planned = planProject(view, project, plugin, scopes.ignored);
+  } catch (error: unknown) {
+    console.error(`\n❌ ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  if (planned.errors.length > 0 || scopes.errors.length > 0) {
+    reportRefusal(planned, scopes, cwd);
     return 1;
   }
   for (const [file, text] of planned.overlays) session.update(file, text);
@@ -144,10 +169,12 @@ export async function buildProject(session: EmittingSession, view: ProgramView, 
       written.push(fileName);
     },
   });
-  if (outcome.diagnostics.length > 0) {
+  // With `noEmitOnError`, the compiler gives each error of the program a second time, with the refused emit.
+  const diagnostics = [...new Map(outcome.diagnostics.map((diagnostic) => [JSON.stringify(diagnostic), diagnostic])).values()];
+  if (diagnostics.length > 0) {
     console.error('');
-    for (const diagnostic of outcome.diagnostics) console.error(describeDiagnostic(diagnostic, planned, cwd));
-    console.error(`\n❌ Build failed — ${outcome.diagnostics.length} error(s) found${written.length > 0 ? ` (${written.length} file(s) written)` : ', no file written'}.`);
+    for (const diagnostic of diagnostics) console.error(describeDiagnostic(diagnostic, planned, cwd));
+    console.error(`\n❌ Build failed — ${diagnostics.length} error(s) found${written.length > 0 ? ` (${written.length} file(s) written)` : ', no file written'}.`);
     return 1;
   }
   info(`✅ Built ${written.length} file(s).`);

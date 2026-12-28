@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
 import { CompilerViewClosedError, recordProgram, type NodeRef, type ProgramView, type SourceFileRef } from '../../compiler';
+import type { CompilerError } from '../../compiler/view';
 import { guarded } from '../shared/guard';
 import { revisionOf } from '../shared/reads';
 import type { DenoGraph } from './denoGraph';
@@ -8,6 +9,11 @@ import { createSemantics } from './semantics';
 import { createSyntax } from './syntax';
 
 type Compiler = typeof ts;
+
+/** The lines of a message chain, two more spaces at each level. */
+function chainLines(chain: readonly ts.DiagnosticMessageChain[] | undefined, indent: string): string[] {
+  return (chain ?? []).flatMap(({ messageText, next }) => [`${indent}${messageText}`, ...chainLines(next, `${indent}  `)]);
+}
 
 /**
  * A view of one classic `ts.Program`. `close()` makes every later call throw; the program itself is not touched.
@@ -23,14 +29,23 @@ export function createView(compiler: Compiler, program: ts.Program, owned?: stri
   // A program does not change: its revision is read once.
   let revision: string | undefined = owned;
   const syntax = createSyntax(compiler);
-  const compilerFailure = (specifier: NodeRef): string | undefined => {
+  const compilerErrors = (file: SourceFileRef): readonly CompilerError[] => {
     // A program object a caller made may have no `getSemanticDiagnostics`.
     const lookup = program as Partial<Pick<ts.Program, 'getSemanticDiagnostics'>>;
-    const { start } = syntax.spanOf(specifier);
-    const found = lookup.getSemanticDiagnostics?.(syntax.sourceFileOf(specifier) as ts.SourceFile).find((diagnostic) => diagnostic.start === start);
-    if (found === undefined) return undefined;
-    const { messageText } = found;
-    return typeof messageText === 'string' ? messageText : messageText.messageText;
+    return (lookup.getSemanticDiagnostics?.(file as ts.SourceFile) ?? []).flatMap((diagnostic) => {
+      const { code, messageText } = diagnostic;
+      const at = diagnostic.start;
+      if (at === undefined) return [];
+      const position = syntax.positionOf(file, at);
+      if (typeof messageText === 'string') return [{ ...position, code, text: messageText, chain: [], source: diagnostic }];
+      const { next } = messageText;
+      return [{ ...position, code, text: messageText.messageText, chain: chainLines(next, '  '), source: diagnostic }];
+    });
+  };
+  const compilerFailure = (specifier: NodeRef): string | undefined => {
+    const file = syntax.sourceFileOf(specifier);
+    const { line, character } = syntax.positionOf(file, syntax.spanOf(specifier).start);
+    return compilerErrors(file).find((error) => error.line === line && error.character === character)?.text;
   };
   const files = guarded(
     {
@@ -38,6 +53,7 @@ export function createView(compiler: Compiler, program: ts.Program, owned?: stri
       ...(whole ? { projectFiles: whole } : {}),
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,
+      compilerErrors,
       resolutionOf: (specifier: NodeRef) => recordedClassicResolution(program, syntax, specifier).resolution,
     },
     before,
