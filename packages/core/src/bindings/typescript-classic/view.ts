@@ -20,7 +20,14 @@ function chainLines(chain: readonly ts.DiagnosticMessageChain[] | undefined, ind
  * `revision` is the one the owner of the view gives (a session keeps its own count); without it, a hash of every file name and text.
  * `graph` is the one of a Deno project: it says why an import names no file. In any other project the compiler says it.
  */
-export function createView(compiler: Compiler, program: ts.Program, owned?: string, graph?: DenoGraph, whole?: () => readonly SourceFileRef[]): ProgramView {
+export function createView(
+  compiler: Compiler,
+  program: ts.Program,
+  owned?: string,
+  graph?: DenoGraph,
+  /** What the session of a scoped view gives: every file of the program, and the stamps of its files. */
+  { whole, stampOf }: { whole?: () => readonly SourceFileRef[]; stampOf?: (file: SourceFileRef) => object } = {},
+): ProgramView {
   let closed = false;
   const before = (): void => {
     if (closed) throw new CompilerViewClosedError();
@@ -51,6 +58,7 @@ export function createView(compiler: Compiler, program: ts.Program, owned?: stri
     {
       sourceFiles: (): readonly SourceFileRef[] => program.getSourceFiles(),
       ...(whole ? { projectFiles: whole } : {}),
+      ...(stampOf ? { stampOf } : {}),
       sourceFile: (fileName: string): SourceFileRef | undefined => program.getSourceFile(fileName),
       rootOf: (file: SourceFileRef) => file,
       compilerErrors,

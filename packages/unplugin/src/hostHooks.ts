@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
-import { diskFiles, SUPPORTED_TYPESCRIPT, type ParsedFile } from '@djodjonx/neosyringe-core/context';
+import { diskFiles, SUPPORTED_TYPESCRIPT, type CompilerSession, type ParsedFile } from '@djodjonx/neosyringe-core/context';
 import { canonicalPath, configChainOf as readChainOf, releaseGraphCache } from './analysisCache';
 import { usageErrorsAtBuildEnd, type BuildEndUsageReport } from './buildEndUsages';
 import {
@@ -286,6 +286,24 @@ function guardDevUsage(host: PluginHost, context: TransformHost, file: SourceFil
   reportUsageFindings(report.warnings, report.analysisErrors, rootDir(host), warn);
 }
 
+/** The real path of each name read, for the program of a session: every module that depends on a file resolves it once. */
+const realPaths = new WeakMap<CompilerSession, { programs: number; paths: Map<string, string> }>();
+
+function realPathIn(session: CompilerSession): (file: string) => string {
+  const { programsBuilt: programs } = session.stats();
+  let kept = realPaths.get(session);
+  if (kept?.programs !== programs) {
+    kept = { programs, paths: new Map() };
+    realPaths.set(session, kept);
+  }
+  const { paths } = kept;
+  return (file) => {
+    const known = paths.get(file) ?? canonicalPath(file);
+    paths.set(file, known);
+    return known;
+  };
+}
+
 /**
  * The module ids that depend on each file the session read for `id`, and the files the bundler must watch.
  * `moduleName` is the name the session holds the module under, when it is not the file of `id`: no file has it.
@@ -298,8 +316,9 @@ function recordDependencies(host: PluginHost, context: TransformHost, id: string
   for (const ids of byFile.values()) ids.delete(id);
   const configPath = host.state.resolved?.configPath;
   const read = session.dependenciesOf(moduleName ?? programFileName(id)).filter((name) => name !== moduleName);
+  const realPath = realPathIn(session);
   for (const name of new Set([...read, ...readChainOf(configPath)])) {
-    const absolute = canonicalPath(name);
+    const absolute = realPath(name);
     context?.addWatchFile?.(absolute);
     const ids = byFile.get(absolute) ?? new Set<string>();
     ids.add(id);
