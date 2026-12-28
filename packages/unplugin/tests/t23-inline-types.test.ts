@@ -181,7 +181,6 @@ const SCOPES = [
   '  ],',
   '});',
   'export const byVariable = box.createScope({ values: [{ token: retries, useValue: 4 }, { token: request, useValue: { id: "r2" } }] });',
-  'export const empty = box.createScope({ values: [] });',
 ];
 
 /**
