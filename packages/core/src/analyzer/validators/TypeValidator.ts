@@ -5,7 +5,8 @@ import type { LocatedError, ConfigGraph, InjectionInfo } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
-import { abstractTokenMismatch, aliasTargetNode, aliasTypeMismatch, classProvides } from '../shared/aliasLinks';
+import { abstractTokenMismatch, aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
+import { providerRefusal } from '../shared/genericProvider';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
@@ -64,13 +65,11 @@ export class TypeValidator implements IValidator {
     const implType = this.getImplementationType(info);
     if (!implType) return null;
 
-    if (!classProvides(this.semantics, implType, tokenType)) {
-      const expectedTypeName = this.semantics.typeText(tokenType);
-      const actualTypeName = this.semantics.typeText(implType);
-      return this.errorFormatter.formatTypeMismatchError(info, expectedTypeName, actualTypeName);
-    }
-
-    return null;
+    const refusal = providerRefusal(this.syntax, this.semantics, implType, tokenType);
+    if (!refusal) return null;
+    const expectedTypeName = this.semantics.typeText(tokenType);
+    const actualTypeName = this.semantics.typeText(implType);
+    return this.errorFormatter.formatTypeMismatchError(info, expectedTypeName, actualTypeName, refusal.member);
   }
 
   /** A class provider must have the shape of its abstract class token. */

@@ -2,6 +2,7 @@ import type { ts } from './plainFacts';
 import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { child, children, parent } from './syntaxReads';
+import { isOptional } from './genericProvider';
 import type { TokenResolverService } from './TokenResolverService';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
@@ -37,18 +38,6 @@ export function valueTypeOfToken(
   const constructor = semantics.typeAt(expression);
   const signature = semantics.signaturesOf(constructor, 'construct')[0];
   return signature === undefined ? undefined : semantics.returnTypeOf(signature);
-}
-
-/**
- * True when an instance of a provider class has the type of the token. The compiler hands a class with its type parameters free
- * (`Repo<T>`): such a class provides every form of itself (`Repo<User>`), which `isAssignable` alone refuses.
- */
-export function classProvides(semantics: Semantics, instance: TypeRef, expected: TypeRef): boolean {
-  if (semantics.isAssignable(instance, expected)) return true;
-  const symbol = semantics.symbolOfType(instance);
-  const free = semantics.typeArgumentsOf(instance);
-  return symbol !== undefined && symbol === semantics.symbolOfType(expected)
-    && free.length > 0 && free.every((argument) => semantics.typeIs(argument, 'typeParameter'));
 }
 
 /** The two type names of an alias whose target does not have the value of its token, or `undefined` when it does. */
@@ -133,15 +122,6 @@ function isNonPublic(syntax: Syntax, declaration: ts.Declaration): boolean {
   return children(syntax, declaration, 'modifiers').some((modifier) => ['private', 'protected'].includes(syntax.textOf(modifier)));
 }
 
-/** Read as a child: the two compilers keep the `?` of a member under different names. */
-function isOptional(syntax: Syntax, declaration: ts.Declaration): boolean {
-  let optional = false;
-  syntax.forEachChild(declaration, (node) => {
-    if (syntax.textOf(node) === '?') optional = true;
-  });
-  return optional;
-}
-
 /** The `useExisting` initializer of an injection object literal. */
 export function aliasTargetNode(syntax: Syntax, obj: ts.ObjectLiteralExpression): ts.Expression | undefined {
   for (const prop of children(syntax, obj, 'properties')) {
@@ -153,7 +133,10 @@ export function aliasTargetNode(syntax: Syntax, obj: ts.ObjectLiteralExpression)
   return undefined;
 }
 
-/** The text of a type-mismatch read by the graph, for an alias or an abstract token: the same as a provider that does not fit its interface token. */
-export function aliasMismatchMessage(mismatch: { expected: string; actual: string }): string {
-  return `Type mismatch: Provider '${mismatch.actual}' is not assignable to token type '${mismatch.expected}'.`;
+/**
+ * The text of a type-mismatch read by the graph, for an alias, an abstract token or a provider that does not fit its interface
+ * token. `member` names the member a generic class is refused for.
+ */
+export function aliasMismatchMessage(mismatch: { expected: string; actual: string; member?: string }): string {
+  return `Type mismatch: Provider '${mismatch.actual}' is not assignable to token type '${mismatch.expected}'.${mismatch.member ?? ''}`;
 }

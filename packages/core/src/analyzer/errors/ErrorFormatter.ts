@@ -18,7 +18,8 @@ export interface IErrorFormatter {
   formatTypeMismatchError(
     injection: InjectionInfo,
     expectedType: string,
-    actualType: string
+    actualType: string,
+    member?: string
   ): LocatedError;
 
   formatAbstractProviderError(injection: InjectionInfo, className: string): LocatedError;
@@ -72,7 +73,8 @@ export class ErrorFormatter implements IErrorFormatter {
   formatTypeMismatchError(
     injection: InjectionInfo,
     expectedType: string,
-    actualType: string
+    actualType: string,
+    member = ''
   ): LocatedError {
     // Use the full registration object so the error spans both token and provider,
     // making it clear which combination is incompatible.
@@ -80,7 +82,7 @@ export class ErrorFormatter implements IErrorFormatter {
 
     return {
       type: 'type-mismatch',
-      message: `Type mismatch: Provider '${actualType}' is not assignable to token type '${expectedType}'.`,
+      message: `Type mismatch: Provider '${actualType}' is not assignable to token type '${expectedType}'.${member}`,
       node: errorNode,
       sourceFile: this.syntax.sourceFileOf(errorNode),
       context: {
