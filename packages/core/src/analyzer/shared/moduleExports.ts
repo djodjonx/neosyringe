@@ -66,6 +66,17 @@ export class ModuleExports {
     return names;
   }
 
+  /** The name of `alias` holds no value: a link of its way to what it names is type only. */
+  givesTypeOnly(alias: SymbolRef): boolean {
+    return this.typeOnly(alias, this.resolveSymbol(alias), new Set());
+  }
+
+  /** `module` lists `name` and gives no value under it, so a namespace import of the module has no such member. */
+  givesTypeOnlyMember(module: SymbolRef, name: string): boolean {
+    const listed = this.semantics.exportsOf(module).find((exported) => this.semantics.nameOf(exported) === name);
+    return listed !== undefined && !this.valueNames(module, this.resolveSymbol(listed), new Set()).includes(name);
+  }
+
   /** A link of the alias chain is written `type`, or imports from a module that gives the class as a type only. */
   private typeOnly(alias: SymbolRef, target: SymbolRef, path: Set<SymbolRef>): boolean {
     const seen = new Set<SymbolRef>();

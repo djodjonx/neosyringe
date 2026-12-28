@@ -9,6 +9,7 @@ import { resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { child, children, parent as optionalParent } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import { eachChild, expressionOf, isFunctionLiteral, plainAssignment } from './syntaxReaders';
+import type { TypeOnlyClasses } from './typeOnlyClass';
 
 /** A literal token the provider of a factory reads on its parameter, and where. */
 export interface ContextRead {
@@ -32,6 +33,8 @@ export class FactoryContractReader {
     private readonly semantics: Semantics,
     private readonly tokenResolverService: TokenResolverService,
     private readonly context: AnalysisContext,
+    /** Absent for a reader that reads no dependencies list: only the calls on the context. */
+    private readonly typeOnly?: TypeOnlyClasses<ts.Expression>,
   ) {}
 
   isAsyncFunction(node: ts.Expression): boolean {
@@ -131,11 +134,15 @@ export class FactoryContractReader {
       if (isKind(this.syntax, element, 'ObjectLiteralExpression')) {
         const tokenExpr = this.allTokenExpression(element);
         if (!tokenExpr) return this.unsupportedDependencies(tokenText, obj, sourceFile);
+        const refused = this.typeOnly?.refusal(tokenExpr, obj, sourceFile);
+        if (refused) return refused;
         const tokenId = readingAt(tokenExpr, () => this.tokenResolverService.resolveTokenId(tokenExpr));
         if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
         deps.push({ tokenId, all: true, source: this.syntax.textOf(tokenExpr), containerId });
         continue;
       }
+      const refused = this.typeOnly?.refusal(element, obj, sourceFile);
+      if (refused) return refused;
       const tokenId = readingAt(element, () => this.tokenResolverService.resolveTokenId(element));
       if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
       deps.push({ tokenId, all: false, source: this.syntax.textOf(element), containerId });
