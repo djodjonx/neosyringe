@@ -1064,4 +1064,310 @@ export const DIVERGENCES: readonly Divergence[] = [
     reason: "the message names the container by its name: the key is a hash nobody wrote (it stays in containerId)",
     spec: "docs/guide/parent-container.md, Hierarchy (\"Name each container: the name appears in error messages\")",
   },
+  {
+    "id": "GH578-partial-duplicates#extends-order-dup#0",
+    "fixture": "extends-order-dup",
+    "path": [
+      "extractAllErrors"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'D' is already registered.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 580,
+        "end": 588,
+        "tokenText": "D",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'A' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 598,
+        "end": 606,
+        "tokenText": "A",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'useInterface<Cfg>()' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 616,
+        "end": 642,
+        "tokenText": "useInterface<Cfg>()",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'D' is already registered.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 580,
+        "end": 588,
+        "tokenText": "D",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'A' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 598,
+        "end": 606,
+        "tokenText": "A",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'useInterface<Cfg>()' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 616,
+        "end": 642,
+        "tokenText": "useInterface<Cfg>()",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'B' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 396,
+        "end": 404,
+        "tokenText": "B",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "two partials that register one token are refused by the check, as every build refuses them",
+    "spec": "GitHub issue #578, Technical spec"
+  },
+  {
+    "id": "GH578-partial-duplicates#extends-order-dup#1",
+    "fixture": "extends-order-dup",
+    "path": [
+      "extractForFile",
+      "/virtual/t09-capture/extends-order-dup/order.ts"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'D' is already registered.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 580,
+        "end": 588,
+        "tokenText": "D",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'A' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 598,
+        "end": 606,
+        "tokenText": "A",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'useInterface<Cfg>()' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 616,
+        "end": 642,
+        "tokenText": "useInterface<Cfg>()",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'D' is already registered.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 580,
+        "end": 588,
+        "tokenText": "D",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'A' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 598,
+        "end": 606,
+        "tokenText": "A",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'useInterface<Cfg>()' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 616,
+        "end": 642,
+        "tokenText": "useInterface<Cfg>()",
+        "chain": null,
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'B' is already registered in partial 'p1'.",
+        "file": "/virtual/t09-capture/extends-order-dup/order.ts",
+        "start": 396,
+        "end": 404,
+        "tokenText": "B",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "two partials that register one token are refused by the check, as every build refuses them",
+    "spec": "GitHub issue #578, Technical spec"
+  },
+  {
+    "id": "GH578-partial-duplicates#nested-partials#0",
+    "fixture": "nested-partials",
+    "path": [
+      "extractAllErrors"
+    ],
+    "old": [
+      {
+        "type": "missing",
+        "code": "NEO_MISSING_PROVIDER",
+        "severity": null,
+        "message": "Missing injection: 'Inner' required by 'Outer' is not registered in this partial config",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 440,
+        "end": 452,
+        "tokenText": "Inner_6716cf86",
+        "chain": [
+          "Outer",
+          "Inner"
+        ],
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "missing",
+        "code": "NEO_MISSING_PROVIDER",
+        "severity": null,
+        "message": "Missing injection: 'Inner' required by 'Outer' is not registered in this partial config",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 440,
+        "end": 452,
+        "tokenText": "Inner_6716cf86",
+        "chain": [
+          "Outer",
+          "Inner"
+        ],
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'Inner' is already registered in partial 'inner'.",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 292,
+        "end": 304,
+        "tokenText": "Inner",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "a partial listed in extends and reached again through another one is read twice, and refused by the check as every build refuses it",
+    "spec": "GitHub issue #578, Technical spec"
+  },
+  {
+    "id": "GH578-partial-duplicates#nested-partials#1",
+    "fixture": "nested-partials",
+    "path": [
+      "extractForFile",
+      "/virtual/t09-capture/nested-partials/nested.ts"
+    ],
+    "old": [
+      {
+        "type": "missing",
+        "code": "NEO_MISSING_PROVIDER",
+        "severity": null,
+        "message": "Missing injection: 'Inner' required by 'Outer' is not registered in this partial config",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 440,
+        "end": 452,
+        "tokenText": "Inner_6716cf86",
+        "chain": [
+          "Outer",
+          "Inner"
+        ],
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "missing",
+        "code": "NEO_MISSING_PROVIDER",
+        "severity": null,
+        "message": "Missing injection: 'Inner' required by 'Outer' is not registered in this partial config",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 440,
+        "end": 452,
+        "tokenText": "Inner_6716cf86",
+        "chain": [
+          "Outer",
+          "Inner"
+        ],
+        "containerId": null
+      },
+      {
+        "type": "duplicate",
+        "code": "NEO_DUPLICATE_PROVIDER",
+        "severity": null,
+        "message": "Duplicate registration: 'Inner' is already registered in partial 'inner'.",
+        "file": "/virtual/t09-capture/nested-partials/nested.ts",
+        "start": 292,
+        "end": 304,
+        "tokenText": "Inner",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "a partial listed in extends and reached again through another one is read twice, and refused by the check as every build refuses it",
+    "spec": "GitHub issue #578, Technical spec"
+  },
 ];

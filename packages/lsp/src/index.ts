@@ -1,5 +1,5 @@
 import type * as ts from 'typescript';
-import { Analyzer, collectResolutionUsages, textCallsResolve } from '@djodjonx/neosyringe-core/analyzer';
+import { Analyzer, collectResolutionUsages, textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
 import { TSContext, selectBinding } from '@djodjonx/neosyringe-core/context';
@@ -58,6 +58,19 @@ function analysisFailedDiagnostic(
     category: ts.DiagnosticCategory.Error,
     code: 9999,
   };
+}
+
+/**
+ * The errors of a file that writes a partial, with the duplicates that containers of other files find at a registration it
+ * writes: tsserver shows a position of the requested file only. The list of the whole program has one per place.
+ */
+function errorsShownIn(analyzer: Analyzer, fileName: string, own: readonly AnalysisError[]): AnalysisError[] {
+  const placeOf = (error: AnalysisError): string => `${error.origin.start}\0${error.context?.tokenText}`;
+  const shown = new Set(own.map(placeOf));
+  const elsewhere = analyzer.extractAllErrors().filter((error) => (
+    error.type === 'duplicate' && error.neededBy !== undefined && error.origin.file === fileName && !shown.has(placeOf(error))
+  ));
+  return [...own, ...elsewhere];
 }
 
 function init(modules: { typescript: typeof import('typescript') }) {
@@ -121,8 +134,9 @@ function init(modules: { typescript: typeof import('typescript') }) {
 
         // Modular validation: duplicates, type mismatches, missing dependencies, cycles
         const result = analyzer.extractForFile(fileName);
-        for (const error of result.errors) {
-          // tsserver reads a position in the requested file only: an import of another file is shown on what needs it.
+        const errors = holdsPartial ? errorsShownIn(analyzer, fileName, result.errors) : result.errors;
+        for (const error of errors) {
+          // tsserver reads a position in the requested file only: an import or a partial of another file is shown on what needs it.
           const imported = error.neededBy === undefined ? undefined : fileNamed(error.origin.file);
           prior.push(toTsDiagnostic(ts, error, sourceFile, imported === sourceFile ? undefined : imported));
         }

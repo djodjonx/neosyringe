@@ -131,7 +131,8 @@ function snapshotFailure(plan: Plan, file: SourceFileRef): AnalysisError[] {
  * The blocking errors of the file, then those of the partials its containers extend, written in other files. A refused registration
  * of a partial is missing from the container, and the module of the partial may never be transformed: nothing is generated for a
  * refused registration, so a bundler that drops unused imports does not load it. A dependency the partial misses is not one of them:
- * the container may provide it, and its own graph is checked.
+ * the container may provide it, and its own graph is checked. Neither is a duplicate that a container of that other file finds in
+ * the partial: its `neededBy` is the `extends` element of that container, outside the partial.
  */
 function errorsOfContainers(plan: Plan, file: SourceFileRef): AnalysisError[] {
   const { syntax } = plan.view;
