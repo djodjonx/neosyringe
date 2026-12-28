@@ -20,17 +20,24 @@ export function checkTransformedConsumerTypes(consumer, requireConsumer) {
     for (const profile of ['full', 'minimal']) for (const closed of [false, true]) for (const invalid of [false, true]) {
       TSContext.reset();
       const calls = invalid
-        ? 'target.resolve<Date>(Logger); target.resolveAll<Date>(Logger); target.resolve<Date>(clock); target.resolveAll<Date>(clock); target.resolve<Date>(count); target.resolveAll<Date>(count);'
-        : 'const logger: Logger = target.resolve<Logger>(Logger); const loggers: Logger[] = target.resolveAll(Logger); const now: number = target.resolve(clock).now(); const counts: number[] = target.resolveAll(count);';
+        ? 'target.resolve<Date>(Logger); target.resolveAll<Date>(Plugin); target.resolve<Date>(clock); target.resolveAll<Date>(tick); target.resolve<Date>(count); target.resolveAll<Date>(size);'
+        : 'const logger: Logger = target.resolve<Logger>(Logger); const plugins: Plugin[] = target.resolveAll(Plugin); const now: number = target.resolve(clock).now(); const sizes: number[] = target.resolveAll(size);';
       writeFileSync(file, `import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
 export class Logger { log(): string { return 'ok'; } }
 export class Consumer { readonly ready = true; }
 export interface Clock { now(): number; }
 const clock = useInterface<Clock>();
 const count = useProperty<number>(Logger, 'count');
+// A list is read from multi tokens of their own: resolve() of a multi token and resolveAll() of a single one are both refused.
+export class Plugin { run(): void {} }
+export interface Tick { at(): number; }
+const tick = useInterface<Tick>();
+const size = useProperty<number>(Logger, 'size');
 const container = defineBuilderConfig({ name: 'PackedTypeContract', runtime: { profile: '${profile}' },
-  ${closed ? 'optimization: { mode: "closed", roots: [Logger, Consumer, clock, count, { all: Logger }, { all: clock }, { all: count }] },' : ''}
-  injections: [{ token: Logger }, { token: clock, useValue: { now: () => 1 } }, { token: count, useFactory: true, dependencies: [], provider: () => 2 }, { token: Consumer, useFactory: true, dependencies: [Logger, { all: Logger }, clock, { all: clock }, count, { all: count }], provider: (ctx) => {
+  ${closed ? 'optimization: { mode: "closed", roots: [Logger, Consumer, clock, count, { all: Plugin }, { all: tick }, { all: size }] },' : ''}
+  injections: [{ token: Logger }, { token: clock, useValue: { now: () => 1 } }, { token: count, useFactory: true, dependencies: [], provider: () => 2 },
+    { token: Plugin, multi: true }, { token: tick, useFactory: true, dependencies: [], provider: () => ({ at: () => 1 }), multi: true }, { token: size, useFactory: true, dependencies: [], provider: () => 3, multi: true },
+    { token: Consumer, useFactory: true, dependencies: [Logger, { all: Plugin }, clock, { all: tick }, count, { all: size }], provider: (ctx) => {
     const target = ctx; ${calls} return new Consumer();
   } }],
 });
