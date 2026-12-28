@@ -29,6 +29,7 @@
         { "type": "json", "path": "/examples/setup/rolldown/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/rollup/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/rspack/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
+        { "type": "json", "path": "/examples/setup/shared-tokens/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/tsc/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/vite/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
         { "type": "json", "path": "/examples/setup/vitest/package.json", "jsonpath": "$.dependencies['@djodjonx/neosyringe']" },
@@ -55,6 +56,7 @@
         { "type": "json", "path": "/examples/nestjs/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-cli']" },
         { "type": "json", "path": "/examples/nuxt/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-cli']" },
         { "type": "json", "path": "/examples/shop/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-cli']" },
+        { "type": "json", "path": "/examples/setup/shared-tokens/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-cli']" },
         { "type": "json", "path": "/examples/setup/tsc/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-cli']" }
       ]
     },
@@ -71,6 +73,7 @@
         { "type": "json", "path": "/examples/setup/rolldown/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/rollup/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/rspack/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
+        { "type": "json", "path": "/examples/setup/shared-tokens/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/tsc/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/vite/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
         { "type": "json", "path": "/examples/setup/vitest/package.json", "jsonpath": "$.devDependencies['@djodjonx/neosyringe-plugin']" },
