@@ -1,7 +1,7 @@
 {
   "imports": {
-    "@djodjonx/neosyringe": "npm:@djodjonx/neosyringe@^0.6.0",
-    "@djodjonx/neosyringe-plugin": "npm:@djodjonx/neosyringe-plugin@^0.9.0",
+    "@djodjonx/neosyringe": "npm:@djodjonx/neosyringe@^0.7.0",
+    "@djodjonx/neosyringe-plugin": "npm:@djodjonx/neosyringe-plugin@^0.10.0",
     "typescript": "npm:typescript@~6.0.3",
     "esbuild": "npm:esbuild@0.28.2"
   },

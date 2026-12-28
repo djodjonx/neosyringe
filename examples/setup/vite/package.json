@@ -7,10 +7,10 @@
     "start": "node run.mjs"
   },
   "dependencies": {
-    "@djodjonx/neosyringe": "^0.6.0"
+    "@djodjonx/neosyringe": "^0.7.0"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-plugin": "^0.9.0",
+    "@djodjonx/neosyringe-plugin": "^0.10.0",
     "typescript": "^5.9.3",
     "vite": "8.4.6"
   }
