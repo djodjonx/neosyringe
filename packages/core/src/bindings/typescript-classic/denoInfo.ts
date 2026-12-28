@@ -43,12 +43,23 @@ const TIMEOUT = 60_000;
 
 type Command = 'deno --version' | 'deno info';
 
+interface Running {
+  readonly path: string;
+  readonly version: string;
+  /** Whether this run may start the command. Asks no question. */
+  mayRun(command: string): boolean;
+}
+
 /** The Deno this process runs on, read from `globalThis`: the package has no Deno types. */
-function running(): { path: string; version: string } | undefined {
+function running(): Running | undefined {
   const deno: unknown = Reflect.get(globalThis, 'Deno');
   if (typeof deno !== 'object' || deno === null) return undefined;
-  const { execPath, version } = deno as { execPath(): string; version: { deno: string } };
-  return { path: execPath(), version: version.deno };
+  const { execPath, version, permissions } = deno as {
+    execPath(): string;
+    version: { deno: string };
+    permissions: { querySync(asked: { name: 'run'; command: string }): { state: string } };
+  };
+  return { path: execPath(), version: version.deno, mayRun: (command) => permissions.querySync({ name: 'run', command }).state === 'granted' };
 }
 
 function run(command: string, args: readonly string[], cwd: string): SpawnSyncReturns<string> {
@@ -63,6 +74,10 @@ function timedOut(command: Command, [first = '', ...others]: readonly string[]):
   return `[NeoSyringe] \`${command}\` did not answer in ${TIMEOUT / 1000} seconds, reading ${files}.${wayOut}`;
 }
 
+function refused(path: string): string {
+  return `${NEEDS}, and this run may not start it. Add --allow-run=deno; when the \`deno\` of the PATH is not the running one, add --allow-run=${path}.`;
+}
+
 /** The output of a command that ran to the end, or the reason it did not. */
 function outputOf(ran: SpawnSyncReturns<string>, command: Command, files: readonly string[]): string {
   if (ran.error !== undefined) {
@@ -74,21 +89,34 @@ function outputOf(ran: SpawnSyncReturns<string>, command: Command, files: readon
     );
   }
   // A Deno without the `run` permission gives an object with nothing in it, and no error.
-  if (ran.status === undefined) {
-    throw new Error(`${NEEDS}, and this run may not start it. Add --allow-run=deno; when the \`deno\` of the PATH is not the running one, add --allow-run=${running()?.path ?? 'deno'}.`);
-  }
+  if (ran.status === undefined) throw new Error(refused(running()?.path ?? 'deno'));
   if (ran.status !== 0) throw new Error(`[NeoSyringe] \`deno info\` failed with status ${String(ran.status)}: ${ran.stderr}`);
   return ran.stdout;
+}
+
+/** The version a `deno --version` answer states. */
+function versionIn(answer: string): string | undefined {
+  return /^deno (\S+)/.exec(answer)?.[1];
+}
+
+/**
+ * The command of the running Deno: its path, or else the `deno` of the `PATH` when that is the same version. A command that
+ * is not granted is never spawned: in a terminal, Deno would stop on a prompt.
+ */
+function commandOf(own: Running, cwd: string): string {
+  if (own.mayRun(own.path)) return own.path;
+  if (own.mayRun('deno') && versionIn(run('deno', ['--version'], cwd).stdout ?? '') === own.version) return 'deno';
+  throw new Error(refused(own.path));
 }
 
 /** The command to ask, once it is known to be new enough. */
 function supportedCommand(cwd: string, files: readonly string[]): string {
   const own = running();
-  const version = own?.version ?? /^deno (\S+)/.exec(outputOf(run('deno', ['--version'], cwd), 'deno --version', files))?.[1] ?? 'of an unknown version';
+  const version = own?.version ?? versionIn(outputOf(run('deno', ['--version'], cwd), 'deno --version', files)) ?? 'of an unknown version';
   if (version.localeCompare(MINIMUM, 'en', { numeric: true }) < 0) {
     throw new Error(`[NeoSyringe] Reading a deno.json needs Deno ${MINIMUM} or newer, found Deno ${version}.`);
   }
-  return own?.path ?? 'deno';
+  return own === undefined ? 'deno' : commandOf(own, cwd);
 }
 
 /** A `data:` module and the files it imports. */
