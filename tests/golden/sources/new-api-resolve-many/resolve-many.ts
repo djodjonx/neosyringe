@@ -2,6 +2,8 @@ import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyr
 
 // #region container
 class Mailer {
+  constructor(readonly retries: number) {}
+
   send(to: string): string {
     return `mail to ${to}`;
   }

@@ -31,10 +31,15 @@ function distance(a: string, b: string): number {
 
 /** The known key closest to `name` (letter case ignored), or `undefined` when none is close. */
 export function closestRegistrationKey(name: string): string | undefined {
+  return closestName(name, REGISTRATION_KEYS);
+}
+
+/** The one of `candidates` closest to `name` (letter case ignored), or `undefined` when none is close. */
+export function closestName(name: string, candidates: readonly string[]): string | undefined {
   const wanted = name.toLowerCase();
   let best: string | undefined;
   let bestDistance = Infinity;
-  for (const known of REGISTRATION_KEYS) {
+  for (const known of candidates) {
     const gap = distance(wanted, known.toLowerCase());
     if (gap < bestDistance) {
       best = known;

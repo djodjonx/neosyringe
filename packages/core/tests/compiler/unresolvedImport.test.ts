@@ -323,7 +323,7 @@ describe('an import of a tsconfig project that names no module', () => {
         'interface IExpression {}',
         'interface IReturns {}',
         'interface IIgnored {}',
-        'class Owner {}',
+        'class Owner { constructor(public name: any, public other: any) {} }',
       ],
       [
         '{ token: useInterface<IBody>(), provider: () => new Body(), useFactory: true, dependencies: [] }',
@@ -353,7 +353,7 @@ describe('an import of a tsconfig project that names no module', () => {
     const marked = [
       "import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';",
       'interface ILog {}',
-      'class Impl {}',
+      'class Impl { constructor(public name?: string) {} }',
       'export const App = defineBuilderConfig({',
       '  injections: [',
       '    { token: useInterface<ILog>(), provider: Impl },',

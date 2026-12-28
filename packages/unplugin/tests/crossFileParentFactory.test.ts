@@ -139,7 +139,7 @@ export const run = () => container.resolve(useInterface<IThing>()).n;
 `;
 
 const PROPERTY = `import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
-class Cfg {}
+class Cfg { constructor(readonly url?: string) {} }
 const URL = useProperty<string>(Cfg, 'url');
 interface IThing { n: string }
 export const parent = defineBuilderConfig({ name: 'P', injections: [
@@ -153,7 +153,7 @@ export const run = () => container.resolve(useInterface<IThing>()).n;
 `;
 
 const PROPERTY_CLOSED = `import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
-class Cfg {}
+class Cfg { constructor(readonly url?: string) {} }
 const URL = useProperty<string>(Cfg, 'url');
 interface IThing { n: string }
 export const parent = defineBuilderConfig({

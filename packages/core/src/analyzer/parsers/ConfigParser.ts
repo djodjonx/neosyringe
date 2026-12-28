@@ -297,7 +297,8 @@ export const PARTIAL_SCOPE_INPUTS_MESSAGE =
  * are `NEO_CONFIG_UNSUPPORTED`, each at its own position. A token listed twice, and a token a local or a folded
  * registration also provides, are duplicates: the second input, or the registration, is the position. The entries
  * that are refused are not inputs. `classify` answers the token id of an interface or property token, `undefined`
- * for anything else. `registered` maps each token a registration provides to the registration.
+ * for anything else. `registered` maps each token a registration provides to the registration. `misfit` answers why a
+ * property token does not fit its constructor parameter: a `type-mismatch` at the element, and the input stays one.
  */
 export function readScopeInputs(
   syntax: Syntax,
@@ -305,12 +306,13 @@ export function readScopeInputs(
   target: OptimizationTarget,
   reads: {
     classify: (expr: ts.Expression) => TokenId | undefined;
+    misfit: (expr: ts.Expression) => string | undefined;
     registered: ReadonlyMap<TokenId, ts.Node>;
     /** Keeps the node of each input beside it: the input holds none. */
     table: CompilerTableWriter;
   },
 ): void {
-  const { classify, registered, table } = reads;
+  const { classify, misfit, registered, table } = reads;
   const initializer = literalMember(syntax, configObj, 'scopeInputs').initializer;
   if (!initializer) return;
   const sourceFile = syntax.sourceFileOf(configObj);
@@ -352,6 +354,8 @@ export function readScopeInputs(
       continue;
     }
     seen.add(tokenId);
+    const refused = misfit(expr);
+    if (refused !== undefined) pushConfigError(target, { type: 'type-mismatch', message: refused, node: element, sourceFile });
     const registration = registered.get(tokenId);
     if (registration) {
       pushConfigError(target, {

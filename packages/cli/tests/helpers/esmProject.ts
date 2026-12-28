@@ -18,7 +18,7 @@ export interface Plugin { readonly name: string }
 export interface Db { query(sql: string): string }
 export interface Summary { readonly text: string }
 `,
-  'src/ids/clock.ts': `export class Clock { now(): number { return 7; } }
+  'src/ids/clock.ts': `export class Clock { constructor(readonly port?: number) {} now(): number { return 7; } }
 `,
   'src/ids/lazy.ts': `export function connect(url: string): { query(sql: string): string } { return { query: (sql) => url + ':' + sql }; }
 `,

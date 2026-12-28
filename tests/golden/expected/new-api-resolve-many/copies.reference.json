@@ -1,14 +1,14 @@
 [
   {
-    "generatedStart": 2501,
+    "generatedStart": 2408,
     "sourceFile": "sources/new-api-resolve-many/resolve-many.ts",
-    "sourceStart": 498,
-    "length": 27
+    "sourceStart": 641,
+    "length": 7
   },
   {
-    "generatedStart": 3100,
+    "generatedStart": 3208,
     "sourceFile": "sources/new-api-resolve-many/resolve-many.ts",
-    "sourceStart": 597,
-    "length": 7
+    "sourceStart": 542,
+    "length": 27
   }
 ]

@@ -366,7 +366,7 @@ export default defineBuilderConfig({
 import { useInterface as ui, useProperty } from '@djodjonx/neosyringe';
 import * as neo from '@djodjonx/neosyringe';
 
-export class Box { x = 1; }
+export class Box { constructor(readonly x = 1) {} }
 export interface Svc { n: number }
 export class SvcImpl implements Svc { n = 7; }
 

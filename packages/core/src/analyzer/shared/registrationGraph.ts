@@ -24,7 +24,7 @@ interface Reading {
   readonly tokens: TokenResolverService;
 }
 
-interface ParameterSlot {
+export interface ParameterSlot {
   name: string;
   declaration: ts.ParameterDeclaration | undefined;
   type: TypeRef | undefined;
@@ -264,17 +264,52 @@ function constructorSignatureOf(
   const className = classNameOf(syntax, classDecl);
   const declaredClassName = declarationNameOf(syntax, classDecl);
   const instanceType = instanceTypeOf(syntax, semantics, classDecl);
+  const facts: ClassReading = { className, declaredClassName, instanceType, knownTokenIds, onParameter };
+  const found = classConstructorOf(syntax, semantics, classDecl);
+  if (!found) return unreadConstructorSignature(reading, classDecl, className);
+  return signatureFromSlots(reading, found.slots, found.origin, { ...facts, heritage: found.heritage });
+}
+
+/** The constructor the container calls: the parameters of its own one, else of the inherited one. */
+export interface ClassConstructor {
+  origin: DependencyEdge['origin'];
+  slots: readonly ParameterSlot[];
+  /** The `extends` clause of a class that inherits its constructor. */
+  heritage?: ts.ExpressionWithTypeArguments;
+}
+
+/** `undefined` when the build cannot read it: a base with no written constructor (`Error`), or an unresolved mixin. */
+export function classConstructorOf(syntax: Syntax, semantics: Semantics, classDecl: ClassLike): ClassConstructor | undefined {
   const ownCtor = implementationConstructor(syntax, classDecl);
-  if (!ownCtor) {
-    return inheritedConstructorSignature(reading, classDecl, { className, declaredClassName, instanceType, knownTokenIds, onParameter });
+  if (ownCtor) return { origin: 'declared', slots: slotsFromConstructor(syntax, semantics, ownCtor) };
+  const heritage = heritageOf(syntax, classDecl);
+  if (!heritage) return { origin: 'declared', slots: [] };
+  const nameNode = classNameNode(syntax, classDecl);
+  const classSymbol = nameNode ? semantics.symbolAt(nameNode) : undefined;
+  const staticType = classSymbol ? semantics.typeOfSymbol(classSymbol, classDecl) : undefined;
+  const signature = widestSignature(semantics, staticType === undefined ? [] : semantics.signaturesOf(staticType, 'construct'));
+  const declaration = signature === undefined ? undefined : semantics.declarationOfSignature(signature)?.node;
+  if (signature && declaration && syntax.is(declaration, 'Constructor')) {
+    return { origin: 'inherited', slots: slotsFromSignature(syntax, semantics, signature), heritage };
   }
-  return signatureFromSlots(reading, slotsFromConstructor(syntax, semantics, ownCtor), 'declared', {
-    className,
-    declaredClassName,
-    instanceType,
-    knownTokenIds,
-    onParameter,
-  });
+  if (isUnresolvedMixin(semantics, heritage)) return undefined;
+  // No class of the chain writes a constructor: the one TypeScript makes up takes nothing.
+  const empty = signature !== undefined && declaration === undefined && semantics.parametersOf(signature).length === 0;
+  return empty ? { origin: 'inherited', slots: [], heritage } : undefined;
+}
+
+/** No edge is read from a constructor the build cannot read. An unresolved mixin says why. */
+function unreadConstructorSignature(reading: Reading, classDecl: ClassLike, className: string): ConstructorSignature {
+  const heritage = heritageOf(reading.syntax, classDecl);
+  if (!heritage || !isUnresolvedMixin(reading.semantics, heritage)) return { edges: [], diagnostics: [] };
+  return {
+    edges: [],
+    diagnostics: [{
+      code: 'NEO_CONFIG_UNSUPPORTED',
+      message: `Constructor '${className}' extends an unresolved mixin`,
+      causedAt: heritage,
+    }],
+  };
 }
 
 /** The name a `useProperty` can write for the class: a class expression and an unnamed default class have none. */
@@ -308,31 +343,6 @@ interface SlotWalk extends ClassReading {
   origin: DependencyEdge['origin'];
   edges: DependencyEdge[];
   diagnostics: ConstructorDiagnostic[];
-}
-
-function inheritedConstructorSignature(reading: Reading, classDecl: ClassLike, facts: ClassReading): ConstructorSignature {
-  const { syntax, semantics } = reading;
-  const { className } = facts;
-  const heritage = heritageOf(syntax, classDecl);
-  const nameNode = classNameNode(syntax, classDecl);
-  const classSymbol = nameNode ? semantics.symbolAt(nameNode) : undefined;
-  const staticType = classSymbol ? semantics.typeOfSymbol(classSymbol, classDecl) : undefined;
-  const signature = widestSignature(semantics, staticType === undefined ? [] : semantics.signaturesOf(staticType, 'construct'));
-  const declaration = signature === undefined ? undefined : semantics.declarationOfSignature(signature)?.node;
-  if (signature && declaration && syntax.is(declaration, 'Constructor')) {
-    return signatureFromSlots(reading, slotsFromSignature(syntax, semantics, signature), 'inherited', { ...facts, heritage });
-  }
-  if (heritage && isUnresolvedMixin(semantics, heritage)) {
-    return {
-      edges: [],
-      diagnostics: [{
-        code: 'NEO_CONFIG_UNSUPPORTED',
-        message: `Constructor '${className}' extends an unresolved mixin`,
-        causedAt: heritage,
-      }],
-    };
-  }
-  return { edges: [], diagnostics: [] };
 }
 
 function widestSignature(semantics: Semantics, signatures: readonly SignatureRef[]): SignatureRef | undefined {

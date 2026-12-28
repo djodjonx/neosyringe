@@ -25,6 +25,10 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # tsc and neosyringe-check build refuse a wrong scope value, and a resolve on a template
 # that needs a scope. They built, and the program failed at run time.
 # Give each scope input a value of its type, and resolve on the scope it returns.
+
+# useProperty<T>(Class, 'name') that does not fit its class fails the build, in a registration or in
+# scopeInputs: type-mismatch. The name is a constructor parameter, and T fits its type.
+# Give the token the type of the parameter, or correct the name the error shows.
 ```
 
 ## 0.6 → 0.7

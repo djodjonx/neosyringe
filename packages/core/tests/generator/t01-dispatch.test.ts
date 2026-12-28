@@ -748,7 +748,7 @@ export const box = defineBuilderConfig({
 
   it('P18 property token through the table', async () => {
     const source = `${HEAD}
-export class Api { constructor(readonly url: string) {} }
+export class Api { constructor(readonly url: string, readonly retries?: number) {} }
 export class Plain {}
 const apiUrl = useProperty<string>(Api, 'url');
 const retries = useProperty<number>(Api, 'retries');

@@ -70,7 +70,7 @@ export const container = defineBuilderConfig({
  */
 const MANY_FILE = [
   "import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';",
-  'export class Mail { send(): string { return "sent"; } }',
+  'export class Mail { constructor(readonly retries?: number) {} send(): string { return "sent"; } }',
   'export interface Clock { now(): number; }',
   'const clock = useInterface<Clock>();',
   "const retries = useProperty<number>(Mail, 'retries');",
@@ -100,7 +100,7 @@ const MANY_FILE = [
 function overrideManyFile(name: string, options: string, batch: readonly string[]): string {
   return [
     "import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';",
-    'export class Mail { send(): string { return "sent"; } }',
+    'export class Mail { constructor(readonly retries?: number) {} send(): string { return "sent"; } }',
     'export interface Clock { now(): number; }',
     'const clock = useInterface<Clock>();',
     "const retries = useProperty<number>(Mail, 'retries');",
@@ -159,7 +159,7 @@ function scopeInputsFile(name: string, options: string, scopes: readonly string[
   return [
     "import { defineBuilderConfig, useInterface, useProperty } from '@djodjonx/neosyringe';",
     'export interface Req { id: string; }',
-    'export class Svc { retries = 0; }',
+    'export class Svc { constructor(readonly retries = 0) {} }',
     'const request = useInterface<Req>();',
     "const retries = useProperty<number>(Svc, 'retries');",
     'export const box = defineBuilderConfig({',
@@ -294,7 +294,7 @@ function ctxFile(
 ): string {
   return [
     "import { defineBuilderConfig, useInterface, useProperty, type FactoryContext, type Token } from '@djodjonx/neosyringe';",
-    'export class Mail { send(): string { return "sent"; } }',
+    'export class Mail { constructor(readonly retries?: number) {} send(): string { return "sent"; } }',
     'export interface Clock { now(): number; }',
     'export interface Pair { mail: Mail; ready: boolean; }',
     'const clock = useInterface<Clock>();',
@@ -430,7 +430,7 @@ const FOREIGN_CONTAINER = [
 function propertyClassFile(name: string, token: string): string {
   return [
     "import { defineBuilderConfig, useProperty, type PropertyToken } from '@djodjonx/neosyringe';",
-    'export class Mail { send(): string { return "sent"; } }',
+    'export class Mail { constructor(readonly retries?: number) {} send(): string { return "sent"; } }',
     'export class Other { ping(): number { return 1; } }',
     token,
     'export const box = defineBuilderConfig({',
@@ -447,7 +447,7 @@ function propertyClassFile(name: string, token: string): string {
  */
 const RESOLVE_CLASS = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-  'export class Greeter { greet(): string { return "hello"; } }',
+  'export class Greeter { constructor(readonly retries?: number) {} greet(): string { return "hello"; } }',
   'export const container = defineBuilderConfig({',
   "  name: 'ResolveClass',",
   '  injections: [{ token: Greeter }],',
@@ -460,7 +460,7 @@ const RESOLVE_CLASS = [
 /** L1b: `resolveAll` uses the same first overload, so a class token infers an array of the class. */
 const RESOLVE_ALL = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-  'export class Greeter { greet(): string { return "hello"; } }',
+  'export class Greeter { constructor(readonly retries?: number) {} greet(): string { return "hello"; } }',
   'export const container = defineBuilderConfig({',
   "  name: 'ResolveAllClass',",
   '  injections: [{ token: Greeter, multi: true }],',
@@ -490,7 +490,7 @@ const RESOLVE_INTERFACE = [
 /** L1b on a closed container: the same typed overload, with the class as the only root. */
 const RESOLVE_CLOSED = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-  'export class Greeter { greet(): string { return "hello"; } }',
+  'export class Greeter { constructor(readonly retries?: number) {} greet(): string { return "hello"; } }',
   'export const container = defineBuilderConfig({',
   "  name: 'ResolveClosed',",
   '  injections: [{ token: Greeter }],',
@@ -504,7 +504,7 @@ const RESOLVE_CLOSED = [
 /** L1b: `useProperty` infers the property value. `.toFixed` has no diagnostic, and a `string` binding is one TS2322. */
 const RESOLVE_PROPERTY = [
   "import { defineBuilderConfig, useProperty } from '@djodjonx/neosyringe';",
-  'export class Greeter { greet(): string { return "hello"; } }',
+  'export class Greeter { constructor(readonly retries?: number) {} greet(): string { return "hello"; } }',
   "const retries = useProperty<number>(Greeter, 'retries');",
   'export const container = defineBuilderConfig({',
   "  name: 'ResolveProperty',",
