@@ -1,4 +1,4 @@
-import type { NodeRef, ProgramView, Semantics, SymbolRef, Syntax } from '../../compiler';
+import type { NodeRef, ProgramView, Semantics, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
 import { isFunctionLiteral } from '../parsers/syntaxReaders';
 import { resolveNeoMarkerOf } from './markerProvenance';
 import { isKind } from './nodeKinds';
@@ -6,6 +6,7 @@ import { declarationNodes, originOf, type ConfigGraph, type LocatedError, type t
 import { relativeToRoot } from './projectRelative';
 import { child, children, parent } from './syntaxReads';
 import type { TokenResolverService } from './TokenResolverService';
+import { candidateNames, ownerOf, tokenNames, typeNames, type TokenMarker } from './unresolvedNames';
 
 /**
  * A registration that names an import which names no module is an error: the class, the provider, or what its constructor
@@ -14,6 +15,8 @@ import type { TokenResolverService } from './TokenResolverService';
  * - a tsconfig project: what the registration needs (token, provider class, `dependencies`, `useExisting`, what the built
  *   class takes), with the reason the compiler gives. An import of a factory body or of a `useValue` raises nothing: a
  *   bundler may resolve what the compiler does not.
+ * A tsconfig project also refuses a `useInterface<T>()` or a `useProperty` call, in a registration or not, whose type or class
+ * comes from an import that names no module, or a name its module does not export: at the import, or at the name after a dot.
  */
 
 const MAX_HOPS = 32;
@@ -21,12 +24,17 @@ const MAX_HOPS = 32;
 /** The reason when the compiler reports nothing at the import: the same on every version of TypeScript. */
 const NO_DIAGNOSTIC = "The compiler finds no module for it: check 'module' and 'moduleResolution' in the tsconfig.";
 
+/** The same, for a name its module does not export. */
+const NO_SUCH_NAME = 'The module exports no such name.';
+
 /** What is read for the whole of one file. */
 interface Read {
   readonly syntax: Syntax;
   readonly semantics: Semantics;
   /** Why a specifier that stands for no symbol names no module, or `undefined` when it is not refused. */
   readonly reasonOf: (specifier: ts.Node) => string | undefined;
+  /** What is said of a name its module does not export. Absent: the names of the token calls are not followed. */
+  readonly nameReasonOf?: (name: ts.Node) => string;
   readonly root: string;
   /** `useInterface` and `useProperty` are walked for what they are given, never for their own import. */
   readonly skipsMarkers: boolean;
@@ -43,6 +51,7 @@ interface Unit {
 /** What differs between the two kinds of project. */
 interface Rule {
   readonly reasonOf: Read['reasonOf'];
+  readonly nameReasonOf?: Read['nameReasonOf'];
   readonly skipsMarkers: boolean;
   /** False when no import of the program can be refused: nothing is then read. */
   applies(): boolean;
@@ -62,7 +71,8 @@ function moduleSpecifierOf(syntax: Syntax, declaration: ts.Node): ts.Node | unde
 function errorAt(read: Read, specifier: ts.Node, reason: string): LocatedError {
   const sourceFile = read.syntax.sourceFileOf(specifier);
   const { line, character } = read.syntax.positionOf(sourceFile, read.syntax.spanOf(specifier).start);
-  const file = relativeToRoot(read.root, read.syntax.fileNameOf(sourceFile)).replace(/\\/g, '/');
+  // The script of a component is a module of its own for the build: the file that is written is the component.
+  const file = relativeToRoot(read.root, read.syntax.fileNameOf(sourceFile)).replace(/\\/g, '/').replace(/\?.*$/, '');
   const text = read.syntax.literalTextOf(specifier) ?? '';
   return {
     type: 'unsupported',
@@ -82,8 +92,7 @@ function failureAt(read: Read, specifier: ts.Node): LocatedError | undefined {
 }
 
 /** The refused imports behind the `export * from` of a module: a name it does not have may come from one of them. */
-function starFailures(read: Read, specifier: ts.Node, seen: Set<SymbolRef>): LocatedError[] {
-  const module = read.semantics.symbolAt(specifier);
+function starFailures(read: Read, module: SymbolRef | undefined, seen: Set<SymbolRef> = new Set()): LocatedError[] {
   if (module === undefined || seen.has(module)) return [];
   seen.add(module);
   return declarationNodes(read.semantics, module)
@@ -93,26 +102,154 @@ function starFailures(read: Read, specifier: ts.Node, seen: Set<SymbolRef>): Loc
       const from = child<ts.Node>(read.syntax, statement, 'moduleSpecifier');
       if (from === undefined) return [];
       const refused = failureAt(read, from);
-      return refused === undefined ? starFailures(read, from, seen) : [refused];
+      return refused === undefined ? starFailures(read, read.semantics.symbolAt(from), seen) : [refused];
     });
 }
 
-/** Follows an imported name to what it stands for, and reports the first refused import on the way. */
-function importsOf(read: Read, symbol: SymbolRef): LocatedError[] {
+/**
+ * Where the aliases of a name lead: to a refused import, or to the last symbol. `lost` holds the specifiers of that symbol
+ * when it is an alias that stands for nothing.
+ */
+type Followed = { readonly refused: LocatedError[] } | { readonly end: SymbolRef; readonly lost?: readonly ts.Node[] };
+
+/** Follows an imported name to what it stands for, and stops on the first refused import on the way. */
+function follow(read: Read, symbol: SymbolRef): Followed {
   let current = symbol;
   for (let hop = 0; hop < MAX_HOPS && read.semantics.symbolIs(current, 'alias'); hop += 1) {
     const specifiers = declarationNodes(read.semantics, current)
       .map((declaration) => moduleSpecifierOf(read.syntax, declaration))
       .filter((specifier): specifier is ts.Node => specifier !== undefined);
     const refused = specifiers.map((specifier) => failureAt(read, specifier)).filter((error) => error !== undefined);
-    if (refused.length > 0) return refused;
+    if (refused.length > 0) return { refused };
     const next = read.semantics.immediateAliasOf(current);
     if (next === undefined || next === current || read.semantics.declarationsOf(next).length === 0) {
-      return specifiers.flatMap((specifier) => starFailures(read, specifier, new Set()));
+      return { end: current, lost: specifiers };
     }
     current = next;
   }
-  return [];
+  return { end: current };
+}
+
+/** The refused imports behind the stars of the modules that an alias that stands for nothing is asked of. */
+function lostInStars(read: Read, specifiers: readonly ts.Node[]): LocatedError[] {
+  return specifiers.flatMap((specifier) => starFailures(read, read.semantics.symbolAt(specifier)));
+}
+
+/** The refused imports on the way of an imported name. */
+function importsOf(read: Read, symbol: SymbolRef): LocatedError[] {
+  const followed = follow(read, symbol);
+  return 'refused' in followed ? followed.refused : lostInStars(read, followed.lost ?? []);
+}
+
+/** The error of a name that a module that is found does not export. A name written as a string is left to the compiler. */
+function nameError(read: Read, name: NodeRef): LocatedError[] {
+  return isKind(read.syntax, name, 'Identifier') ? [errorAt(read, name, read.nameReasonOf?.(name) ?? NO_SUCH_NAME)] : [];
+}
+
+/** The name an import or an export clause asks its module for. A namespace import asks for none. */
+function askedName(syntax: Syntax, declaration: ts.Node): NodeRef | undefined {
+  if (syntax.is(declaration, 'ImportClause')) return child(syntax, declaration, 'name');
+  if (!syntax.is(declaration, 'ImportSpecifier') && !syntax.is(declaration, 'ExportSpecifier')) return undefined;
+  return child(syntax, declaration, 'propertyName') ?? child(syntax, declaration, 'name');
+}
+
+/** The names an alias that stands for nothing asks of a module that is found. */
+function unexported(read: Read, alias: SymbolRef): LocatedError[] {
+  return declarationNodes(read.semantics, alias).flatMap((declaration) => {
+    const specifier = moduleSpecifierOf(read.syntax, declaration);
+    const name = askedName(read.syntax, declaration);
+    return specifier !== undefined && name !== undefined && read.semantics.symbolAt(specifier) !== undefined ? nameError(read, name) : [];
+  });
+}
+
+/** A module, as a file or a `declare module` block declares it. A namespace of the project is none. */
+function isModule(read: Read, symbol: SymbolRef): boolean {
+  return declarationNodes(read.semantics, symbol).some((declaration) => {
+    if (read.syntax.is(declaration, 'SourceFile')) return true;
+    const name = read.syntax.is(declaration, 'ModuleDeclaration') ? child(read.syntax, declaration, 'name') : undefined;
+    return name !== undefined && read.syntax.is(name, 'StringLiteral');
+  });
+}
+
+/** `name` asked of a module that does not have it. */
+function absentFrom(read: Read, module: SymbolRef | undefined, name: NodeRef): LocatedError[] {
+  if (module === undefined || !isModule(read, module)) return [];
+  const stars = starFailures(read, module);
+  return stars.length > 0 ? stars : nameError(read, name);
+}
+
+/** `K.Missing` and `import('./k.js').Missing`: what stops the module they are asked of from having them. */
+function brokenMember(read: Read, name: NodeRef, seen: Set<SymbolRef>): LocatedError[] {
+  const owner = ownerOf(read.syntax, name);
+  if (owner === undefined) return [];
+  if ('module' in owner) {
+    const refused = isKind(read.syntax, owner.module, 'StringLiteral') ? failureAt(read, owner.module) : undefined;
+    return refused === undefined ? absentFrom(read, read.semantics.symbolAt(owner.module), name) : [refused];
+  }
+  const refused = brokenName(read, owner.left, seen);
+  if (refused.length > 0) return refused;
+  const symbol = read.semantics.symbolAt(owner.left);
+  return absentFrom(read, symbol === undefined ? undefined : targetOf(read, symbol), name);
+}
+
+/** The broken names of the types that the type aliases of a symbol write. */
+function brokenAliases(read: Read, symbol: SymbolRef, seen: Set<SymbolRef>): LocatedError[] {
+  const names: NodeRef[] = [];
+  for (const declaration of declarationNodes(read.semantics, symbol)) {
+    const type = read.syntax.is(declaration, 'TypeAliasDeclaration') ? child(read.syntax, declaration, 'type') : undefined;
+    if (type !== undefined) typeNames(read.syntax, type, names);
+  }
+  return names.flatMap((name) => brokenName(read, name, seen));
+}
+
+/** What the compiler types is not missing, whatever a module lists: a missing name is typed `any`. */
+function isUntyped(read: Read, name: NodeRef): boolean {
+  return read.semantics.typeIs(read.semantics.typeAt(name), 'any');
+}
+
+/** The refused imports a name of a token call leads to, through the imports and the type aliases it goes through. */
+function brokenName(read: Read, name: NodeRef, seen: Set<SymbolRef>): LocatedError[] {
+  const symbol = read.semantics.symbolAt(name);
+  // A name after a dot that its module does not have stands for no declaration.
+  if (symbol === undefined || read.semantics.declarationsOf(symbol).length === 0) {
+    return isUntyped(read, name) ? brokenMember(read, name, seen) : [];
+  }
+  if (seen.has(symbol)) return [];
+  seen.add(symbol);
+  const followed = follow(read, symbol);
+  if ('refused' in followed) return followed.refused;
+  if (followed.lost === undefined) return brokenAliases(read, followed.end, seen);
+  const stars = lostInStars(read, followed.lost);
+  if (stars.length > 0) return stars;
+  return isUntyped(read, name) ? unexported(read, followed.end) : [];
+}
+
+/** The refused imports of what one token call is made of. */
+function tokenFailures(read: Read, call: NodeRef, marker: TokenMarker): LocatedError[] {
+  return tokenNames(read.syntax, call, marker).flatMap((name) => brokenName(read, name, new Set()));
+}
+
+/** The token marker a node calls, or `undefined`. */
+function tokenMarkerOf(read: Read, node: NodeRef): TokenMarker | undefined {
+  if (!read.syntax.is(node, 'CallExpression')) return undefined;
+  const marker = resolveNeoMarkerOf(read.syntax, read.semantics, node);
+  return marker === 'useInterface' || marker === 'useProperty' ? marker : undefined;
+}
+
+/** The token calls of a file, in a registration or not. A file that does not write an import shows its error on the call. */
+function siteFailures(read: Read, file: SourceFileRef): LocatedError[] {
+  const found: LocatedError[] = [];
+  const visit = (node: NodeRef): void => {
+    const marker = tokenMarkerOf(read, node);
+    if (marker !== undefined && isKind(read.syntax, node, 'CallExpression')) {
+      const neededBy = originOf(read.syntax, node);
+      found.push(...tokenFailures(read, node, marker).map((error) => ({ ...error, neededBy })));
+    }
+    read.syntax.forEachChild(node, visit);
+  };
+  readNamesAhead(read, file);
+  visit(file);
+  return found;
 }
 
 /** The symbol an imported name stands for, through every alias. */
@@ -135,9 +272,8 @@ function readNamesAhead(read: Read, node: NodeRef): void {
 }
 
 /** The parts of a node that can name an import: its children, without the function of a `useInterface` or `useProperty` call. */
-function partsOf(read: Read, node: NodeRef): NodeRef[] {
-  const marker = read.skipsMarkers ? resolveNeoMarkerOf(read.syntax, read.semantics, node) : null;
-  if (marker === 'useInterface' || marker === 'useProperty') {
+function partsOf(read: Read, node: NodeRef, marker: TokenMarker | undefined): NodeRef[] {
+  if (marker !== undefined) {
     return [...children<ts.Node>(read.syntax, node, 'typeArguments'), ...children<ts.Node>(read.syntax, node, 'arguments')];
   }
   const parts: NodeRef[] = [];
@@ -154,7 +290,9 @@ function walk(read: Read, node: NodeRef, unit: Unit): void {
     const symbol = read.semantics.symbolAt(node);
     if (symbol !== undefined) unit.found.push(...importsOf(read, symbol));
   }
-  for (const part of partsOf(read, node)) walk(read, part, unit);
+  const marker = read.skipsMarkers ? tokenMarkerOf(read, node) : undefined;
+  if (marker !== undefined && read.nameReasonOf !== undefined) unit.found.push(...tokenFailures(read, node, marker));
+  for (const part of partsOf(read, node, marker)) walk(read, part, unit);
 }
 
 /** The class a declaration gives: a class declaration, or the class expression a variable holds. */
@@ -316,17 +454,27 @@ function namingSpecifiers(syntax: Syntax, node: NodeRef, into: ts.Node[]): void 
   }
 }
 
-/** Whether an import of a program names no module. A program does not change: this is read once. */
+/** Whether an import of a program can be refused. A program does not change: this is read once. */
 const brokenPrograms = new WeakMap<ProgramView, boolean>();
 
-/** The symbols of all the specifiers are asked in one request: a healthy project costs the same however many registrations it has. */
+/**
+ * A specifier that names no module, or a name a token can be made of that stands for no type. The symbols of all the specifiers
+ * are asked in one request, the types of all the names in another: a healthy project costs the same however many files and
+ * registrations it has.
+ */
 function hasBrokenImport(view: ProgramView): boolean {
   let broken = brokenPrograms.get(view);
   if (broken !== undefined) return broken;
+  const { syntax, semantics } = view;
   const specifiers: ts.Node[] = [];
-  for (const file of view.sourceFiles()) namingSpecifiers(view.syntax, view.rootOf(file), specifiers);
-  const symbols = view.semantics.symbolsAt(specifiers);
-  broken = specifiers.some((specifier, index) => symbols[index] === undefined && view.resolutionOf(specifier) === 'unresolved');
+  const names: NodeRef[] = [];
+  for (const file of view.sourceFiles()) {
+    namingSpecifiers(syntax, view.rootOf(file), specifiers);
+    if (!syntax.hasFact(file, 'isDeclarationFile')) names.push(...candidateNames(syntax, view.rootOf(file)));
+  }
+  const symbols = semantics.symbolsAt(specifiers);
+  broken = specifiers.some((specifier, index) => symbols[index] === undefined && view.resolutionOf(specifier) === 'unresolved')
+    || semantics.typesAt(names).some((type) => semantics.typeIs(type, 'any'));
   brokenPrograms.set(view, broken);
   return broken;
 }
@@ -338,6 +486,7 @@ function compilerRule(view: ProgramView, tokens: TokenResolverService, compilerF
     applies: () => hasBrokenImport(view),
     // What the program recorded: a JavaScript file with no types is resolved, though its import stands for no symbol.
     reasonOf: (specifier) => (view.resolutionOf(specifier) === 'unresolved' ? compilerFailure.call(view, specifier) ?? NO_DIAGNOSTIC : undefined),
+    nameReasonOf: (name) => compilerFailure.call(view, name) ?? NO_SUCH_NAME,
     unitsOf: (read, config) =>
       itemsOf(read, config)
         .filter((item) => item.registration)
@@ -364,28 +513,57 @@ function within(syntax: Syntax, error: LocatedError, unit: Unit): boolean {
   return inner.file === outer.file && inner.start >= outer.start && inner.end <= outer.end;
 }
 
+/** What the errors of a file are read with: the root of the project, its tokens, and the file when its token calls count. */
+interface Reading {
+  readonly root: string;
+  readonly tokens: TokenResolverService;
+  readonly file?: SourceFileRef;
+}
+
+/** What the reads of one call on a view share. */
+function readOf(view: ProgramView, rule: Rule, root: string): Read {
+  const { syntax, semantics } = view;
+  const { reasonOf, nameReasonOf, skipsMarkers } = rule;
+  return { syntax, semantics, reasonOf, nameReasonOf, root, skipsMarkers, ahead: new Set() };
+}
+
+/** One error for each import: the first one. */
+function oneForEach(syntax: Syntax, errors: readonly LocatedError[]): LocatedError[] {
+  const found = new Map<string, LocatedError>();
+  for (const error of errors) {
+    const at = syntax.spanOf(error.node);
+    const key = `${at.file}:${at.start}`;
+    if (!found.has(key)) found.set(key, error);
+  }
+  return [...found.values()];
+}
+
 /**
- * The errors of the configurations of a file, with the refused imports first. A registration that names one says so, in place of
- * the errors its unresolved token gives.
+ * The refused imports of the token calls of one file, for a build that transforms it: that file alone is walked, whatever the
+ * program holds.
+ */
+export function tokenImportErrors(view: ProgramView, { root, tokens, file }: Required<Reading>): LocatedError[] {
+  const rule = ruleOf(view, tokens);
+  return rule?.nameReasonOf === undefined ? [] : oneForEach(view.syntax, siteFailures(readOf(view, rule, root), file));
+}
+
+/**
+ * The errors of a file with the refused imports first: those the registrations of its configurations name, and those its token
+ * calls are made of. A registration that names one says so, in place of the errors its unresolved token gives.
  */
 export function withUnresolvedImports(
   view: ProgramView,
-  { root, tokens }: { root: string; tokens: TokenResolverService },
+  { root, tokens, file }: Reading,
   configs: readonly ConfigGraph[],
   errors: readonly LocatedError[],
 ): LocatedError[] {
   const rule = ruleOf(view, tokens);
-  if (rule === undefined || configs.length === 0 || !rule.applies()) return [...errors];
-  const { syntax, semantics } = view;
-  const read: Read = { syntax, semantics, reasonOf: rule.reasonOf, root, skipsMarkers: rule.skipsMarkers, ahead: new Set() };
+  if (rule === undefined || (configs.length === 0 && file === undefined) || !rule.applies()) return [...errors];
+  const read = readOf(view, rule, root);
   const refused = configs.flatMap((config) => rule.unitsOf(read, config)).filter((unit) => unit.found.length > 0);
-  // One error for each import: the one of the first registration that names it.
-  const found = new Map<string, LocatedError>();
-  for (const error of refused.flatMap((unit) => unit.found)) {
-    const at = read.syntax.spanOf(error.node);
-    const key = `${at.file}:${at.start}`;
-    if (!found.has(key)) found.set(key, error);
-  }
+  const sites = file === undefined || rule.nameReasonOf === undefined ? [] : siteFailures(read, file);
+  // The error of the first registration that names an import, else of the first token call.
+  const found = oneForEach(read.syntax, [...refused.flatMap((unit) => unit.found), ...sites]);
   const kept = errors.filter((error) => !(refused.some((unit) => within(read.syntax, error, unit)) && rule.replaces(read, error)));
-  return [...found.values(), ...kept];
+  return [...found, ...kept];
 }

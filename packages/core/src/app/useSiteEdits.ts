@@ -1,7 +1,7 @@
 import { NeoTokenError, readingArgument } from '../analyzer/errors/NeoTokenError';
 import { formatUnsupportedMarker, resolveNeoMarkerOf, type NeoMarkerName } from '../analyzer/shared/markerProvenance';
 import { TokenResolverService } from '../analyzer/shared/TokenResolverService';
-import type { AnalysisError } from '../analyzer/types';
+import type { AnalysisError, DiagnosticReason } from '../analyzer/types';
 import type { NodeRef, ProgramView, SourceFileRef } from '../compiler';
 import type { SourceEdit, UsedTokenEntry } from '../model/sourceEdit';
 
@@ -91,10 +91,11 @@ interface Collector {
 
 function tokenErrorAt(collector: Collector, error: NeoTokenError, node: NodeRef): never {
   const failure = error as NeoTokenError & { analysisErrors?: AnalysisError[] };
-  const code = error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED' ? error.code : undefined;
+  const code = error.code === 'NEO_TOKEN_COLLISION' ? undefined : error.code;
   failure.analysisErrors = [{
     type: 'unsupported',
     ...(code !== undefined ? { code } : {}),
+    ...(error.reason !== undefined ? { context: { reason: error.reason as DiagnosticReason } } : {}),
     message: error.message,
     ...plainPositionOf(collector.reads, node),
   }];
@@ -186,7 +187,13 @@ function recordProperty(collector: Collector, node: NodeRef): void {
   const [classArg, nameArg] = view.syntax.childrenOf(node, 'arguments');
   const name = nameArg !== undefined && view.syntax.is(nameArg, 'StringLiteral') ? view.syntax.literalTextOf(nameArg) : undefined;
   if (!classArg || !view.syntax.is(classArg, 'Identifier') || name === undefined) throw new Error(formatUnsupportedMarker(node, view.syntax));
-  const id = collector.resolver.getPropertyTokenId(view.semantics.typeAt(classArg), name);
+  let id: string;
+  try {
+    id = collector.resolver.getPropertyTokenId(view.semantics.typeAt(classArg), name);
+  } catch (error: unknown) {
+    if (!(error instanceof NeoTokenError)) throw error;
+    throw tokenErrorAt(collector, error, node);
+  }
   if (collector.typed) pushTypedProperty(collector, node, { classArg, name, id });
   else collector.edits.push({ ...spanEdit(view, node), text: JSON.stringify(id) });
 }

@@ -586,9 +586,19 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
 
 /**
  * A component keeps its bytes but its token calls. One that declares a container, or whose configuration does not validate,
- * is left as written.
+ * is left as written. A token call the build refuses fails it, in the name of the component.
  */
-function componentOutput(component: NonNullable<SessionInput['component']>, plan: Extract<FilePlan, { kind: 'transform' }>): SessionOutput {
+function componentOutput(
+  input: SessionInput,
+  component: NonNullable<SessionInput['component']>,
+  plan: Extract<FilePlan, { kind: 'transform' }>,
+): SessionOutput {
+  const refused = plan.diagnostics.filter((error) => plan.failureName === 'NeoTokenError' || error.context?.reason === 'unresolved-import');
+  if (refused.length > 0) {
+    const file = programFileName(component.id);
+    const named = refused.map((error) => (error.origin.file === plan.file ? { ...error, origin: { ...error.origin, file } } : error));
+    throw buildFailure({ ...input, id: component.id }, named, plan.failureName);
+  }
   // A token call is replaced. An insertion (the PURE comment of a partial) is none.
   const edits = plan.graphs.length > 0 ? [] : plan.edits.filter((edit) => edit.end > edit.start);
   if (edits.length === 0) return { code: component.code, map: null };
@@ -625,7 +635,7 @@ function compileWith(input: SessionInput, resolved: ResolvedSessionConfig | unde
     },
   });
   if (plan.kind === 'skip') return unchanged;
-  if (input.component) return componentOutput(input.component, plan);
+  if (input.component) return componentOutput(input, input.component, plan);
   if (plan.diagnostics.length > 0) throw buildFailure(input, plan.diagnostics, plan.failureName);
   if (input.devtools) noteDevtoolsGraphs(input, plan.graphs);
   return plan.edits.length === 0 ? unchanged : applyPlan(input, plan);

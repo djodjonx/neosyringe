@@ -1,8 +1,12 @@
 import { Analyzer } from '../analyzer/Analyzer';
+import { NeoTokenError } from '../analyzer/errors/NeoTokenError';
 import { UnsupportedContainerShapeError } from '../analyzer/errors/registrationErrors';
 import { CollisionRegistry } from '../analyzer/shared/artifactIdentity';
 import { formatUnsupportedMarker, readCalleesAhead, resolveNeoMarkerOf, unresolvedMarkerText } from '../analyzer/shared/markerProvenance';
 import { reservedNamesWith } from '../analyzer/reservedNames';
+import { stampErrors } from '../analyzer/shared/plainFacts';
+import { TokenResolverService } from '../analyzer/shared/TokenResolverService';
+import { tokenImportErrors } from '../analyzer/shared/unresolvedImports';
 import type { AnalysisError, DependencyGraph, SourceOrigin } from '../analyzer/types';
 import type { NodeRef, ProgramView, SourceFileRef } from '../compiler';
 import { Generator, GraphValidator, ModuleHelpers, NamePool, type GraphValidationError } from '../generator';
@@ -155,6 +159,33 @@ function errorsOfContainers(plan: Plan, file: SourceFileRef): AnalysisError[] {
     }
   }
   return blockingErrors(found);
+}
+
+/** The token calls over a broken import of a file that declares no container, as the check reports them. */
+function brokenTokenImports(plan: Plan, file: SourceFileRef): AnalysisError[] {
+  const { syntax, semantics } = plan.view;
+  const { root } = plan.context;
+  const tokens = TokenResolverService.of(semantics, root, undefined, { syntax });
+  return stampErrors(syntax, tokenImportErrors(plan.view, { root, tokens, file }));
+}
+
+/**
+ * The use-site and PURE edits of the file. A token call the build refuses as unsupported comes back as diagnostics, with its
+ * place and its code; any other failure is thrown.
+ */
+function useSites(plan: Plan, file: SourceFileRef): { pure: SourceEdit[]; use: SourceEdit[] } | { diagnostics: AnalysisError[] } {
+  const { view, context, options } = plan;
+  try {
+    return {
+      pure: collectDefinePartialConfigPureEdits(view, file),
+      use: collectUseSiteEdits(view, file, context.root, options.state.usedTokens, { typed: options.typed }),
+    };
+  } catch (error) {
+    const refused = error instanceof NeoTokenError && error.code === 'NEO_TOKEN_UNSUPPORTED';
+    const diagnostics = refused ? (error as NeoTokenError & { analysisErrors?: AnalysisError[] }).analysisErrors : undefined;
+    if (diagnostics === undefined) throw error;
+    return { diagnostics };
+  }
 }
 
 /** The graphs of the host program kept on the state, for the other files of that same view. */
@@ -366,9 +397,8 @@ export function planFileTransform(input: PlanInput): FilePlan {
     .filter((graph) => graph.defineBuilderConfigStart !== undefined && graph.defineBuilderConfigEnd !== undefined && graph.variableStatementStart !== undefined);
   // The diagnostics of this file come from the same snapshot as the graphs, so the build reports what the CLI and the IDE report.
   // A resolve call is checked once every file is known (buildEnd).
-  const fileErrors = declaresContainer && source
-    ? errorsOfContainers(plan, source)
-    : [];
+  const errorsOf = declaresContainer ? errorsOfContainers : brokenTokenImports;
+  const fileErrors = source ? errorsOf(plan, source) : [];
   if (fileErrors.length > 0) return blocked(plan, fileErrors);
   registerTokens(options.state, analysed.graphs);
   const validator = new GraphValidator();
@@ -376,12 +406,9 @@ export function planFileTransform(input: PlanInput): FilePlan {
     const result = validator.validateAll(graph);
     if (!result.valid) return blocked(plan, analysisErrorsOfValidation(plan, result.errors), 'Error');
   }
-  const found = source
-    ? {
-        pure: collectDefinePartialConfigPureEdits(view, source),
-        use: collectUseSiteEdits(view, source, context.root, options.state.usedTokens, { typed: options.typed }),
-      }
-    : { pure: [], use: [] };
+  const found = source ? useSites(plan, source) : { pure: [], use: [] };
+  // `NeoTokenError` names the failure: it is one of a token call, whatever the file declares.
+  if ('diagnostics' in found) return blocked(plan, found.diagnostics, 'NeoTokenError');
   const rendered = renderEdits(plan, thisFileGraphs, found);
   return {
     kind: 'transform',
