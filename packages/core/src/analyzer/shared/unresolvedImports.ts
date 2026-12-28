@@ -457,24 +457,77 @@ function namingSpecifiers(syntax: Syntax, node: NodeRef, into: ts.Node[]): void 
 /** Whether an import of a program can be refused. A program does not change: this is read once. */
 const brokenPrograms = new WeakMap<ProgramView, boolean>();
 
+/** The same for one file, by its stamp: the next programs of a session answer it here while the stamp stays. */
+const brokenFiles = new WeakMap<object, boolean>();
+
+/** What one file writes that can be over a broken import. */
+interface Written {
+  readonly stamp: object | undefined;
+  readonly specifiers: ts.Node[];
+  readonly names: NodeRef[];
+}
+
+function writtenBy(view: ProgramView, file: SourceFileRef, stamp: object | undefined): Written {
+  const { syntax } = view;
+  const specifiers: ts.Node[] = [];
+  namingSpecifiers(syntax, view.rootOf(file), specifiers);
+  const names = syntax.hasFact(file, 'isDeclarationFile') ? [] : candidateNames(syntax, view.rootOf(file));
+  return { stamp, specifiers, names };
+}
+
+/** Says of each file whether `answers`, one for each of its `part`, holds a true one. */
+function byFile(files: readonly Written[], part: (file: Written) => readonly unknown[], answers: readonly boolean[]): boolean[] {
+  let end = 0;
+  return files.map((file) => {
+    const start = end;
+    end += part(file).length;
+    return answers.slice(start, end).includes(true);
+  });
+}
+
+function keep(files: readonly Written[], broken: readonly boolean[]): void {
+  files.forEach(({ stamp }, index) => {
+    if (stamp !== undefined) brokenFiles.set(stamp, broken[index] === true);
+  });
+}
+
 /**
- * A specifier that names no module, or a name a token can be made of that stands for no type. The symbols of all the specifiers
- * are asked in one request, the types of all the names in another: a healthy project costs the same however many files and
- * registrations it has.
+ * The symbols of all the specifiers of the files are asked in one request, the types of all their names in another: a healthy
+ * project costs the same however many files and registrations it has.
+ */
+function askBroken(view: ProgramView, files: readonly Written[]): boolean {
+  const { semantics } = view;
+  const specifiers = files.flatMap((file) => file.specifiers);
+  const symbols = semantics.symbolsAt(specifiers);
+  const unnamed = byFile(files, (file) => file.specifiers, specifiers.map((specifier, index) =>
+    symbols[index] === undefined && view.resolutionOf(specifier) === 'unresolved'));
+  // The names of the other files are not typed yet: only what is known is kept.
+  if (unnamed.includes(true)) {
+    keep(files.filter((_file, index) => unnamed[index]), unnamed.filter(Boolean));
+    return true;
+  }
+  const untyped = semantics.typesAt(files.flatMap((file) => file.names)).map((type) => semantics.typeIs(type, 'any'));
+  const broken = byFile(files, (file) => file.names, untyped);
+  keep(files, broken);
+  return broken.includes(true);
+}
+
+/**
+ * A specifier that names no module, or a name a token can be made of that stands for no type, in a file of the view. A file whose
+ * stamp is known is not read again.
  */
 function hasBrokenImport(view: ProgramView): boolean {
   let broken = brokenPrograms.get(view);
   if (broken !== undefined) return broken;
-  const { syntax, semantics } = view;
-  const specifiers: ts.Node[] = [];
-  const names: NodeRef[] = [];
+  const unread: { file: SourceFileRef; stamp: object | undefined }[] = [];
+  broken = false;
   for (const file of view.sourceFiles()) {
-    namingSpecifiers(syntax, view.rootOf(file), specifiers);
-    if (!syntax.hasFact(file, 'isDeclarationFile')) names.push(...candidateNames(syntax, view.rootOf(file)));
+    const stamp = view.stampOf?.(file);
+    const known = stamp === undefined ? undefined : brokenFiles.get(stamp);
+    if (known === undefined) unread.push({ file, stamp });
+    else broken ||= known;
   }
-  const symbols = semantics.symbolsAt(specifiers);
-  broken = specifiers.some((specifier, index) => symbols[index] === undefined && view.resolutionOf(specifier) === 'unresolved')
-    || semantics.typesAt(names).some((type) => semantics.typeIs(type, 'any'));
+  if (!broken && unread.length > 0) broken = askBroken(view, unread.map(({ file, stamp }) => writtenBy(view, file, stamp)));
   brokenPrograms.set(view, broken);
   return broken;
 }

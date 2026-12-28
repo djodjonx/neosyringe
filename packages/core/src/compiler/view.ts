@@ -71,6 +71,12 @@ export interface ProgramView {
    * file. A view of a binding has it.
    */
   compilerErrors?(file: SourceFileRef): readonly CompilerError[];
+  /**
+   * An object that stays the same from one program of a session to the next while the answers over a file hold: the file, what it
+   * reaches through its imports and their resolutions, and what types every file (a script, `declare module`, `declare global`)
+   * are the same. Absent on a view no session keeps files for.
+   */
+  stampOf?(file: SourceFileRef): object;
   /** A second call does nothing. */
   close(): void;
 }

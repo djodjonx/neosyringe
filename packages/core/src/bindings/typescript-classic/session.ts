@@ -15,6 +15,7 @@ import { linkedSourcePath } from '../../model/linkedSource';
 import { cachedFileExists, cachedText, isCacheName } from '../../model/mappedFiles';
 import { defaultLibDirectory } from './defaultLib';
 import { graphOf } from './denoProject';
+import { FileStamps } from './fileStamps';
 import { resolveLiterals, resolveName } from './resolution';
 import { createView } from './view';
 import type { Compiler } from './types';
@@ -126,6 +127,10 @@ class ClassicSession implements CompilerSession {
   readonly #extraRoots = new Map<string, string>();
   #ambientRoots: string[] = [];
   #program: ts.Program | undefined;
+  readonly #stamps = new FileStamps();
+  /** Every file of the current program, and what gives the stamp of each. */
+  #every: readonly ts.SourceFile[] = [];
+  #stampOf: ((file: object) => object) | undefined;
   /** The views of the current program, one per scope (`''` for none): the same revision gives the same object. */
   readonly #views = new Map<string, { program: ts.Program; revision: string; view: ProgramView }>();
   #builtClock = -1;
@@ -409,6 +414,7 @@ class ClassicSession implements CompilerSession {
     // One session reads the store (esbuild has one environment): what its Program no longer holds goes.
     if (this.#store) for (const key of this.#store.keys()) if (!accessed.has(key)) this.#store.delete(key);
     this.#program = program;
+    this.#every = program.getSourceFiles();
     this.#builtClock = this.#clock;
     this.#dirty.clear();
     this.#allDirty = false;
@@ -416,10 +422,28 @@ class ClassicSession implements CompilerSession {
     this.#programsBuilt += 1;
     this.#ambientRoots = [...this.#roots.keys(), ...this.#extraRoots.keys()].filter((key) => {
       const source = this.#sources.get(key)?.source ?? this.#declaredSource(key);
-      return source !== undefined && !compiler.isExternalModule(source);
+      return source !== undefined && this.#isScript(source);
     });
+    this.#stampOf = this.#readStamps(oldProgram === undefined);
     this.#readManifests(program);
     return program;
+  }
+
+  #isScript(source: ts.SourceFile): boolean {
+    return !this.#compiler.isExternalModule(source);
+  }
+
+  #readStamps(rebuilt: boolean): (file: object) => object {
+    const keys = new Map<ts.SourceFile, string>();
+    for (const [key, { source }] of this.#sources) keys.set(source, key);
+    for (const key of this.#declared.keys()) {
+      const source = this.#declaredSource(key);
+      if (source) keys.set(source, key);
+    }
+    // A program records the augmentations of a file in a list its declared API leaves out: a file without that list counts.
+    const typesEveryFile = (source: ts.SourceFile): boolean =>
+      this.#isScript(source) || (source as ts.SourceFile & { moduleAugmentations?: readonly unknown[] }).moduleAugmentations?.length !== 0;
+    return this.#stamps.read({ every: this.#every, keys, edges: this.#edges, typesEveryFile, rebuilt });
   }
 
   view(scope?: SessionScope): ProgramView {
@@ -463,7 +487,7 @@ class ClassicSession implements CompilerSession {
       const source = this.#sources.get(key)?.source;
       if (source) listed.add(source);
     }
-    const every = program.getSourceFiles();
+    const every = this.#every;
     const files = every.filter((source) => listed.has(source));
     return { shown: { ...program, getSourceFiles: () => files }, whole: () => every };
   }
@@ -471,7 +495,7 @@ class ClassicSession implements CompilerSession {
   #viewOf(scope: string, program: ts.Program, revision: string, shown: ts.Program, whole?: () => readonly ts.SourceFile[]): ProgramView {
     const known = this.#views.get(scope);
     if (known && known.program === program && known.revision === revision) return known.view;
-    const view = createView(this.#compiler, shown, revision, graphOf(this.#options), whole);
+    const view = createView(this.#compiler, shown, revision, graphOf(this.#options), { whole, stampOf: this.#stampOf });
     this.#views.set(scope, { program, revision, view });
     return view;
   }
@@ -491,6 +515,9 @@ class ClassicSession implements CompilerSession {
     for (const { view } of this.#views.values()) view.close();
     this.#views.clear();
     this.#program = undefined;
+    this.#stamps.clear();
+    this.#every = [];
+    this.#stampOf = undefined;
     this.#builtClock = -1;
     this.#overlays.clear();
     this.#names.clear();
