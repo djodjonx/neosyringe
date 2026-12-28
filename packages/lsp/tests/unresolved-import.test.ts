@@ -3,15 +3,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import init from '../src/index';
 import {
   containerFile,
+  didYouMean,
   LOGGER,
   needsExtension,
   removeProjects,
   specifierSpan,
   unresolvedAt,
+  unresolvedNameAt,
   writeProject,
 } from '../../core/tests/helpers/unresolvedProject';
 
-// Acceptance line -> test: A9 same file, A10 other file.
+// Acceptance line -> test: A9 same file, A10 other file, A1 bad resolve, A11 token only.
 
 const services: ts.LanguageService[] = [];
 afterEach(() => {
@@ -87,5 +89,49 @@ describe('the editor shows an import that names no module', () => {
     expect(placeOf(specifier!)).toEqual([`${root}/src/service.ts`, start, length]);
     // The fix line stays on the span of the error.
     expect(others.map(placeOf)).toEqual([needs]);
+  }, 60_000);
+});
+
+const K = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export interface ILog {}',
+  "export const app = defineBuilderConfig({ name: 'K', injections: [] });",
+  '',
+].join('\n');
+
+/** The one diagnostic on the name `ILogg` of the import of `text`, and its fix line. */
+function expectAtTheName(root: string, text: string): void {
+  const found = editorDiagnostics(root, 'src/app.ts');
+
+  const start = text.indexOf('ILogg');
+  const message = unresolvedNameAt('src/app.ts', text, 'ILogg', start, didYouMean('./k.js', 'ILogg', 'ILog'));
+  expect(found.map((diagnostic) => [...placeOf(diagnostic), diagnostic.messageText])).toEqual([
+    [`${root}/src/app.ts`, start, 'ILogg'.length, `[NeoSyringe] ${message}`],
+  ]);
+  expect(found[0]!.relatedInformation!.map((item) => String(item.messageText).startsWith('Fix: '))).toEqual([true]);
+}
+
+describe('the editor shows a token call over a broken import', () => {
+  it('bad resolve', () => {
+    const app = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import type { ILogg } from './k.js';",
+      "import { app } from './k.js';",
+      'export const log = app.resolve(useInterface<ILogg>());',
+      '',
+    ].join('\n');
+
+    expectAtTheName(writeProject({ 'src/k.ts': K, 'src/app.ts': app }), app);
+  }, 60_000);
+
+  it('token only', () => {
+    const app = [
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      "import type { ILogg } from './k.js';",
+      'export const T = useInterface<ILogg>();',
+      '',
+    ].join('\n');
+
+    expectAtTheName(writeProject({ 'src/k.ts': K, 'src/app.ts': app }), app);
   }, 60_000);
 });
