@@ -114,12 +114,22 @@ describe('the development tools page', () => {
     const next = sectionOf(markdown, 'Next.js with webpack');
 
     expect(includesOf(tsup)).toEqual(['examples/setup/tsup/tsup.config.ts']);
-    expect(includesOf(next)).toEqual(['examples/setup/next/next.config.ts']);
+    expect(includesOf(next)).toEqual(['examples/setup/next/next.config.ts', 'examples/setup/next/postcss.config.mjs']);
     for (const file of [...includesOf(tsup), ...includesOf(next)]) expect(existsSync(path.join(root, file)), file).toBe(true);
     expect(markdown, 'a config is included, never copied').not.toContain('neoSyringePlugin.');
     expect(commandsOf(tsup)).toEqual(['npx tsup', 'node dist/main.js']);
-    expect(commandsOf(next)).toEqual(['npx next build --webpack', 'npx next dev --webpack']);
+    expect(commandsOf(next)).toEqual(['npm install -D @tailwindcss/postcss', 'npx next build --webpack', 'npx next dev --webpack']);
     expect(prose(next)).toContain('Turbopack is the default');
     expect(prose(next)).toContain('`tsconfig.json`');
+  });
+
+  it('the Next section installs the Tailwind PostCSS package of the starter', () => {
+    const next = sectionOf(page(), 'Next.js with webpack');
+
+    expect(commandsOf(next), 'the install command').toContain('npm install -D @tailwindcss/postcss');
+    expect(includesOf(next), 'the PostCSS config').toContain('examples/setup/next/postcss.config.mjs');
+    expect(read('examples/setup/next/postcss.config.mjs')).toBe('export default { plugins: { "@tailwindcss/postcss": {} } };\n');
+    // Why, and for which project: the starter with Tailwind, not every project.
+    expect(prose(next), 'the reason').toMatch(/starter with Tailwind [^.]*through Turbopack only/);
   });
 });

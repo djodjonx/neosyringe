@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { planExample } from './helpers/framework-examples';
 import { archiveSpec } from './helpers/workspace-install';
@@ -12,6 +16,13 @@ const ARCHIVES: Record<string, string> = {
   '@djodjonx/neosyringe-plugin': '/a/djodjonx-neosyringe-plugin-0.6.1.tgz',
   '@djodjonx/neosyringe-ui': '/a/djodjonx-neosyringe-ui-0.2.1.tgz',
 };
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+interface LintReport {
+  diagnostics: { filename: string; message: string }[];
+  number_of_files: number;
+}
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`not an object: ${JSON.stringify(value)}`);
@@ -52,5 +63,32 @@ describe('framework examples install plan', () => {
     const pkg = { name: 'example', devDependencies: { '@djodjonx/neosyringe': '0.3.0', '@djodjonx/neosyringe-plugin': '0.6.1' } };
     expect(() => planExample(pkg, without)).toThrow(/@djodjonx\/neosyringe-plugin/);
     expect(() => planExample(pkg, without)).toThrow(/no archive/);
+  });
+});
+
+describe('the NestJS recipe', () => {
+  // `nest new` lints its sources: a reader who copies the recipe gets no report. A warning exits 0, so the report is read.
+  it('the files of the NestJS recipe hold no unused import', () => {
+    const page = readFileSync(path.join(root, 'docs/recipes/nestjs.md'), 'utf8');
+    const recipe = [...page.matchAll(/^<<<\s+@\/\.\.\/examples\/nestjs\/([^\s#{]+\.ts)/gm)].map((match) => match[1] ?? '');
+    expect(recipe, 'the recipe includes TypeScript files').not.toEqual([]);
+    const golden = 'tests/golden/sources/nestjs-src-di-container';
+    const files = [
+      ...recipe.map((file) => `examples/nestjs/${file}`),
+      ...recipe.map((file) => `tests/templates/pinned/nest/${file}`),
+      ...readdirSync(path.join(root, golden), { recursive: true, encoding: 'utf8' })
+        .filter((file) => file.endsWith('.ts'))
+        .map((file) => `${golden}/${file.replaceAll('\\', '/')}`),
+    ];
+
+    const ran = spawnSync(
+      process.execPath,
+      [path.join(root, 'node_modules/oxlint/bin/oxlint'), '-c', 'tests/templates/pinned/nest/.oxlintrc.json', '--disable-nested-config', '--format=json', ...files],
+      { cwd: root, encoding: 'utf8' },
+    );
+
+    const report = JSON.parse(ran.stdout) as LintReport;
+    expect(report.number_of_files, 'every file is linted').toBe(files.length);
+    expect(report.diagnostics.map(({ filename, message }) => `${filename}: ${message}`)).toEqual([]);
   });
 });

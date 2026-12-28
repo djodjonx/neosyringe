@@ -120,6 +120,17 @@ describe('Tools pages (#184)', () => {
     for (const file of [EDITOR, CLI, GRAPH]) expect(proseWords(read(file)), file).toBeGreaterThan(100);
   });
 
+  it('graph.md gives the Mermaid default limits and names --graph', async () => {
+    const { default: mermaid } = await import('mermaid');
+    const { maxTextSize, maxEdges } = mermaid.mermaidAPI.defaultConfig;
+    const said = proseLines(sectionOf(read(GRAPH), '## Print Mermaid')).map(({ text }) => text).join(' ');
+
+    const limits = /(\d+) characters \(`maxTextSize`\) and (\d+) edges \(`maxEdges`\) per container diagram/.exec(said);
+
+    expect(limits?.slice(1).map(Number), 'the two limits, per container diagram').toEqual([maxTextSize, maxEdges]);
+    expect(said, 'the way out for a larger graph').toMatch(/larger graph[^.]*`--graph`/);
+  });
+
   it('graph.md installs in VS Code from the Open VSX file, first', () => {
     const graph = read(GRAPH);
     expect(graph).not.toContain(BY_NAME);

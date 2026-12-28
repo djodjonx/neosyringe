@@ -39,8 +39,8 @@ interface Run {
   output: string;
 }
 
-function run(command: string): Run {
-  const ran = spawnSync('sh', ['-c', command], { cwd: project, encoding: 'utf8', env: readerEnv(), maxBuffer: 128 * 1024 * 1024 });
+function run(command: string, cwd = project): Run {
+  const ran = spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: readerEnv(), maxBuffer: 128 * 1024 * 1024 });
   return { status: ran.status, output: `${ran.error?.message ?? ''}\n${ran.stdout}\n${ran.stderr}`.slice(-8000) };
 }
 
@@ -94,6 +94,21 @@ function test(change?: { file: File; removed: string }): Run {
   return run('pnpm test');
 }
 
+/**
+ * The files the Testing page includes from the example. A name is what a reader sees: the one backticked file name on the
+ * last line of text above the include, never the include path.
+ */
+function namedIncludes(markdown: string): { include: string; name: string | undefined }[] {
+  const lines = markdown.split('\n');
+  return lines.flatMap((line, index) => {
+    const include = /^<<< @\/\.\.\/(examples\/setup\/vitest\/[\w.-]+)$/.exec(line)?.[1];
+    if (include === undefined) return [];
+    const above = lines.slice(0, index).reverse().find((text) => text.trim() !== '') ?? '';
+    const names = [...above.matchAll(/`([\w-]+(?:\.[\w-]+)*\.(?:ts|json))`/g)].map((match) => match[1]);
+    return [{ include, name: names.length === 1 ? names[0] : undefined }];
+  });
+}
+
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
@@ -127,5 +142,40 @@ describe('the Vitest example of the Testing page', () => {
     expect(quoted, 'the error reference quotes the text').toBeDefined();
     expect(ran.status, ran.output).not.toBe(0);
     expect(ran.output).toContain(quoted);
+  });
+
+  // Only what the page shows: its install commands, its files under its names, its run command.
+  it('an empty folder that follows the Testing page alone passes its two tests', { timeout: MINUTES }, () => {
+    const markdown = read('docs/guide/testing.md');
+    const commands = [...markdown.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].flatMap((match) => (match[1] ?? '').split('\n').filter((line) => line !== ''));
+    const files = namedIncludes(markdown);
+    expect(files.map(({ name }) => name ?? 'no name').sort(), 'the page names each file it shows').toEqual([
+      'container.ts',
+      'service.test.ts',
+      'tsconfig.json',
+      'vitest.config.ts',
+    ]);
+    const installs = commands.filter((line) => line.startsWith('npm install '));
+    expect(installs, 'the page gives the install command').not.toEqual([]);
+    const tests = commands.find((line) => line.includes('vitest run'));
+    expect(tests, 'the page gives the command that runs the tests').toBeDefined();
+
+    const reader = path.join(scratch, 'reader');
+    mkdirSync(reader, { recursive: true });
+    const packed = archivesOfCommit();
+    const overrides = Object.fromEntries(Object.entries(packed).map(([name, file]) => [name, `file:${file}`]));
+    // No package manifest of the example: the overrides alone send the product's packages to the archives.
+    writeFileSync(path.join(reader, 'package.json'), `${JSON.stringify({ private: true, pnpm: { overrides } }, null, 2)}\n`);
+    for (const line of installs) {
+      const specs = line.split(' ').slice(2).map((word) => word.replaceAll('"', ''));
+      const added = run(`pnpm add ${specs.map((spec) => `'${overrides[spec] ?? spec}'`).join(' ')}`, reader);
+      expect(added.status, added.output).toBe(0);
+    }
+    for (const { include, name } of files) writeFileSync(path.join(reader, name ?? ''), read(include));
+
+    const ran = run(tests ?? '', reader);
+
+    expect(ran.status, ran.output).toBe(0);
+    expect(ran.output).toMatch(/Tests\s+2 passed \(2\)/);
   });
 });
