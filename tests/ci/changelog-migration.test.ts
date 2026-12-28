@@ -77,7 +77,7 @@ const CHANGES: readonly Change[] = [
   { id: 'MG-61', release: '0.8', phrases: ['add `multi: true` to the registration of the token'] },
   { id: 'MG-62', release: '0.8', phrases: ['Import the class as a value'] },
   { id: 'MG-63', release: '0.8', phrases: ['make that container the parent'] },
-  { id: 'MG-64', release: '0.8', phrases: ['resolve on the scope that `createScope` returns'] },
+  { id: 'MG-64', release: '0.8', phrases: ['Give each scope input a value of its type'] },
 ];
 
 const CHANGE_IDS = CHANGES.map((change) => change.id);
