@@ -182,4 +182,27 @@ describe('--project texts', () => {
     expect(lineOf(read('docs/api/cli.md'), '-p, --project <path>')).toBe(help);
     expect(lineOf(read('packages/cli/README.md'), '- `--project <path>`')).toContain('`tsconfig.json` or `deno.json`');
   });
+
+  it('the texts say that --project takes a folder and that the manifest options go together', () => {
+    const docs = read('docs/api/cli.md');
+    const readme = read('packages/cli/README.md');
+    const help = lineOf(CLI_USAGE, '-p, --project <path>');
+    const version = lineOf(CLI_USAGE, '--contract-version <version>');
+
+    expect(help).toContain('folder');
+    expect(lineOf(docs, '-p, --project <path>')).toBe(help);
+    expect(lineOf(docs, '| `-p, --project <path>`')).toContain('folder');
+    expect(lineOf(readme, '- `--project <path>`')).toContain('folder');
+
+    expect(version).toContain('--tokens-manifest');
+    expect(lineOf(docs, '--contract-version <version>')).toBe(version);
+    expect(lineOf(docs, '| `--contract-version <version>`')).toContain('`--tokens-manifest`');
+    expect(lineOf(readme, '- `--contract-version <version>`')).toContain('`--tokens-manifest`');
+
+    for (const text of [docs, readme]) {
+      const rule = text.split('\n').find((line) => line.includes('`--tokens-manifest` without `--contract-version`'));
+      expect(rule).toContain('usage error');
+      expect(rule).toContain('except with `--explain`');
+    }
+  });
 });
