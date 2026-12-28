@@ -58,6 +58,7 @@
     "reflect-metadata": "^0.2.2",
     "tsyringe": "^4.10.0",
     "typescript": "^5.9.3",
+    "typescript-language-server": "6.1.0",
     "verdaccio": "^6.11.4",
     "vitepress": "^1.6.4",
     "vitepress-plugin-mermaid": "^2.0.17",
