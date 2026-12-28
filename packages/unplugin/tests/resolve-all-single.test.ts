@@ -65,7 +65,8 @@ describe('a list read of a token registered without multi in a build', { timeout
     const add = "Fix: Add multi: true to every registration of 'Thing' that lacks it.";
     const replace = "Fix: Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.";
     const head = `${HEAD.replace('defineBuilderConfig', 'defineBuilderConfig, definePartialConfig')}class Other extends Thing {}\n`;
-    const part = (name: string, injections: string): string => `const ${name} = definePartialConfig({ injections: [${injections}] });\n`;
+    const part = (name: string, injections: string): string =>
+      `const ${name} = definePartialConfig({ ${injections.includes('useExisting') ? 'expects: [Other], ' : ''}injections: [${injections}] });\n`;
     const over = (parts: string, names: string, own = ''): string =>
       `${head}${parts}export const box = defineBuilderConfig({ extends: [${names}], injections: [${own}] });\n`;
     const multi = '{ token: Thing, multi: true }';

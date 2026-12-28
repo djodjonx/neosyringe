@@ -1397,7 +1397,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "type": "duplicate",
         "code": null,
         "severity": null,
-        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.\nFix: Add multi: true to every registration of 'One' that lacks it.",
         "file": "/virtual/t09-capture/multi-order/multi.ts",
         "start": 782,
         "end": 809,
@@ -1406,7 +1406,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "containerId": null
       }
     ],
-    "reason": "the mixed multi error names its token, which its fix text quotes (MG-61)",
+    "reason": "the mixed multi error names its token, and its message ends on its fix (MG-61)",
     "spec": "GitHub issue #577, Technical spec"
   },
   {
@@ -1435,7 +1435,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "type": "duplicate",
         "code": null,
         "severity": null,
-        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.\nFix: Add multi: true to every registration of 'One' that lacks it.",
         "file": "/virtual/t09-capture/multi-order/multi.ts",
         "start": 782,
         "end": 809,
@@ -1444,7 +1444,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "containerId": null
       }
     ],
-    "reason": "the mixed multi error names its token, which its fix text quotes (MG-61)",
+    "reason": "the mixed multi error names its token, and its message ends on its fix (MG-61)",
     "spec": "GitHub issue #577, Technical spec"
   },
 ];
