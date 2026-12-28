@@ -247,7 +247,15 @@ describe('G07 NEO_UNDECLARED_FACTORY_DEP: one fix per reason', () => {
       "NEO_UNDECLARED_FACTORY_DEP: factory 'Leaky' resolves a captured container instead of its context.",
     );
     expect(hintAt('NEO_UNDECLARED_FACTORY_DEP', '{ token: Leaky')).toBe(
-      'Resolve through the factory context and list the token in dependencies: do not call resolve on a captured container.',
+      'Resolve through the factory context and list the token in dependencies. If another container registers it, make that container the parent (useContainer) on the builder, or on the builder that extends a partial. Do not call resolve on a captured container.',
+    );
+  });
+});
+
+describe('G07 NEO_UNDECLARED_FACTORY_DEP: the captured container', () => {
+  it('G07 the captured-container fix names the parent container', () => {
+    expect(hintAt('NEO_UNDECLARED_FACTORY_DEP', '{ token: Leaky')).toBe(
+      'Resolve through the factory context and list the token in dependencies. If another container registers it, make that container the parent (useContainer) on the builder, or on the builder that extends a partial. Do not call resolve on a captured container.',
     );
   });
 });
