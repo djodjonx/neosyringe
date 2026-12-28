@@ -100,8 +100,6 @@ export interface OverrideManyInput {
   readonly keyOf: string;
   /** The refusals of one token (a multi token), in the `throw` form, inside the loop. Empty when the graph has none. */
   readonly tokenChecks: string;
-  /** The first statement of a transition, exactly the one `override` runs before `_reconfigure`. */
-  readonly arm: string;
 }
 
 /**
@@ -151,8 +149,7 @@ export function emitOverrideMany(input: OverrideManyInput, names: ManyNames): st
       }
       ${input.gates}
       if (__neoEntries.length === 0) return ${realm('Promise')}.resolve();
-      ${input.arm}
-      return this._reconfigure(() => { this.overrides = __neoNext; });
+      return this._neoTransition(() => { this.overrides = __neoNext; });
     } catch (__neoError) {
       return ${realm('Promise')}.reject(__neoError);
     }

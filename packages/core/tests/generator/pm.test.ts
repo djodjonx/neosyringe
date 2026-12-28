@@ -32,7 +32,7 @@ function sourceFor(cell: Cell, options: Options = {}): string {
     ? "(name: string): void | Promise<void> => (name === 'Top' || name === 'Rep' ? new Promise((done) => setTimeout(done, 5)).then(() => end(name)) : end(name))"
     : '(name: string): void => end(name)';
   return `${HEAD}
-const end = (name: string): void => { probe.log.push(name); if (probe.saved[1] === name && probe.fail !== undefined) throw probe.fail; };
+const end = (name: string): void => { probe.log.push(name); if (String(probe.saved[1]).split(',').includes(name) && probe.fail !== undefined) throw probe.fail; };
 const made = (key: string): number => { probe.counts[key] = (probe.counts[key] ?? 0) + 1; return probe.counts[key]; };
 export class Clock { constructor(readonly id: string) {} dispose(): void { end('Clock'); } }
 export class Rep { constructor(readonly clock: Clock, readonly owner: string) {} dispose(): void | Promise<void> { return ended(this.owner); } }
@@ -218,13 +218,15 @@ describe.each(CELLS.map((cell) => ({ cell, name: label(cell) })))('#584 $name', 
     await withEnv(cell, {}, async ({ built, kernel, app, leaf, token, ready, seen }) => {
       seen(leaf);
       const counter = { disposals: 0 };
+      // `side` is a sibling: an async cell built its service at `initialize()`, so its place is not asserted.
+      const chain = (): string[] => built.probe.log.filter((name) => name !== 'SideRep');
       await override(kernel, token('Clock'), mock('fake', counter));
-      expect(built.probe.log).toEqual(['Top', 'Rep', 'Clock']);
+      expect(chain()).toEqual(['Top', 'Rep', 'Clock']);
       await ready(kernel, app, leaf);
       seen(leaf);
       built.probe.log.length = 0;
       await clear(kernel);
-      expect(built.probe.log).toEqual(['Top', 'Rep']);
+      expect(chain()).toEqual(['Top', 'Rep']);
       expect(counter.disposals).toBe(0);
     });
   });
@@ -249,6 +251,22 @@ describe.each(CELLS.map((cell) => ({ cell, name: label(cell) })))('#584 $name', 
       await ready(kernel, side);
       expect(seen(side)).toBe('real-2');
       expect(codeOf(() => one(app, token('Rep')))).toBe('NEO_CONTAINER_FAILED');
+    });
+  });
+
+  it('two child failures are both kept', async () => {
+    await withEnv(cell, {}, async ({ built, kernel, app, side, token, ready, seen }) => {
+      seen(app);
+      seen(side);
+      built.probe.saved[1] = 'Rep,SideRep';
+      built.probe.fail = new Error('rep boom');
+      let caught: unknown;
+      await override(kernel, token('Clock'), mock('fake')).catch((error: unknown) => { caught = error; });
+      const flat = (error: unknown): unknown[] => (error instanceof AggregateError ? error.errors.flatMap(flat) : [error]);
+      expect(flat(caught)).toEqual([built.probe.fail, built.probe.fail]);
+      built.probe.fail = undefined;
+      await ready(kernel);
+      expect(readKey(one(kernel, token('Clock')), 'id')).toBe('fake');
     });
   });
 
@@ -323,6 +341,18 @@ describe.each(ASYNC_CELLS.map((cell) => ({ cell, name: label(cell) })))('#584 $n
       expect(codeOf(() => one(app, token('Rep')))).toBe('NEO_NOT_INITIALIZED');
       await ready(app);
       expect(seen(app)).toBe('fake');
+    });
+  });
+
+  it.each(['override', 'destroy'])('waits for a child whose %s is in flight', async (busy) => {
+    await withEnv(cell, {}, async ({ built, kernel, app, token }) => {
+      one(app, token('Rep'));
+      built.probe.log.length = 0;
+      // The disposer of `Rep` ends a timer later, so the call of the child is still running when the parent's starts.
+      const first = Promise.resolve(method(app, busy, busy === 'override' ? [token('Other'), mock('child-fake')] : []));
+      await override(kernel, token('Clock'), mock('fake'));
+      expect(built.probe.log.filter((name) => name === 'Rep' || name === 'Clock')).toEqual(['Rep', 'Clock']);
+      await first;
     });
   });
 

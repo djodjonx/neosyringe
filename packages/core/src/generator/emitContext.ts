@@ -33,7 +33,7 @@ export interface EmitContext {
   readonly closed: boolean;
   /** Runtime profile. Minimal drops `on()`, `override()`, `clearOverrides()` and their state. */
   readonly minimal: boolean;
-  /** The generated class has the reconfiguration state: the full profile with test overrides. */
+  /** The generated class has the reconfiguration state: test overrides on, and the full profile or a parent that resets it. */
   readonly reconfigurable: boolean;
   /** The generated `override()` and `clearOverrides()` do a real reconfigure. */
   readonly testOverrides: boolean;

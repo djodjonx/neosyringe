@@ -8,6 +8,9 @@ import { isBorrowedInstance, overrideTokenChecks } from './ResolveEmitter';
 import { aliasPlanOf, orderingDependencies } from '../model/aliasPlan';
 import { stableOrder } from './stepOrder';
 import { realm } from './fragments';
+import { followMembers } from './followEmitter';
+
+export { followStatement } from './followEmitter';
 
 /** The disposal slots of a container, and the members that dispose them: override(), clearOverrides() and destroy(). */
 
@@ -470,6 +473,60 @@ function refusedOverrideMethods(names: ManyNames | undefined): string {
 }
 
 /**
+ * `_reconfigure`: disposes the caches of this container, then applies the change. A minimal container has no override
+ * table: it only runs it when a parent resets it (followEmitter).
+ */
+function reconfigureMember(context: EmitContext, slotted: boolean): string {
+  const { graph, sorted, getImport, hasAsync, minimal, observation } = context;
+  const collected = combinedDisposals(graph, sorted, getImport);
+  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted).join('\n    ');
+  const onFailure = hasAsync
+    ? `if (this._state === 'reconfiguring') { this._failure = __neoDisposeFailure; this._state = 'failed'; }`
+    : `if (this._reconfiguring) { this._failure = __neoDisposeFailure; this._reconfiguring = false; }`;
+  const onSuccess = hasAsync
+    ? `this._initJournal = []; this._initWork = undefined; this._failure = undefined; this._neoFailedAt = undefined; this._initRunning = false; this._state = 'created';`
+    : `if (this._reconfiguring) { this._failure = undefined; this._reconfiguring = false; }`;
+  const stillOpen = hasAsync ? `this._state === 'reconfiguring'` : `this._reconfiguring`;
+  const park = hasAsync
+    ? `this._failure = __neoReconfigureError; this._state = 'failed';`
+    : `this._failure = __neoReconfigureError; this._reconfiguring = false;`;
+  const failureBlock = collected.slots.length === 0
+    ? ''
+    : `if (__neoErrors.length > 0) {
+        const __neoDisposeFailure = ${disposalFailure(context.refs.formatToken)};
+        ${onFailure}
+        throw __neoDisposeFailure;
+      }`;
+  const readMocks = minimal
+    ? ''
+    : `const __neoMocks: unknown[] = [];
+    for (const __neoToken of this.overrides.keys()) {
+      if (this.instances.has(__neoToken)) __neoMocks.push(this.instances.get(__neoToken));
+    }
+    `;
+  const returnMocks = minimal ? '' : `\n      for (const __neoMock of __neoMocks) this._borrowed?.delete(__neoMock);`;
+
+  return `private async _reconfigure(apply: () => void): Promise<void> {
+    ${readMocks}try {
+      ${disposalBody}${returnMocks}
+      ${failureBlock}
+      apply();
+      ${onSuccess}
+    } catch (__neoReconfigureError) {
+      if (${stillOpen}) {
+        ${park}
+      }
+      throw __neoReconfigureError;
+    }
+  }`;
+}
+
+/** What a minimal container with a parent needs to be reset by it: it has no override of its own. */
+export function followerMembers(context: EmitContext, slotted: boolean): string {
+  return `${reconfigureMember(context, slotted)}\n\n  ${followMembers(context)}`;
+}
+
+/**
  * override(), overrideMany() and clearOverrides(). The gate is synchronous.
  * Cleanup finishes before the new override table is applied.
  * A borrowed mock is removed from `_borrowed` and never disposed.
@@ -482,19 +539,16 @@ function refusedOverrideMethods(names: ManyNames | undefined): string {
  * No signature takes a bare string.
  */
 export function generateOverrideMethods(context: EmitContext, names: ManyNames | undefined, slotted = false): string {
-  const { graph, sorted, getImport, hasAsync, testOverrides, observation } = context;
-  const formatToken = context.refs.formatToken;
+  const { graph, getImport, hasAsync, testOverrides } = context;
   // Disabled: the members refuse and no reconfiguration, disposal of the cache or AggregateError is emitted. The full
   // container keeps the signatures (type-only text), so the refusal at run time does not hide a wrong factory at compile time.
   if (!testOverrides) return refusedOverrideMethods(names);
-  const collected = combinedDisposals(graph, sorted, getImport);
-  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted).join('\n    ');
   // The refusals of the state, in the order the three methods test them: busy, destroyed, failed.
   const gates: Gate[] = [
     {
       when: (state) => hasAsync
-        ? `${state} === 'initializing' || ${state} === 'cancelling' || ${state} === 'reconfiguring' || ${state} === 'destroying'`
-        : `this._reconfiguring || this._destroyWork`,
+        ? `${state} === 'initializing' || ${state} === 'cancelling' || ${state} === 'reconfiguring' || ${state} === 'destroying' || this._neoMoving`
+        : `this._reconfiguring || this._destroyWork || this._neoMoving`,
       code: 'NEO_CONTAINER_BUSY',
       detail: 'container is transitioning',
     },
@@ -515,65 +569,29 @@ export function generateOverrideMethods(context: EmitContext, names: ManyNames |
   const throwGates = hasAsync
     ? `{\n        const __neoState: string = this._state;\n        ${gates.map(asThrow).join('\n        ')}\n      }`
     : gates.map(asThrow).join('\n      ');
-  const arm = hasAsync ? `this._state = 'reconfiguring';` : `this._reconfiguring = true;`;
-  const onFailure = hasAsync
-    ? `if (this._state === 'reconfiguring') { this._failure = __neoDisposeFailure; this._state = 'failed'; }`
-    : `if (this._reconfiguring) { this._failure = __neoDisposeFailure; this._reconfiguring = false; }`;
-  const onSuccess = hasAsync
-    ? `this._initJournal = []; this._initWork = undefined; this._failure = undefined; this._neoFailedAt = undefined; this._initRunning = false; this._state = 'created';`
-    : `if (this._reconfiguring) { this._failure = undefined; this._reconfiguring = false; }`;
-  const stillOpen = hasAsync ? `this._state === 'reconfiguring'` : `this._reconfiguring`;
-  const park = hasAsync
-    ? `this._failure = __neoReconfigureError; this._state = 'failed';`
-    : `this._failure = __neoReconfigureError; this._reconfiguring = false;`;
   const multiGuard = overrideTokenChecks(graph, getImport, 'reject');
   // A minimal container reads no override: nothing of the second keys is written for it.
   const spelled = names === undefined ? [] : otherSpelledTokens(graph, getImport, context.getForeignImport);
   const keyMember = overrideKeyMember(spelled, context.className);
   const keyOf = keyMember === '' ? '' : `${context.className}.${OVERRIDE_KEY}`;
-  const failureBlock = collected.slots.length === 0
-    ? ''
-    : `if (__neoErrors.length > 0) {
-        const __neoDisposeFailure = ${disposalFailure(formatToken)};
-        ${onFailure}
-        throw __neoDisposeFailure;
-      }`;
-
   const overrideMany = names === undefined
     ? ''
-    : `${emitOverrideMany({ gates: throwGates, keyOf, tokenChecks: overrideTokenChecks(graph, getImport, 'throw'), arm }, names)}\n\n  `;
+    : `${emitOverrideMany({ gates: throwGates, keyOf, tokenChecks: overrideTokenChecks(graph, getImport, 'throw') }, names)}\n\n  `;
 
   return `${names === undefined ? '' : `${overrideSignatures(names)}\n  `}public override(token: unknown, factory: () => unknown): Promise<void> {
     ${rejectGates}${keyOf === '' ? '' : `\n    token = ${keyOf}(token);`}
     ${multiGuard}
-    ${arm}
-    return this._reconfigure(() => { this.overrides.set(token, factory); });
+    return this._neoTransition(() => { this.overrides.set(token, factory); });
   }
 
   public clearOverrides(): Promise<void> {
     ${rejectGates}
-    ${arm}
-    return this._reconfigure(() => { this.overrides.clear(); });
+    return this._neoTransition(() => { this.overrides.clear(); });
   }
 
-  ${keyMember === '' ? '' : `${keyMember}\n\n  `}${overrideMany}private async _reconfigure(apply: () => void): Promise<void> {
-    const __neoMocks: unknown[] = [];
-    for (const __neoToken of this.overrides.keys()) {
-      if (this.instances.has(__neoToken)) __neoMocks.push(this.instances.get(__neoToken));
-    }
-    try {
-      ${disposalBody}
-      for (const __neoMock of __neoMocks) this._borrowed?.delete(__neoMock);
-      ${failureBlock}
-      apply();
-      ${onSuccess}
-    } catch (__neoReconfigureError) {
-      if (${stillOpen}) {
-        ${park}
-      }
-      throw __neoReconfigureError;
-    }
-  }`;
+  ${keyMember === '' ? '' : `${keyMember}\n\n  `}${overrideMany}${reconfigureMember(context, slotted)}
+
+  ${followMembers(context)}`;
 }
 
 /**
@@ -592,7 +610,7 @@ export function generateDestroyMethod(context: EmitContext, slotted = false): st
 }
 
 function destroyMembers(context: EmitContext, collected: ReturnType<typeof combinedDisposals>, slotted: boolean): string {
-  const { graph, hasAsync, observation, reconfigurable } = context;
+  const { graph, hasAsync, minimal, observation, reconfigurable } = context;
   const lines = disposalLines(context, collected.slots, collected.awaitClose, slotted);
   const body = lines.join('\n    ');
   const join = destroyJoinPrefix();
@@ -601,8 +619,9 @@ function destroyMembers(context: EmitContext, collected: ReturnType<typeof combi
   const destroyHead = (async: boolean): string => `${inputs ? 'private' : 'public'} ${async ? 'async ' : ''}${inputs ? '_destroyScope' : 'destroy'}(): Promise<void> {`;
   // Observed (topic 22), the container lets go of the sinks it took once its destroy is over, the dispose events included.
   const release = (indent: string): string => (observation ? `${indent}this._neoRelease();` : '');
+  // A parent call that waits for its children has not armed the container yet: `_neoMoving` says it runs.
   const reconfigBusy = reconfigurable
-    ? `    if (${hasAsync ? "this._state === 'reconfiguring'" : "this._reconfiguring"}) return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n`
+    ? `    if (${hasAsync ? "this._state === 'reconfiguring'" : "this._reconfiguring"}${minimal ? '' : ' || this._neoMoving'}) return ${realm('Promise')}.reject(this._neoFail('NEO_CONTAINER_BUSY', 'container is transitioning'));\n`
     : '';
 
   if (!hasAsync) {

@@ -52,7 +52,8 @@ import {
   generateInitializeMethod,
   generateSyncInitializeMethod,
 } from './LifecycleEmitter';
-import { generateDestroyMethod, generateOverrideMethods } from './disposalEmitter';
+import { followerMembers, generateDestroyMethod, generateOverrideMethods } from './disposalEmitter';
+import { followStatement } from './followEmitter';
 
 /**
  * Everything the optimized emitter needs from {@link Generator}: the context every emitter reads, and the members both emitters
@@ -432,6 +433,8 @@ function classMembers(input: OptimizedContainerInput, build: ClassBuild): Piece[
     members.push(generateOverrideMethods(input, manyNames, slots.size > 0));
     // A fused accessor returns what it notifies.
     members.push(eventMembers(input.className, unified, build.stores));
+  } else if (input.reconfigurable) {
+    members.push(followerMembers(input, slots.size > 0));
   }
   if (honourOverrides) members.push(mockMethod());
   members.push(resolve.publicMethod);
@@ -484,13 +487,13 @@ class ${input.className}${input.lifeBase === undefined ? '' : ` extends ${input.
   ${accessors.join('\n  ')}
 
   ${hasScopeInputs(graph)
-    ? `${inputConstructor(parentName, 'NeoContainer', parents)}\n\n  ${inputMembers(graph, input.className, refs.formatToken)}`
+    ? `${inputConstructor(parentName, 'NeoContainer', parents, followStatement(input))}\n\n  ${inputMembers(graph, input.className, refs.formatToken)}`
     : input.lifeBase === undefined
       ? parents
         ? `constructor(
     private legacy?: ${parentName}[],
     private name: string = 'NeoContainer'
-  ) {}`
+  ) {${followStatement(input)}}`
         : `constructor(
     private name: string = 'NeoContainer'
   ) {}`

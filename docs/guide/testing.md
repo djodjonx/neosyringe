@@ -42,6 +42,14 @@ The next block has its own `container`, where `mailer` and `sms` are two interfa
 - `parent.resolve(Service).logger.name()` is `'real'`. This `Service` is parent-owned: replacing `Logger` in the child does not change it. A test that registers only the mock `Logger` and resolves `Service` through the parent sees the real logger.
 - With `await app.override(...)`, the consumer is rebuilt around the mock, and again around the real logger after `await app.clearOverrides()`.
 
+## Mock a parent service
+
+`override` on a parent reaches its children, and `clearOverrides` too.
+
+<<< @/../examples/new-api/parent-mock.ts#containers
+
+<<< @/../examples/new-api/parent-mock.ts#mock
+
 ## Override an alias
 
 Override the target, not the alias. Every alias of the target sees the mock. Overriding the alias itself rejects with `NEO_OVERRIDE_ALIAS_UNSUPPORTED`, and `overrideMany` refuses the whole batch. See [Aliases](./aliases.md).
@@ -64,4 +72,4 @@ A mock for an async token is a synchronous factory, and the container does not c
 
 ## When the option is off
 
-Without `testOverrides: true`, every call of the test API rejects with `NEO_TEST_API_DISABLED`. A test that passes in a test build and rejects in a production build is the signal that the option is missing.
+Without `testOverrides: true`, every call of the test API rejects with `NEO_TEST_API_DISABLED`.

@@ -106,13 +106,13 @@ export function inputMembers(graph: DependencyGraph, className: string, formatTo
 }
 
 /** The constructor of a class with inputs. The values are the last parameter, absent for the model. A parent list is the first parameter only when the graph has a parent. */
-export function inputConstructor(legacyParentName: string, defaultName = 'NeoContainer', parents = true): string {
+export function inputConstructor(legacyParentName: string, defaultName = 'NeoContainer', parents = true, follow = ''): string {
   const legacy = parents ? `\n    private legacy?: ${legacyParentName}[],` : '';
   return `constructor(${legacy}
     private name: string = '${defaultName}',
     private _inputs?: ReadonlyMap<number, unknown>
   ) {
-    this._scope = _inputs !== undefined;
+    this._scope = _inputs !== undefined;${follow === '' ? '' : `\n    ${follow.trim()}`}
   }`;
 }
 
