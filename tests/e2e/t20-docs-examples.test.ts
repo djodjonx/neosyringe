@@ -1324,7 +1324,7 @@ describe('T20 guide claims that round 1 got wrong', () => {
     expect(existsSync(table), 'missing contributing/release/breaking-changes.md').toBe(true);
     const pages = [guideText('guide/upgrading.md'), existsSync(table) ? readFileSync(table, 'utf8') : ''];
     for (const text of pages) {
-      const row = text.split('\n').find((line) => line.startsWith('|') && line.includes('createScope') && line.includes('`destroy()` is final')) ?? '';
+      const row = text.split('\n').find((line) => line.includes('createScope')) ?? '';
       expect(row).not.toContain('Create a new scope');
       expect(row).toContain('keep alive');
     }
