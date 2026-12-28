@@ -8,6 +8,7 @@ import { Analyzer } from '../../src/analyzer/index';
 import { fixHintOf, toActionableDiagnostic } from '../../src/analyzer/errors';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
+import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
@@ -166,6 +167,21 @@ describe('G07 NEO_CONFIG_UNSUPPORTED: one fix per cause', () => {
     expect(hint).toBe(
       'Rewrite this option in the form the message above accepts: the build reads only forms it can resolve without running your code.',
     );
+  });
+});
+
+describe('G07 NEO_TOKEN_UNSUPPORTED: a class imported as a type only', () => {
+  it('G07-I1 type-only class: import it as a value, export it as one', () => {
+    const dir = captureRoot('g07-type-only-class');
+    const main = `${IMPORTS}\nimport type { A } from './k';\nexport const box = defineBuilderConfig({ injections: [{ token: A }] });\n`;
+    const program = memoryProgram(new Map([[`${dir}/k.ts`, 'export class A {}'], [`${dir}/main.ts`, main]]));
+
+    const found = new Analyzer(program, { root: dir, validation: 'strict' }).extractAllErrors();
+
+    expect(found.map((error) => [error.context?.reason, toActionableDiagnostic(error).hint])).toEqual([[
+      'type-only-class',
+      'Import the class as a value, without type on the import. When a module exports it as a type only (export type), export it as a value there.',
+    ]]);
   });
 });
 

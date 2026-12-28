@@ -75,12 +75,13 @@ const CHANGES: readonly Change[] = [
   { id: 'MG-59', release: '0.7', phrases: ['export its class as a value or register it in this container'] },
   { id: 'MG-60', release: '0.7', phrases: ['Override a token that is not `multi` and not an alias, once per batch'] },
   { id: 'MG-61', release: '0.8', phrases: ['add `multi: true` to the registration of the token'] },
+  { id: 'MG-62', release: '0.8', phrases: ['Import the class as a value'] },
 ];
 
 const CHANGE_IDS = CHANGES.map((change) => change.id);
 
 /** A row of the table for a change the tests do not know. */
-const LATER_ROW = '| A later break. (MG-62) | It is refused. | Do the later action. |';
+const LATER_ROW = '| A later break. (MG-63) | It is refused. | Do the later action. |';
 
 interface UpgradingScript {
   releaseSection?: (page: string, release: string) => string;
@@ -116,6 +117,16 @@ describe('B10 changelog and migration', () => {
     expect(entry[0]).toContain('NEO_MULTI_REQUIRES_RESOLVE_ALL');
   });
 
+  it('B10 MG-62', () => {
+    const named = ['NEO_TOKEN_UNSUPPORTED', 'type-only-class', 'type only', 'as a value'];
+    const entry = read('contributing/release/candidate-changelog.md').split('\n').filter((line) => line.startsWith('- ') && line.includes('**Breaking** [MG-62]'));
+    expect(entry).toHaveLength(1);
+    for (const name of [...named, '@djodjonx/neosyringe-core']) expect(entry[0], `changelog names ${name}`).toContain(name);
+    const row = read(TABLE).split('\n').filter((line) => line.startsWith('|') && line.includes('(MG-62)'));
+    expect(row).toHaveLength(1);
+    for (const name of [...named, 'Import the class as a value']) expect(row[0], `migration row names ${name}`).toContain(name);
+  });
+
   it('B10 changelog covers stages A-H packages', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     expect(changelog).not.toBe('');
@@ -137,12 +148,12 @@ describe('B10 changelog and migration', () => {
     expect(stageText(changelog, 'H')).toContain('node:http');
   });
 
-  it('B10 breaking-changes.md holds MG-01 to MG-61', () => {
+  it('B10 breaking-changes.md holds MG-01 to MG-62', () => {
     const ids = [...new Set([...read(TABLE).matchAll(/MG-\d+/g)].map((match) => match[0]))].sort();
-    expect(ids).toEqual(Array.from({ length: 61 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
+    expect(ids).toEqual(Array.from({ length: 62 }, (_, index) => `MG-${String(index + 1).padStart(2, '0')}`));
   });
 
-  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-61', () => {
+  it('B10 every breaking MG entry has a migration row and back, MG-01 to MG-62', () => {
     const changelog = read('contributing/release/candidate-changelog.md');
     const migration = read(TABLE);
     const entries = breakingIds(changelog);
@@ -151,7 +162,7 @@ describe('B10 changelog and migration', () => {
     expect(new Set(entries).size).toBe(entries.length);
     expect(new Set(rows).size).toBe(rows.length);
     expect([...entries].sort()).toEqual([...rows].sort());
-    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44', 'MG-45', 'MG-46', 'MG-47', 'MG-48', 'MG-49', 'MG-50', 'MG-51', 'MG-52', 'MG-53', 'MG-54', 'MG-55', 'MG-56', 'MG-57', 'MG-58', 'MG-59', 'MG-60', 'MG-61']);
+    expect(entries.sort()).toEqual(['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-07', 'MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12', 'MG-13', 'MG-14', 'MG-15', 'MG-16', 'MG-17', 'MG-18', 'MG-19', 'MG-20', 'MG-21', 'MG-22', 'MG-23', 'MG-24', 'MG-25', 'MG-26', 'MG-27', 'MG-28', 'MG-29', 'MG-30', 'MG-31', 'MG-32', 'MG-33', 'MG-34', 'MG-35', 'MG-36', 'MG-37', 'MG-38', 'MG-39', 'MG-40', 'MG-41', 'MG-42', 'MG-43', 'MG-44', 'MG-45', 'MG-46', 'MG-47', 'MG-48', 'MG-49', 'MG-50', 'MG-51', 'MG-52', 'MG-53', 'MG-54', 'MG-55', 'MG-56', 'MG-57', 'MG-58', 'MG-59', 'MG-60', 'MG-61', 'MG-62']);
   });
 
   it('B10 MG-38 is a migration row and a breaking changelog entry', () => {
@@ -468,32 +479,32 @@ describe('B10 changelog and migration', () => {
   it('a later break under a new Unreleased above 0.6 → 0.7 passes', async () => {
     const { renameUnreleased, missingChanges } = await upgradingScript();
     const released = renameUnreleased?.(read('docs/guide/upgrading.md')) ?? '';
-    // The page already has `## Unreleased` for MG-61: the later note joins it.
+    // The page already has `## Unreleased` for MG-61 and MG-62: the later note joins it.
     const later = released.replace('\n## Unreleased\n', '\n## Unreleased\n\n```text\n# A later break. Do the later action.\n```\n');
     expect(later).not.toBe(released);
     const table = `${read(TABLE)}\n${LATER_ROW}\n`;
-    const changes = [...CHANGES, { id: 'MG-62', release: '0.8', phrases: ['Do the later action'] }];
+    const changes = [...CHANGES, { id: 'MG-63', release: '0.8', phrases: ['Do the later action'] }];
     expect(missingChanges?.(later, table, changes)).toEqual([]);
     // Without its note, the later change is not satisfied by the section of 0.7.
-    expect(missingChanges?.(released, table, changes)).toEqual(['MG-62']);
+    expect(missingChanges?.(released, table, changes)).toEqual(['MG-63']);
   });
 
   it('a breaking row with no entry in the list fails with its id', async () => {
     const { missingChanges } = await upgradingScript();
     const page = read('docs/guide/upgrading.md');
     const table = read(TABLE);
-    expect(missingChanges?.(page, `${table}\n${LATER_ROW}\n`, CHANGES)).toEqual(['MG-62']);
+    expect(missingChanges?.(page, `${table}\n${LATER_ROW}\n`, CHANGES)).toEqual(['MG-63']);
     expect(missingChanges?.(page, table, [])).toEqual(CHANGE_IDS);
 
     // A phrase counts when it is in the `what to do` cell of the row and in exactly one note of its section.
     const small = '## Unreleased\n\n```text\n# Do `THE` later\n# action.\n\n# Another note. It is refused.\n```\n';
-    const one = (phrase: string): Change[] => [{ id: 'MG-62', release: '0.7', phrases: [phrase] }];
+    const one = (phrase: string): Change[] => [{ id: 'MG-63', release: '0.7', phrases: [phrase] }];
     expect(missingChanges?.(small, LATER_ROW, one('do the later action')), 'case, backticks, `#` and wraps').toEqual([]);
-    expect(missingChanges?.(small, LATER_ROW, one('Another note')), 'not in the cell').toEqual(['MG-62']);
-    expect(missingChanges?.(small, LATER_ROW, one('It is refused')), 'in another cell').toEqual(['MG-62']);
-    expect(missingChanges?.(small, LATER_ROW, one('')), 'an empty phrase').toEqual(['MG-62']);
+    expect(missingChanges?.(small, LATER_ROW, one('Another note')), 'not in the cell').toEqual(['MG-63']);
+    expect(missingChanges?.(small, LATER_ROW, one('It is refused')), 'in another cell').toEqual(['MG-63']);
+    expect(missingChanges?.(small, LATER_ROW, one('')), 'an empty phrase').toEqual(['MG-63']);
     const twice = small.replace('# Another note.', '# Do the later action.');
-    expect(missingChanges?.(twice, LATER_ROW, one('Do the later action')), 'in two notes').toEqual(['MG-62']);
+    expect(missingChanges?.(twice, LATER_ROW, one('Do the later action')), 'in two notes').toEqual(['MG-63']);
   });
 
   it('removing the note of each change in turn gives exactly its id', async () => {
