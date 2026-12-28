@@ -190,7 +190,8 @@ export class TokenResolverService {
       links: (node) => {
         const links = [service.unwrap(node)];
         // Bounded as the way itself is, so consts that copy each other end.
-        while (links.length <= TokenResolverService.MAX_ALIAS_CHAIN_DEPTH) {
+        // `follow` steps at every depth from 0 to the bound, so it reaches one link more than the bound, `node` aside.
+        while (links.length <= TokenResolverService.MAX_ALIAS_CHAIN_DEPTH + 1) {
           const next = service.step(links[links.length - 1]!, 0);
           if (!next) break;
           links.push(service.unwrap(next));
