@@ -75,7 +75,7 @@ interface Run {
 
 function problemsOf(stdout: string): Problem[] {
   const found: Problem[] = [];
-  for (const line of stdout.split('\n')) {
+  for (const line of stdout.split(/\r?\n/)) {
     const head = /^(.*\(\d+,\d+\)): error (TS\d+): (.*)$/.exec(line);
     const last = found.at(-1);
     if (head) found.push({ at: head[1] ?? '', code: head[2] ?? '', text: head[3] ?? '' });
