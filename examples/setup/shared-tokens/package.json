@@ -1,0 +1,33 @@
+{
+  "name": "@acme/tokens",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "tokens.json"
+  ],
+  "neosyringe": {
+    "tokensManifest": "tokens.json"
+  },
+  "scripts": {
+    "prepare": "node prepare.mjs",
+    "build": "neosyringe-tsc-guard && tsc && npm run manifest",
+    "build:ts7": "neosyringe-check build && npm run manifest",
+    "manifest": "neosyringe-check --allow-empty --tokens-manifest tokens.json --contract-version 1"
+  },
+  "dependencies": {
+    "@djodjonx/neosyringe": "^0.7.0"
+  },
+  "devDependencies": {
+    "@djodjonx/neosyringe-cli": "^0.8.0",
+    "@djodjonx/neosyringe-plugin": "^0.10.0",
+    "ts-patch": "^3.3.0",
+    "typescript": "^5.9.3"
+  }
+}
