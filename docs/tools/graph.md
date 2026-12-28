@@ -9,9 +9,9 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Open the file in any browser. The diagram is rendered with Cytoscape and its dagre layout, inlined in the page. The page loads no external script. No server and no network are required.
+Open the file in any browser. The diagram is rendered with Cytoscape and its dagre layout, inlined in the page. The page loads no external script.
 
-`--graph` runs next to the validation: you get the page and the usual error report in one command.
+`--graph` also validates: you get the page and the error report.
 
 Node colors show the kind of registration: green singleton, blue transient, orange factory, grey value. A solid arrow is a required dependency and a dashed arrow an optional one. A dashed red box: nobody provides that dependency.
 
@@ -22,6 +22,8 @@ neosyringe-check --mermaid > docs/graph.md
 ```
 
 `--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2).
+
+By default, Mermaid draws up to 50000 characters (`maxTextSize`) and 500 edges (`maxEdges`) per container diagram. For a larger graph, use `--graph`.
 
 ## Vite dev server
 
@@ -41,7 +43,7 @@ export default defineConfig({
 Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyringe/data.json` returns the raw graph. The page updates when you save a container file.
 
 ::: info Development only
-`devtools` has no effect in production builds (`NODE_ENV=production`). It is safe to leave on: it only starts with `vite dev`.
+`devtools` only starts with `vite dev`, never with `NODE_ENV=production`.
 :::
 
 ## VS Code extension

@@ -20,6 +20,8 @@ export const ALLOWED = [
   '@rspack/core',
   'tsup',
   'next',
+  // The PostCSS plugin a Next.js starter with Tailwind needs to build with webpack.
+  '@tailwindcss/postcss',
   '@types/node',
   // The benchmark notes run it.
   'vitest',

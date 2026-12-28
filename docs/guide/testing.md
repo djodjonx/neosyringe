@@ -1,22 +1,41 @@
 # Testing
 
-Replace a service with a mock, await the call, then resolve. Start with this Vitest config:
+Replace a service with a mock, await the call, then resolve. Start with this Vitest config, `vitest.config.ts`:
 
 <<< @/../examples/setup/vitest/vitest.config.ts
 
 `testOverrides: true` turns the test API on. Without it, the calls reject with `NEO_TEST_API_DISABLED`. For a separate tsconfig, set the `project` option beside it: `project: 'tsconfig.test.json'`. Jest is not supported: use Vitest. Its `fsModuleCache` works: each run builds the containers again.
 
-The container, then its test:
+Install the packages:
+
+```bash
+npm install @djodjonx/neosyringe
+npm install -D @djodjonx/neosyringe-plugin typescript@~6.0.3 vitest
+```
+
+Beside the config, `tsconfig.json`:
+
+<<< @/../examples/setup/vitest/tsconfig.json
+
+The container, `container.ts`:
 
 <<< @/../examples/setup/vitest/container.ts
 
+Its test, `service.test.ts`:
+
 <<< @/../examples/setup/vitest/service.test.ts
+
+Run it:
+
+```bash
+npx vitest run
+```
 
 `override` rebuilds the caches of the container, so `Welcome` is built again around the mock. `clearOverrides()` puts the real mailer back.
 
 ## Build with `testOverrides: true`
 
-`testOverrides: true` is an option of the build plugin: see [Plugin options](/api/plugin-options). It is off by default, and a production build refuses it.
+The [plugin option](/api/plugin-options) is off by default, and a production build refuses it.
 
 The test API belongs to the full profile. A `minimal` container has no `override` and no `on`: see [Profiles](./profiles.md).
 
