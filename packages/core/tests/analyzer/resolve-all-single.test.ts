@@ -88,7 +88,8 @@ const FILES: Record<string, string> = {
   closedFactoryFixed: box(`${MULTI}, ${factory('Thing')}`, '', closed('{ all: Thing }, Use')),
 };
 
-const fileOf = (name: string): string => path.join(ROOT, `${name}.ts`);
+// Forward slashes, as TypeScript names a file on every platform: a graph is matched to its file by this string.
+const fileOf = (name: string): string => path.join(ROOT, `${name}.ts`).replaceAll('\\', '/');
 for (const [name, text] of Object.entries(FILES)) writeFileSync(fileOf(name), HEAD + text);
 
 const program = ts.createProgram(Object.keys(FILES).map(fileOf), {
