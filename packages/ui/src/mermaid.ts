@@ -1,12 +1,26 @@
+import { boxEdges, multiBoxes, registrationBoxes, type RegistrationBox } from './multiRegistrations';
 import { tokenName } from './tokenName';
-import type { SerializableGraph, SerializableNode } from './types';
+import type { SerializableGraph } from './types';
 
 /** Replaces characters that are invalid in Mermaid node IDs. */
 function sanitizeId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_]/g, '_');
 }
 
-function nodeClass(node: SerializableNode): string {
+/**
+ * The Mermaid id of each `multi` box. `X#1` is written `X_1`, which a token may be called: the box then takes another.
+ */
+function multiIds(graph: SerializableGraph, tokens: string[]): Map<string, string> {
+  const taken = new Set(tokens.map(sanitizeId));
+  return new Map(multiBoxes(graph).map(({ id }) => {
+    let sid = sanitizeId(id);
+    while (taken.has(sid)) sid += '_';
+    taken.add(sid);
+    return [id, sid];
+  }));
+}
+
+function nodeClass(node: RegistrationBox['registration']): string {
   if (node.type === 'factory') return 'factory';
   if (node.type === 'value') return 'value';
   return node.lifecycle; // 'singleton' | 'transient'
@@ -29,23 +43,23 @@ export function graphToMermaid(graph: SerializableGraph): string {
     '  classDef value fill:#9E9E9E,color:#fff,stroke:#616161',
   ];
 
-  for (const node of graph.nodes) {
-    const sid = sanitizeId(node.tokenId);
-    const label = `${tokenName(node.tokenId)}\\n[${node.type === 'alias' ? 'alias, ' : ''}${node.lifecycle}]`;
-    lines.push(`  ${sid}["${label}"]:::${nodeClass(node)}`);
+  const boxes = registrationBoxes(graph);
+  // A dependency this container does not hold has no box of its own: Mermaid would print its id.
+  const held = new Set(boxes.map((box) => box.registration.tokenId));
+  const outside = new Set(boxes.flatMap((box) => box.registration.dependencies).filter((dep) => !held.has(dep)));
+
+  const ids = multiIds(graph, [...graph.nodes.map((node) => node.tokenId), ...outside]);
+  const idOf = (id: string): string => ids.get(id) ?? sanitizeId(id);
+
+  for (const { id, label, registration: node } of boxes) {
+    const text = `${label}\\n[${node.type === 'alias' ? 'alias, ' : ''}${node.lifecycle}]`;
+    lines.push(`  ${idOf(id)}["${text}"]:::${nodeClass(node)}`);
   }
 
-  // A dependency this container does not hold has no box of its own: Mermaid would print its id.
-  const held = new Set(graph.nodes.map((node) => node.tokenId));
-  const outside = new Set(graph.nodes.flatMap((node) => node.dependencies).filter((dep) => !held.has(dep)));
   for (const dep of outside) lines.push(`  ${sanitizeId(dep)}["${tokenName(dep)}"]`);
 
-  for (const node of graph.nodes) {
-    const sid = sanitizeId(node.tokenId);
-    for (const dep of node.dependencies) {
-      const arrow = node.optionalDependencies.includes(dep) ? '-.->' : '-->';
-      lines.push(`  ${sid} ${arrow} ${sanitizeId(dep)}`);
-    }
+  for (const { source, target, optional } of boxEdges(boxes)) {
+    lines.push(`  ${idOf(source)} ${optional ? '-.->' : '-->'} ${idOf(target)}`);
   }
 
   return lines.join('\n');
