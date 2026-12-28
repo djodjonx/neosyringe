@@ -19,6 +19,7 @@ const OVERRIDE_PLAIN = path.join(ROOT, 'override-plain.ts');
 const TQ_DEF = path.join(ROOT, 'tq-def.ts');
 const TQ_OK = path.join(ROOT, 'tq-ok.ts');
 const TQ_BAD = path.join(ROOT, 'tq-bad.ts');
+const LIST = path.join(ROOT, 'list.ts');
 
 const files = new Map<string, string>([
   [MAIN, `
@@ -94,6 +95,12 @@ const files = new Map<string, string>([
     import { container as main, B } from './tq-def';
     export const missing = (c: typeof main) => c.resolve(B);
   `],
+  [LIST, `
+    import { defineBuilderConfig } from '@djodjonx/neosyringe';
+    class Plain {}
+    export const containerL = defineBuilderConfig({ injections: [{ token: Plain }] });
+    containerL.resolveAll(Plain);
+  `],
 ]);
 
 describe('LSP resolution usages', () => {
@@ -154,6 +161,14 @@ describe('LSP resolution usages', () => {
     expect(missing?.messageText).toContain("NEO_MISSING_PROVIDER: 'IFromA'");
     expect(unknown?.category).toBe(ts.DiagnosticCategory.Error);
     expect(unknown?.messageText).toContain('NEO_UNKNOWN_CONTAINER');
+  });
+
+  it('reports a plain resolveAll', () => {
+    const diagnostics = neoDiagnostics(LIST);
+
+    expect(diagnostics.map((item) => [item.category, item.start])).toEqual([[ts.DiagnosticCategory.Error, files.get(LIST)!.indexOf('containerL.resolveAll')]]);
+    expect(diagnostics[0]!.messageText).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plain' is registered without multi: true; the list is empty");
+    expect(diagnostics[0]!.messageText).toContain("Add multi: true to the registration of 'Plain'.");
   });
 
   it('T06-F1 foreign Container type reports nothing', () => {
