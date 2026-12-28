@@ -73,6 +73,13 @@ const inPartial = (source: string, partial: string, token = 'A'): Refusal[] => a
   fix: `Keep one declaration of '${named(token)}': remove the duplicate.`,
 });
 
+/** #577: a token registered with and without multi says to add it, whichever entry comes first. */
+const mixedInPartial = (source: string, partial: string): Refusal[] => inPartial(source, partial).map((refusal) => ({
+  ...refusal,
+  reason: 'mixed-multi',
+  fix: "Add multi: true to every registration of 'A' that lacks it.",
+}));
+
 const inParent = (source: string, token = 'A'): Refusal[] => atMarks(source, {
   code: 'NEO_DUPLICATE_PROVIDER',
   message: `Duplicate registration: '${token}' is already registered in parent container 'k'.`,
@@ -137,17 +144,17 @@ describe('duplicates between partials', () => {
       lines(partial('p1', MULTI), builder('c', MARKED, 'extends: [p1], '), run('1')),
       lines(partial('p1', ONE), builder('c', marked(MULTI), 'extends: [p1], '), run('1')),
     ];
-    await refused(sources.map((source) => ({ source, expected: inPartial(source, 'p1') })));
+    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
   });
 
   it('multi, scoped partial', async () => {
     const sources = [pair(MULTI, marked(SCOPED)), pair(SCOPED, marked(MULTI))];
-    await refused(sources.map((source) => ({ source, expected: inPartial(source, 'p1') })));
+    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
   });
 
   it('multi, scoped builder', async () => {
     const source = lines(partial('p1', MULTI), builder('c', marked(SCOPED), 'extends: [p1], '), run('1'));
-    await refused([{ source, expected: inPartial(source, 'p1') }]);
+    await refused([{ source, expected: mixedInPartial(source, 'p1') }]);
   });
 
   it('single, scoped multi', async () => {
@@ -156,7 +163,7 @@ describe('duplicates between partials', () => {
       lines(partial('p1', ONE), builder('c', marked(scopedMulti), 'extends: [p1], '), run('1')),
       pair(ONE, marked(scopedMulti)),
     ];
-    await refused(sources.map((source) => ({ source, expected: inPartial(source, 'p1') })));
+    await refused(sources.map((source) => ({ source, expected: mixedInPartial(source, 'p1') })));
   });
 
   it('p0', async () => {

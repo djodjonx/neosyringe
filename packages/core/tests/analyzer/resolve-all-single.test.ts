@@ -70,6 +70,8 @@ const FILES: Record<string, string> = {
   builderPlainPartMulti: `export const part = definePartialConfig({ injections: [${MULTI}] });\n${box(PLAIN, '', ', extends: [part]')}`,
   builderAliasPartMulti: `export const part = definePartialConfig({ injections: [${MULTI}] });\n${box('{ token: Other }, { token: Thing, useExisting: Other }', '', ', extends: [part]')}`,
   twoParts: `export const one = definePartialConfig({ injections: [${MULTI}] });\nexport const two = definePartialConfig({ injections: [${PLAIN}] });\n${box('', '', ', extends: [one, two]')}`,
+  builderScopedPartMulti: `export const part = definePartialConfig({ injections: [${MULTI}] });\n${box('{ token: Thing, scoped: true }', '', ', extends: [part]')}`,
+  twoPartsScoped: `export const one = definePartialConfig({ injections: [${MULTI}] });\nexport const two = definePartialConfig({ injections: [{ token: Thing, scoped: true }] });\n${box('', '', ', extends: [one, two]')}`,
   twoPartsReversed: `export const one = definePartialConfig({ injections: [${PLAIN}] });\nexport const two = definePartialConfig({ injections: [${MULTI}] });\n${box('', '', ', extends: [one, two]')}`,
 
   rootPlain: box(PLAIN, READ, closed('Thing')),
@@ -169,26 +171,24 @@ describe('a list read of a token registered without multi', () => {
   it('mixed registration', () => {
     const mixed = (reason: string): string[] => ['NEO_DUPLICATE_PROVIDER', reason];
     const codes = (errors: readonly AnalysisError[]) => errors.map((error) => [stableCodeOf(error), error.context?.reason]);
-    for (const name of ['plainFirst', 'multiFirst', 'builderMulti']) {
-      expect(codes(check(name)), name).toEqual([mixed('mixed-multi')]);
-      expect(codes(build(name)), name).toContainEqual(mixed('mixed-multi'));
-      expect(fixOf(name), name).toBe("Add multi: true to every registration of 'Thing' that lacks it.");
-    }
-    for (const name of ['aliasFirst', 'aliasLast', 'builderMultiAlias']) {
-      expect(codes(check(name)), name).toEqual([mixed('mixed-multi-alias')]);
-      expect(codes(build(name)), name).toContainEqual(mixed('mixed-multi-alias'));
-      expect(fixOf(name), name).toBe("Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.");
-    }
-    // The check is silent here and the build throws the message alone: the fix is in it.
-    const fixes = {
-      'mixed-multi': "Fix: Add multi: true to every registration of 'Thing' that lacks it.",
-      'mixed-multi-alias': "Fix: Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.",
+    const expectMixed = (names: readonly string[], reason: string, fix: string): void => {
+      for (const name of names) {
+        expect(codes(check(name)), name).toEqual([mixed(reason)]);
+        expect(codes(build(name)), name).toContainEqual(mixed(reason));
+        expect(fixOf(name), name).toBe(fix);
+      }
     };
-    for (const [name, reason] of [['builderPlainPartMulti', 'mixed-multi'], ['builderAliasPartMulti', 'mixed-multi-alias'], ['twoParts', 'mixed-multi'], ['twoPartsReversed', 'mixed-multi']] as const) {
-      expect(codes(check(name)), name).toEqual([]);
-      expect(codes(build(name)), name).toEqual([mixed(reason)]);
-      expect(build(name)[0]!.message.split('\n')[1], name).toBe(fixes[reason]);
-    }
+    // Either entry first, in one container and across its partials.
+    expectMixed(
+      ['plainFirst', 'multiFirst', 'builderMulti', 'builderPlainPartMulti', 'twoParts', 'twoPartsReversed', 'builderScopedPartMulti', 'twoPartsScoped'],
+      'mixed-multi',
+      "Add multi: true to every registration of 'Thing' that lacks it.",
+    );
+    expectMixed(
+      ['aliasFirst', 'aliasLast', 'builderMultiAlias', 'builderAliasPartMulti'],
+      'mixed-multi-alias',
+      "Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.",
+    );
   });
 
   it('closed containers', () => {

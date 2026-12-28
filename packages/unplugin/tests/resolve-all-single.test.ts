@@ -61,29 +61,39 @@ describe('a list read of a token registered without multi in a build', { timeout
     expect(message).toContain(`${CODE}: factory 'Use' takes { all: Thing } in dependencies, and 'Thing' is registered without multi: true; the list is empty`);
   });
 
-  it('a mixed registration only the build sees says its fix', async () => {
+  it('a mixed registration across configs says its fix, and the fix builds', async () => {
     const add = "Fix: Add multi: true to every registration of 'Thing' that lacks it.";
     const replace = "Fix: Replace the alias of 'Thing' (useExisting) by a provider with multi: true, or remove the alias.";
     const head = `${HEAD.replace('defineBuilderConfig', 'defineBuilderConfig, definePartialConfig')}class Other extends Thing {}\n`;
+    const multi = '{ token: Thing, multi: true }';
+    const scoped = '{ token: Thing, scoped: true }';
+    const scopedMulti = '{ token: Thing, multi: true, scoped: true }';
+    const alias = '{ token: Thing, useExisting: Other }';
+    const answer = 'export const answer = box.resolveAll(Thing).map((thing) => thing.id);\n';
     const part = (name: string, injections: string): string =>
       `const ${name} = definePartialConfig({ ${injections.includes('useExisting') ? 'expects: [Other], ' : ''}injections: [${injections}] });\n`;
-    const over = (parts: string, names: string, own = ''): string =>
-      `${head}${parts}export const box = defineBuilderConfig({ extends: [${names}], injections: [${own}] });\n`;
-    const multi = '{ token: Thing, multi: true }';
-    const alias = '{ token: Thing, useExisting: Other }';
+    const over = (parts: string, names: string, own: string): string =>
+      `${head}${parts}export const box = defineBuilderConfig({ extends: [${names}], injections: [${own}] });\n${answer}`;
+    const onePart = (first: string, own: string): string => over(part('one', first), 'one', own);
     const twoParts = (first: string, second: string, own = ''): string => over(part('one', first) + part('two', second), 'one, two', own);
+    /** The program as a function of the entry without multi, that entry, and what the fix writes there. */
     const cases = {
-      builderPlain: [over(part('one', multi), 'one', PLAIN), add],
-      builderAlias: [over(part('one', multi), 'one', `{ token: Other }, ${alias}`), replace],
-      multiThenPlain: [twoParts(multi, PLAIN), add],
-      plainThenMulti: [twoParts(PLAIN, multi), add],
-      multiThenAlias: [twoParts(multi, alias, '{ token: Other }'), replace],
-      aliasThenMulti: [twoParts(alias, multi, '{ token: Other }'), replace],
+      builderPlain: [(entry: string) => onePart(multi, entry), PLAIN, multi, add],
+      partPlain: [(entry: string) => onePart(entry, multi), PLAIN, multi, add],
+      multiThenPlain: [(entry: string) => twoParts(multi, entry), PLAIN, multi, add],
+      plainThenMulti: [(entry: string) => twoParts(entry, multi), PLAIN, multi, add],
+      multiThenScoped: [(entry: string) => twoParts(multi, entry), scoped, scopedMulti, add],
+      scopedThenMulti: [(entry: string) => twoParts(entry, multi), scoped, scopedMulti, add],
+      builderScoped: [(entry: string) => onePart(multi, entry), scoped, scopedMulti, add],
+      builderAlias: [(entry: string) => onePart(multi, `{ token: Other }, ${entry}`), alias, '{ token: Thing, provider: Other, multi: true }', replace],
+      multiThenAlias: [(entry: string) => twoParts(multi, entry, '{ token: Other }'), alias, '{ token: Thing, provider: Other, multi: true }', replace],
+      aliasThenMulti: [(entry: string) => twoParts(entry, multi, '{ token: Other }'), alias, '{ token: Thing, provider: Other, multi: true }', replace],
     } as const;
-    for (const [name, [main, fix]] of Object.entries(cases)) {
-      const message = await refusal(project(main));
-      expect(message, name).toContain("Token 'Thing' is registered both with and without 'multi: true'.");
+    for (const [name, [program, entry, fixed, fix]] of Object.entries(cases)) {
+      const message = await refusal(project(program(entry)));
+      expect(message, name).toContain("Duplicate registration: 'Thing' is already registered in partial 'one'.");
       expect(message, name).toContain(fix);
+      expect(await answerOf(project(program(fixed)), 'vite'), name).toEqual(['thing', 'thing']);
     }
   });
 
