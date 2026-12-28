@@ -37,6 +37,7 @@ type HintInput = Pick<StableDiagnostic, 'token' | 'chain'> & {
   readonly reason?: DiagnosticReason;
   readonly paramName?: string;
   readonly className?: string;
+  readonly useValue?: true;
 };
 
 function quoted(token: string | undefined, fallback: string): string {
@@ -81,20 +82,26 @@ function parameterHint(input: HintInput): string | undefined {
 const UNNAMED_CLASS_HINT = 'Write useInterface<T>() here, as the registration does: the container does not read the class or cannot name it. '
   + 'A class it can name is also read from the dependencies of a factory.';
 
+/** The change to a `useValue` registration that must give one contribution of a list: `useValue` takes no `multi`. */
+function valueAsFactory(name: string): string {
+  return `In the registration of ${name}, replace useValue by a factory with useFactory: true, dependencies: [], multi: true and ownership: 'borrowed' (useValue takes no multi)`;
+}
+
 /** The fix of `NEO_MULTI_REQUIRES_RESOLVE_ALL`, by its cause. */
-function multiHint(name: string, reason: DiagnosticReason | undefined): string {
+function multiHint(name: string, reason: DiagnosticReason | undefined, useValue: boolean): string {
+  const register = useValue ? valueAsFactory(name) : `Add multi: true to the registration of ${name}`;
   switch (reason) {
     case 'multi-only-parameter':
       return `Register ${name} once without multi: true (a single provider), or read every contribution with resolveAll(${name}).`;
     case 'single-registration':
     case 'single-dependency':
-      return `Add multi: true to the registration of ${name}.`;
+      return `${register}.`;
     case 'single-root':
-      return `Add multi: true to the registration of ${name}, and list { all: ${name} } in optimization.roots of the closed container, not ${name}.`;
+      return `${register}, and list { all: ${name} } in optimization.roots of the closed container, not ${name}.`;
     case 'single-root-dependency':
-      return `Add multi: true to the registration of ${name}. Where optimization.roots lists ${name}, write { all: ${name} } instead.`;
+      return `${register}. Where optimization.roots lists ${name}, write { all: ${name} } instead.`;
     case 'single-parent-list':
-      return `Add multi: true to the registration of ${name}, and call resolveAll on the parent container, which lists { all: ${name} } in optimization.roots when it is closed: a closed container reads no list of its parent.`;
+      return `${register}, and call resolveAll on the parent container, which lists { all: ${name} } in optimization.roots when it is closed: a closed container reads no list of its parent.`;
     case 'single-only':
       return `Read ${name} with resolve(${name}): an alias and a scope input give one object, not a list.`;
     case 'single-only-dependency':
@@ -127,8 +134,10 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   },
   NEO_CYCLE: () => 'Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.',
   // `scoped: true` only overrides a token of the parent container: it fixes no other duplicate.
-  NEO_DUPLICATE_PROVIDER: ({ token, reason }) =>
-    reason === 'mixed-multi'
+  NEO_DUPLICATE_PROVIDER: ({ token, reason, useValue }) =>
+    reason === 'mixed-multi' && useValue
+      ? `${valueAsFactory(quoted(token, 'the token'))}. Add multi: true to any other registration of ${quoted(token, 'the token')} that lacks it.`
+      : reason === 'mixed-multi'
       ? `Add multi: true to every registration of ${quoted(token, 'the token')} that lacks it.`
       : reason === 'mixed-multi-alias'
       ? `Replace the alias of ${quoted(token, 'the token')} (useExisting) by a provider with multi: true, or remove the alias.`
@@ -167,7 +176,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     reason === 'dynamic-list'
       ? 'Give resolveMany a literal list of tokens, without spread, so the build can read every token.'
       : 'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.',
-  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token, reason }) => multiHint(quoted(token, 'the token'), reason),
+  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token, reason, useValue }) => multiHint(quoted(token, 'the token'), reason, useValue === true),
   NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
     reason === 'other-spelling'
       ? UNNAMED_CLASS_HINT
@@ -207,8 +216,8 @@ export function fixHintOf(diagnostic: Pick<StableDiagnostic, 'code'> & HintInput
 
 /** The fix of an analysis error: `fixHintOf` over its stable fields and the `context.reason` the analyzer set. */
 export function fixHintOfError(error: AnalysisError, lookup?: ContainerLookup): string | undefined {
-  const { reason, paramName, className } = error.context ?? {};
-  return fixHintOf({ ...toStableDiagnostic(error, lookup), reason, paramName, className });
+  const { reason, paramName, className, useValue } = error.context ?? {};
+  return fixHintOf({ ...toStableDiagnostic(error, lookup), reason, paramName, className, useValue });
 }
 
 /**

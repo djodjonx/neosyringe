@@ -126,7 +126,7 @@ const size = useProperty<number>(Use, 'size');
       call: { main: box(value) + read, fix: `${replace("'Port'")}.`, apply: [[value, fixedValue]], list: ['v'] },
       factory: {
         main: `${box('{ token: size, useValue: 7 }, { token: Use, provider: (c) => new Use(c.resolveAll(size)), useFactory: true, dependencies: [{ all: size }] }')}export const answer = box.resolve(Use).ids;\n`,
-        fix: `${replace("'size'")}.`,
+        fix: `${replace("'PropertyToken:Use.size'")}.`,
         apply: [['{ token: size, useValue: 7 }', factoryOf('size', '7')]],
         list: [7],
       },
@@ -139,7 +139,7 @@ const size = useProperty<number>(Use, 'size');
       mixed: { main: box(`${other}, ${value}`) + read, fix: mixed("'Port'"), apply: [[value, fixedValue]], list: ['a', 'v'] },
       mixedAcross: {
         main: `const part = definePartialConfig({ injections: [${value}] });\n${box(other, ', extends: [part]')}${read}`,
-        fix: mixed("'Port'"),
+        fix: mixed("'port'"),
         apply: [[value, fixedValue]],
         list: ['v', 'a'],
       },

@@ -25,6 +25,8 @@ interface SingleRegistration {
   closed: boolean;
   /** The read answers an empty list. A closed container that does not export the list throws instead. */
   empty: boolean;
+  /** The nearest container that registers the token does it with `useValue`. */
+  useValue: boolean;
 }
 
 /** A plain registration, and the container that makes it: itself, or through a partial. */
@@ -82,6 +84,7 @@ function singleRegistration(config: ConfigGraph, tokenId: TokenId, reach: ListRe
     kind: only ? 'only' : inherited ? 'parent' : 'plain',
     closed: holder !== undefined,
     empty: holder === undefined || holder.publicMultiRoots?.includes(tokenId) === true,
+    useValue: held.some(({ level, info }) => level === held[0]!.level && info.definition.type === 'value'),
   };
 }
 
@@ -91,7 +94,7 @@ function refusal(reason: DiagnosticReason, subject: string, read: SingleRegistra
     code: 'NEO_MULTI_REQUIRES_RESOLVE_ALL' as const,
     severity: 'error' as const,
     message: `NEO_MULTI_REQUIRES_RESOLVE_ALL: ${subject} is registered without multi: true${read.empty ? '; the list is empty' : ''}`,
-    context: { tokenText: tokenId, reason },
+    context: { tokenText: tokenId, reason, ...(read.useValue ? { useValue: true as const } : {}) },
   };
 }
 

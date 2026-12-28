@@ -2,6 +2,7 @@ import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError, InjectionInfo, TokenSource } from '../types';
 import { findTokenAssignment } from '../utils/PropertyFinder';
+import type { MixedMulti } from '../validators/partialDuplicates';
 
 /**
  * Interface for error formatting.
@@ -11,7 +12,7 @@ export interface IErrorFormatter {
   formatDuplicateError(
     injection: InjectionInfo,
     source: TokenSource | { name: string; type: 'internal' },
-    mixed?: 'mixed-multi' | 'mixed-multi-alias'
+    mixed?: MixedMulti
   ): LocatedError;
 
   formatTypeMismatchError(
@@ -38,7 +39,7 @@ export class ErrorFormatter implements IErrorFormatter {
   formatDuplicateError(
     injection: InjectionInfo,
     source: TokenSource | { name: string; type: 'internal' },
-    mixed?: 'mixed-multi' | 'mixed-multi-alias'
+    mixed?: MixedMulti
   ): LocatedError {
     let message: string;
 
@@ -63,7 +64,7 @@ export class ErrorFormatter implements IErrorFormatter {
         tokenText: injection.tokenText,
         conflictSource: source.name,
         ...(source.type === 'parent' ? { reason: 'parent-override' as const } : {}),
-        ...(mixed ? { reason: mixed } : {}),
+        ...mixed,
       },
     };
   }

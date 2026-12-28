@@ -593,6 +593,8 @@ export interface ErrorContext {
   /** The constructor parameter nothing provides, and the class a `useProperty` can name for it. */
   paramName?: string;
   className?: string;
+  /** The registration that lacks `multi: true` is a `useValue`, which takes none: the fix is another registration. */
+  useValue?: true;
 
   /**
    * Which cause of the error's code this is, set where the analyzer knows it. The fix hint reads it: it is never
