@@ -17,7 +17,9 @@ import { findRuntime } from './binary';
 
 const TIMEOUT = 300_000;
 const ANSWER = '[LOG] Creating user: John Doe';
-const PRODUCT = ['neosyringe', 'core', 'ui', 'unplugin'];
+/** `cli` is served for `doctor`: the example does not install it. */
+const PRODUCT = ['neosyringe', 'core', 'ui', 'unplugin', 'cli'];
+const CLI = '@djodjonx/neosyringe-cli';
 const PLUGIN = '@djodjonx/neosyringe-plugin';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -228,7 +230,7 @@ if (runtime.name === 'deno') {
 
       // With no `node_modules`, the packages are in the cache of Deno, under one folder per registry.
       const cache = path.join(scratch, 'deno/npm');
-      for (const [name, archive] of Object.entries(served().archives)) {
+      for (const [name, archive] of Object.entries(served().archives).filter(([packed]) => packed !== CLI)) {
         const found = (existsSync(cache) ? readdirSync(cache) : [])
           .map((host) => path.join(cache, host, name))
           .filter((folder) => existsSync(folder))
@@ -331,29 +333,33 @@ console.log(container.resolve(Command).name());
         expect((await task(directory, 'start')).stdout, 'deno task start').toContain('[LOG] Creating user: JohnDoe');
       }, TIMEOUT);
 
-      it('a linked deno needs the path of the error in --allow-run', async () => {
+      it('a linked deno runs the unchanged tasks', async () => {
         const directory = copied('linked');
         await install(directory);
         const links = path.join(scratch, 'links');
         mkdirSync(links);
         symlinkSync(suiteBinary, path.join(links, 'deno'));
-        const linked = (name: string): Promise<Ran> => {
-          const command = runtimeCommand(directory, ['task', name]);
-          return execute({ ...command, command: path.join(links, 'deno'), env: { ...command.env, PATH: `${links}${path.delimiter}${command.env.PATH ?? ''}` } });
-        };
 
         for (const name of ['dev', 'test']) {
-          const refused = await linked(name);
-          expect(refused.status, `deno task ${name}\n${said(refused)}`).not.toBe(0);
-          const named = /add --allow-run=(\S+)\.(?=\s|$)/.exec(`${refused.stdout}\n${refused.stderr}`)?.[1];
-          expect(named, said(refused)).toBe(suiteBinary);
+          const command = runtimeCommand(directory, ['task', name]);
+          const ran = await execute({ ...command, command: path.join(links, 'deno'), env: { ...command.env, PATH: `${links}${path.delimiter}${command.env.PATH ?? ''}` } });
 
-          configure(directory, (config) => { config.tasks[name] = (config.tasks[name] ?? '').replace('--allow-run=deno', `--allow-run=${named ?? ''}`); });
-
-          const allowed = await linked(name);
-          expect(allowed.status, `deno task ${name}\n${said(allowed)}`).toBe(0);
-          expect(allowed.stdout, `deno task ${name}`).toContain(name === 'dev' ? ANSWER : '1 passed');
+          expect(ran.status, `deno task ${name}\n${said(ran)}`).toBe(0);
+          expect(ran.stdout, `deno task ${name}`).toContain(name === 'dev' ? ANSWER : '1 passed');
         }
+      }, TIMEOUT);
+
+      it('doctor reports no error on the example', async () => {
+        const directory = copied('doctor');
+        await install(directory);
+
+        const ran = await runtimeIn(directory, ['run', '-A', `npm:${CLI}`, 'doctor']);
+
+        expect(ran.stdout, said(ran)).not.toMatch(/^ERROR/m);
+        expect(ran.stdout).toMatch(/^ok\s+typescript: /m);
+        expect(ran.stdout).toMatch(/^ok\s+neosyringe-packages: /m);
+        expect(ran.status, said(ran)).toBe(0);
+        expect(tsconfigAndModules(directory), 'no tsconfig.json, no node_modules').toEqual([]);
       }, TIMEOUT);
     } else {
       it('an old Deno refuses the direct run of the example', async () => {
