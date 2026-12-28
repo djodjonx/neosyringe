@@ -337,7 +337,7 @@ describe('T06 plugin usages', () => {
     }
   });
 
-  it('T06-A06 resolveAll on single or absent does not fail the build', () => {
+  it('T06-A06 resolveAll on an absent token does not fail the build, on a single one it does', () => {
     const source = `
       import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
       import { IFoo, IBar, IUnused } from './tokens';
@@ -365,6 +365,8 @@ describe('T06 plugin usages', () => {
       const message = thrownMessage(buildEnd);
       expect(message).not.toContain("NEO_MISSING_PROVIDER: 'IFoo'");
       expect(message).not.toContain("NEO_MISSING_PROVIDER: 'IUnused'");
+      expect(message).not.toContain("'IUnused' is registered without multi");
+      expect(message).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'IFoo' is registered without multi: true; the list is empty");
       expect(message).toContain('NEO_MULTI_REQUIRES_RESOLVE_ALL');
       expect(message).toContain("'IBar' is multi; use resolveAll");
     } finally {

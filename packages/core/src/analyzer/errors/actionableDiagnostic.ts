@@ -81,6 +81,29 @@ function parameterHint(input: HintInput): string | undefined {
 const UNNAMED_CLASS_HINT = 'Write useInterface<T>() here, as the registration does: the container does not read the class or cannot name it. '
   + 'A class it can name is also read from the dependencies of a factory.';
 
+/** The fix of `NEO_MULTI_REQUIRES_RESOLVE_ALL`, by its cause. */
+function multiHint(name: string, reason: DiagnosticReason | undefined): string {
+  switch (reason) {
+    case 'multi-only-parameter':
+      return `Register ${name} once without multi: true (a single provider), or read every contribution with resolveAll(${name}).`;
+    case 'single-registration':
+    case 'single-dependency':
+      return `Add multi: true to the registration of ${name}.`;
+    case 'single-root':
+      return `Add multi: true to the registration of ${name}, and list { all: ${name} } in optimization.roots of the closed container, not ${name}.`;
+    case 'single-root-dependency':
+      return `Add multi: true to the registration of ${name}. Where optimization.roots lists ${name}, write { all: ${name} } instead.`;
+    case 'single-parent-list':
+      return `Add multi: true to the registration of ${name}, and call resolveAll on the parent container, which lists { all: ${name} } in optimization.roots when it is closed: a closed container reads no list of its parent.`;
+    case 'single-only':
+      return `Read ${name} with resolve(${name}): an alias and a scope input give one object, not a list.`;
+    case 'single-only-dependency':
+      return `List ${name} in dependencies without all, and read it with resolve(${name}).`;
+    default:
+      return `Use resolveAll(${name}) for a multi token: resolve() answers one object.`;
+  }
+}
+
 /**
  * One fix per code, kept in step with the "Fix:" lines of docs/api/errors.md.
  * `Record<DiagnosticCode, ...>` makes a new code a compile error until it has a hint.
@@ -105,7 +128,11 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_CYCLE: () => 'Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.',
   // `scoped: true` only overrides a token of the parent container: it fixes no other duplicate.
   NEO_DUPLICATE_PROVIDER: ({ token, reason }) =>
-    reason === 'other-spelling'
+    reason === 'mixed-multi'
+      ? `Add multi: true to every registration of ${quoted(token, 'the token')} that lacks it.`
+      : reason === 'mixed-multi-alias'
+      ? `Replace the alias of ${quoted(token, 'the token')} (useExisting) by a provider with multi: true, or remove the alias.`
+      : reason === 'other-spelling'
       ? 'Write every registration of this token the same way: the class, or useInterface<T>().'
       : reason === 'parent-override'
       ? `Remove the duplicate registration of ${quoted(token, 'the token')}, or add scoped: true to override the token of the parent.`
@@ -140,10 +167,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     reason === 'dynamic-list'
       ? 'Give resolveMany a literal list of tokens, without spread, so the build can read every token.'
       : 'The build cannot tell which container this receiver is. Call resolve on the const from defineBuilderConfig or on its createScope() result, annotate the receiver as typeof that const (for example c: typeof container), or pass the resolved service instead of the container.',
-  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token, reason }) =>
-    reason === 'multi-only-parameter'
-      ? `Register ${quoted(token, 'the token')} once without multi: true (a single provider), or read every contribution with resolveAll(${quoted(token, 'the token')}).`
-      : `Use resolveAll(${quoted(token, 'the token')}) for a multi token: resolve() answers one object.`,
+  NEO_MULTI_REQUIRES_RESOLVE_ALL: ({ token, reason }) => multiHint(quoted(token, 'the token'), reason),
   NEO_UNDECLARED_FACTORY_DEP: ({ token, reason }) =>
     reason === 'other-spelling'
       ? UNNAMED_CLASS_HINT

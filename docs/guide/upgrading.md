@@ -4,6 +4,15 @@ What changes in your code in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
+## Unreleased
+
+```text
+# resolveAll and { all: T } of a token registered without multi: true fail the build:
+# NEO_MULTI_REQUIRES_RESOLVE_ALL. They answered an empty list, or threw in a closed container.
+# Add multi: true to the registration of the token. A closed container then lists { all: T } in roots.
+# An alias and a scope input take no multi: read them with resolve.
+```
+
 ## 0.6 → 0.7
 
 ```sh
@@ -45,7 +54,7 @@ npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djod
 
 ## 0.5 → 0.6
 
-On Node 22.12+, upgrade every package in one command. One by one, npm stops with `ERESOLVE`:
+On Node 22.12+, upgrade every package at once. One by one, npm stops with `ERESOLVE`:
 
 ```sh
 # Leave out the packages you do not use. npm keeps each one in its dependency list.

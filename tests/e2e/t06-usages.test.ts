@@ -178,7 +178,7 @@ describe('T06 e2e usages', () => {
     }
   });
 
-  it('T06-A06 resolveAll on a single token builds and returns nothing', async () => {
+  it('T06-A06 resolveAll on a single token fails the build', async () => {
     const source = `
       import { defineBuilderConfig } from '@djodjonx/neosyringe';
       class Present {}
@@ -186,8 +186,8 @@ describe('T06 e2e usages', () => {
       export function run() { return c.resolveAll(Present); }
     `;
     const outcome = await executeFixture(source);
-    expect(outcome.phase).toBe('ok');
-    expect(outcome.phase === 'ok' ? outcome.value : undefined).toEqual([]);
+    expect(outcome.phase).toBe('build');
+    expect(outcome.phase === 'build' ? outcome.diagnostic : '').toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Present' is registered without multi: true");
   });
 
   it('T06-A06 resolveAll on an absent token builds and returns nothing', async () => {

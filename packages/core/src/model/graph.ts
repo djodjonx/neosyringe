@@ -396,6 +396,9 @@ export interface TokenSource {
 
   /** Full chain for deep inheritance */
   chain?: string[];
+
+  /** The inherited registration is an alias (`useExisting`). */
+  alias?: true;
 }
 
 // ============================================================================
@@ -623,6 +626,11 @@ export interface ErrorContext {
  *   `dependencies`), `captured-container` (a call on another container the factory captured).
  * - `NEO_MULTI_REQUIRES_RESOLVE_ALL`: `multi-only-parameter` (a required constructor parameter of a token that only has
  *   `multi: true` registrations). A cause without a reason is an alias of a multi token or a `resolve()` of one.
+ *   A list read of a token never registered with `multi: true`: `single-registration`, `single-root` (a closed
+ *   container), `single-only` (an alias or a scope input), `single-parent-list` (a closed container reads its parent),
+ *   and at a factory `single-dependency`, `single-root-dependency`, `single-only-dependency`.
+ * - `NEO_DUPLICATE_PROVIDER` of a token registered with and without `multi: true`: `mixed-multi`, and
+ *   `mixed-multi-alias` when the registration without it is an alias.
  */
 export type DiagnosticReason =
   | 'value-owned'
@@ -641,6 +649,15 @@ export type DiagnosticReason =
   | 'undeclared-token'
   | 'captured-container'
   | 'multi-only-parameter'
+  | 'single-registration'
+  | 'single-root'
+  | 'single-only'
+  | 'single-parent-list'
+  | 'single-dependency'
+  | 'single-root-dependency'
+  | 'single-only-dependency'
+  | 'mixed-multi'
+  | 'mixed-multi-alias'
   | 'interface-token-unfollowed'
   | 'declared-entry'
   | 'primitive'

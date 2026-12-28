@@ -468,7 +468,8 @@ describe('B10 changelog and migration', () => {
   it('a later break under a new Unreleased above 0.6 → 0.7 passes', async () => {
     const { renameUnreleased, missingChanges } = await upgradingScript();
     const released = renameUnreleased?.(read('docs/guide/upgrading.md')) ?? '';
-    const later = released.replace('\n## 0.6 → 0.7\n', '\n## Unreleased\n\n```text\n# A later break. Do the later action.\n```\n\n## 0.6 → 0.7\n');
+    // The page already has `## Unreleased` for MG-61: the later note joins it.
+    const later = released.replace('\n## Unreleased\n', '\n## Unreleased\n\n```text\n# A later break. Do the later action.\n```\n');
     expect(later).not.toBe(released);
     const table = `${read(TABLE)}\n${LATER_ROW}\n`;
     const changes = [...CHANGES, { id: 'MG-62', release: '0.8', phrases: ['Do the later action'] }];
