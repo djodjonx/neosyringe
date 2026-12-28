@@ -23,6 +23,7 @@ import {
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { refusedDuplicates } from './partialDuplicates';
+import { listCallError, listDependencyErrors, type ListReadReach } from './listReads';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
 import {
@@ -119,6 +120,11 @@ export class MissingDependencyValidator implements IValidator {
         continue;
       }
       if (!usage.tokenId) continue;
+      const single = listCallError(config, usage, this.listReach(allConfigs));
+      if (single) {
+        errors.push({ ...single, sourceFile });
+        continue;
+      }
       const allowed = usage.kind === 'resolveAll' ? view.multi : view.single;
       const other = usage.kind === 'resolveAll' ? view.single : view.multi;
       if (view.closedPrivate.has(usage.tokenId) && !allowed.has(usage.tokenId)) {
@@ -159,7 +165,7 @@ export class MissingDependencyValidator implements IValidator {
         });
         continue;
       }
-      // Open mode: resolveAll of a single or absent token returns [] and is not a miss.
+      // resolveAll of a token registered nowhere returns [] and is not a miss.
       if (usage.kind === 'resolveAll') continue;
       errors.push({
         type: 'missing',
@@ -367,6 +373,11 @@ export class MissingDependencyValidator implements IValidator {
     return errors;
   }
 
+  private listReach(allConfigs: Map<string, ConfigGraph>): ListReadReach {
+    const partialsOf = (config: ConfigGraph) => this.extendedPartials(config, allConfigs).map(({ partial }) => partial);
+    return { syntax: this.syntax, allConfigs, partialsOf };
+  }
+
   private viewFor(
     allConfigs: Map<string, ConfigGraph>,
     config: ConfigGraph,
@@ -482,6 +493,7 @@ export class MissingDependencyValidator implements IValidator {
     // Phase 2: verify builder satisfies all partial expects
     if (config.type === 'builder') {
       errors.push(...this.factorySpellingErrors(config, context.allConfigs));
+      errors.push(...listDependencyErrors(config, this.listReach(context.allConfigs)));
       errors.push(...this.mixedSpellingErrors(config, context));
       errors.push(...this.checkPartialExpectsSatisfied(config, context, availableTokens));
     }

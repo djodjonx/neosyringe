@@ -714,7 +714,11 @@ export class GraphAdapter {
     const message = `Token '${tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`;
     const mixed = isMulti ? graph.nodes.has(tokenId) : graph.multiNodes?.has(tokenId) === true;
     if (!mixed) return false;
-    this.pushError(graph, { type: 'duplicate', message, node: obj, sourceFile: this.sourceFileOf(obj) });
+    const alias = isMulti
+      ? graph.nodes.get(tokenId)?.service.type === 'alias'
+      : propertyAssignment(this.syntax, obj, 'useExisting') !== undefined;
+    const context = { tokenText: tokenId, reason: alias ? 'mixed-multi-alias' as const : 'mixed-multi' as const };
+    this.pushError(graph, { type: 'duplicate', message, node: obj, sourceFile: this.sourceFileOf(obj), context });
     return true;
   }
 

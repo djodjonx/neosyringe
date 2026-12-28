@@ -51,6 +51,11 @@ export class ErrorFormatter implements IErrorFormatter {
     // Use the token node for precise error positioning
     const errorNode = findTokenAssignment(this.syntax, injection.node) ?? injection.node;
 
+    // A partial only gives single tokens here: a multi registration over one is the mixed registration.
+    const mixed = injection.isMulti && source.type === 'extends'
+      ? ('alias' in source && source.alias ? 'mixed-multi-alias' as const : 'mixed-multi' as const)
+      : undefined;
+
     return {
       type: 'duplicate',
       code: 'NEO_DUPLICATE_PROVIDER',
@@ -61,6 +66,7 @@ export class ErrorFormatter implements IErrorFormatter {
         tokenText: injection.tokenText,
         conflictSource: source.name,
         ...(source.type === 'parent' ? { reason: 'parent-override' as const } : {}),
+        ...(mixed ? { reason: mixed } : {}),
       },
     };
   }

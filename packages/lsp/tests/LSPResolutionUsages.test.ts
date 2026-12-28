@@ -168,7 +168,6 @@ describe('LSP resolution usages', () => {
 
     expect(diagnostics.map((item) => [item.category, item.start])).toEqual([[ts.DiagnosticCategory.Error, files.get(LIST)!.indexOf('containerL.resolveAll')]]);
     expect(diagnostics[0]!.messageText).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plain' is registered without multi: true; the list is empty");
-    expect(diagnostics[0]!.messageText).toContain("Add multi: true to the registration of 'Plain'.");
   });
 
   it('T06-F1 foreign Container type reports nothing', () => {

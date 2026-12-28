@@ -598,7 +598,9 @@ describe('T06 usages par conteneur', () => {
 
     expect(multiResolve?.code).toBe('NEO_MULTI_REQUIRES_RESOLVE_ALL');
     expect(multiResolve?.message).toBe("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'IMulti' is multi; use resolveAll");
-    expect(singleAll).toBeUndefined();
+    // #577: a list read of a token registered without multi is refused. An absent token stays accepted.
+    expect(singleAll?.code).toBe('NEO_MULTI_REQUIRES_RESOLVE_ALL');
+    expect(singleAll?.message).toBe("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'ISingle' is registered without multi: true; the list is empty");
     expect(absentAll).toBeUndefined();
     expect(multiAll).toBeUndefined();
     expect(singleResolve).toBeUndefined();

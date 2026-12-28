@@ -59,6 +59,13 @@ describe('a list read of a token registered without multi on the command line', 
     }
   });
 
+  it('check refuses the call in a closed container', () => {
+    const { errors } = check("export const box = defineBuilderConfig({ injections: [{ token: Thing }], optimization: { mode: 'closed', roots: [Thing] } });\nbox.resolveAll(Thing);\n");
+
+    expect(errors.map((error) => [error.code, error.message])).toEqual([[CODE, `${CODE}: 'Thing' is registered without multi: true`]]);
+    expect(errors[0]!.hint).toBe("Add multi: true to the registration of 'Thing', and list { all: 'Thing' } in optimization.roots of the closed container, not 'Thing'.");
+  });
+
   it('check refuses the factory', () => {
     const { status, errors } = check(
       'export const box = defineBuilderConfig({ injections: [{ token: Thing }, { token: Use, provider: () => new Use(), useFactory: true, dependencies: [{ all: Thing }] }] });\n',

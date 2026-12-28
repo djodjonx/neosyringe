@@ -37,8 +37,10 @@ export function placeInjection(collected: CollectedInjections, info: InjectionIn
   const tokenId = info.definition.tokenId;
   const mixed = info.isMulti ? collected.injections.has(tokenId) : collected.multiInjections?.has(tokenId);
   if (mixed) {
+    const plain = info.isMulti ? collected.injections.get(tokenId)! : info;
     collected.valueErrors.push({
       type: 'duplicate',
+      context: { tokenText: tokenId, reason: plain.definition.type === 'alias' ? 'mixed-multi-alias' : 'mixed-multi' },
       message: `Token '${info.tokenText}' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.`,
       node: info.node,
       sourceFile,

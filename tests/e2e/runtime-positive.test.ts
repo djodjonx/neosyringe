@@ -114,7 +114,7 @@ export function run() {
 `;
 }
 
-const RESOLVE_ALL_EMPTY = `
+const RESOLVE_ALL_SINGLE = `
 import { defineBuilderConfig } from '@djodjonx/neosyringe';
 
 class Present {}
@@ -280,10 +280,9 @@ describe('T13 runtime proof', () => {
     expect(error).not.toContain('SHOULD_NOT_APPEAR_IN_ERROR');
   });
 
-  it('T13-A02 resolveAll returns no instances when the token is not multi', async () => {
-    const outcome = await executeFixture(RESOLVE_ALL_EMPTY);
-    expect(outcome.phase).toBe('ok');
-    expect(outcome.phase === 'ok' ? outcome.value : undefined).toEqual([]);
+  it('T13-A02 resolveAll of a token that is not multi fails the build', async () => {
+    const outcome = await executeFixture(RESOLVE_ALL_SINGLE);
+    expect(diagnosticOf(outcome)).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Present' is registered without multi: true");
   });
 
   it('T13-A02 resolveAll returns each multi provider', async () => {

@@ -940,7 +940,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "file": "/virtual/t09-capture/multi-order/multi.ts",
         "start": 782,
         "end": 809,
-        "tokenText": null,
+        "tokenText": "One_4f0a3647",
         "chain": null,
         "containerId": null
       }
@@ -993,7 +993,7 @@ export const DIVERGENCES: readonly Divergence[] = [
         "file": "/virtual/t09-capture/multi-order/multi.ts",
         "start": 782,
         "end": 809,
-        "tokenText": null,
+        "tokenText": "One_4f0a3647",
         "chain": null,
         "containerId": null
       }
@@ -1369,5 +1369,82 @@ export const DIVERGENCES: readonly Divergence[] = [
     ],
     "reason": "a partial listed in extends and reached again through another one is read twice, and refused by the check as every build refuses it",
     "spec": "GitHub issue #578, Technical spec"
+  },
+  {
+    "id": "MG-61-mixed-multi-token#multi-order#0",
+    "fixture": "multi-order",
+    "path": [
+      "extractAll",
+      1,
+      "errors"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": "One_4f0a3647",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "the mixed multi error names its token, which its fix text quotes (MG-61)",
+    "spec": "GitHub issue #577, Technical spec"
+  },
+  {
+    "id": "MG-61-mixed-multi-token#multi-order#1",
+    "fixture": "multi-order",
+    "path": [
+      "extract",
+      "errors"
+    ],
+    "old": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": null,
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "next": [
+      {
+        "type": "duplicate",
+        "code": null,
+        "severity": null,
+        "message": "Token 'One' is registered both with and without 'multi: true'. All registrations for a token must consistently use multi: true or not at all.",
+        "file": "/virtual/t09-capture/multi-order/multi.ts",
+        "start": 782,
+        "end": 809,
+        "tokenText": "One_4f0a3647",
+        "chain": null,
+        "containerId": null
+      }
+    ],
+    "reason": "the mixed multi error names its token, which its fix text quotes (MG-61)",
+    "spec": "GitHub issue #577, Technical spec"
   },
 ];

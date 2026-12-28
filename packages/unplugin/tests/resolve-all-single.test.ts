@@ -18,8 +18,8 @@ const CALL = `${box(PLAIN)}export const answer = box.resolveAll(Thing).map((thin
 
 const scratch: string[] = [];
 
-afterEach(() => {
-  workspace.release();
+afterEach(async () => {
+  await workspace.release();
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

@@ -148,6 +148,7 @@ All registrations for a token must consistently use multi: true or not at all.
 **Cause**: A simple token is registered twice, in the same container, a parent or a partial. A scope input listed twice in `scopeInputs` (reported at the second), or a token that `scopeInputs` and a registration of the container or of a folded partial both provide (reported at that registration).
 
 - Internal duplicate: remove the duplicate.
+- A token registered with and without `multi: true`, in one container or across a partial: add `multi: true` to the registration that lacks it (reason `mixed-multi`). An alias takes no `multi`: replace it, or remove it (reason `mixed-multi-alias`).
 - Duplicate with the parent container: `scoped: true` marks the override as intentional. It fixes no other duplicate.
 - Duplicate with a partial (`extends`): remove the registration from the local container, the extended partial already provides it.
 - Mixed `multi` and non-`multi` for the same token: decide whether the token is multi or single, and apply `multi: true` (or not) consistently to all registrations.
@@ -156,6 +157,8 @@ All registrations for a token must consistently use multi: true or not at all.
 **Fix**: Keep one declaration of 'UserService': remove the duplicate.
 **Fix** (reason `parent-override`): Remove the duplicate registration of 'UserService', or add scoped: true to override the token of the parent.
 **Fix** (reason `other-spelling`): Write every registration of this token the same way: the class, or useInterface\<T>().
+**Fix** (reason `mixed-multi`): Add multi: true to every registration of 'IPlugin' that lacks it.
+**Fix** (reason `mixed-multi-alias`): Replace the alias of 'IPlugin' (useExisting) by a provider with multi: true, or remove the alias.
 
 **Example**
 
@@ -258,12 +261,21 @@ export function load(box: typeof app) {
 
 ```text
 NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plugin' is multi; use resolveAll
+NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Plugin' is registered without multi: true; the list is empty
 ```
 
 **Cause**: `resolve` of a `multi` token (build time when visible, run time otherwise). An alias whose target is a `multi` token too, at the token of the alias: `NEO_MULTI_REQUIRES_RESOLVE_ALL: alias 'X' targets the multi token 'Y'; an alias answers one object, use resolveAll on the target.` A required constructor parameter whose token only has `multi: true` registrations, at the `token` property of the consumer (reason `multi-only-parameter`): `Constructor parameter 'p' of 'One' takes 'IPlugin', which only has multi: true registrations, so it would receive undefined. Register 'IPlugin' once without multi: true (a single provider), or read every contribution with resolveAll('IPlugin').` One error per parameter, for zero or more contributions, with the token declared here or in an extended partial, or declared by the builder for a class registered in one of its partials (the `expects` of the partial lists it; the class is refused at its `token` property in the partial). An optional parameter (`p?: T`), a factory `dependencies` entry, `{ all: token }`, the `expects` declaration itself and a multi token the parent container (`useContainer`) provides are not refused. A token registered with and without `multi: true` keeps its own mixed-registration error alone.
 
+The other direction is refused too: a list read of a token that is registered, and never with `multi: true`, in the container, its partials or its parents. At the `resolveAll` call, and at the `token` property of a factory whose `dependencies` hold `{ all: token }` (a factory of a partial is judged with the container that extends it). The message says `the list is empty` when the program would answer `[]`. A closed container that does not export the list throws instead. A list of a token registered nowhere, of a token a `declareContainerTokens` parent holds, and of a token a parent registers with `multi: true` is not refused.
+
 **Fix**: Use resolveAll('Plugin') for a multi token: resolve() answers one object.
 **Fix** (reason `multi-only-parameter`): Register 'Plugin' once without multi: true (a single provider), or read every contribution with resolveAll('Plugin').
+**Fix** (reason `single-registration`, or `single-dependency` at a factory): Add multi: true to the registration of 'Plugin'.
+**Fix** (reason `single-root`): Add multi: true to the registration of 'Plugin', and list { all: 'Plugin' } in optimization.roots of the closed container, not 'Plugin'.
+**Fix** (reason `single-root-dependency`): Add multi: true to the registration of 'Plugin'. Where optimization.roots lists 'Plugin', write { all: 'Plugin' } instead.
+**Fix** (reason `single-parent-list`): Add multi: true to the registration of 'Plugin', and call resolveAll on the parent container, which lists { all: 'Plugin' } in optimization.roots when it is closed: a closed container reads no list of its parent.
+**Fix** (reason `single-only`): Read 'Plugin' with resolve('Plugin'): an alias and a scope input give one object, not a list.
+**Fix** (reason `single-only-dependency`): List 'Plugin' in dependencies without all, and read it with resolve('Plugin').
 
 **Example**
 
