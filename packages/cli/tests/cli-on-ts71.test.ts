@@ -937,6 +937,14 @@ const ONE_SERVICE = [
   '',
 ].join('\n');
 
+const PLAIN_LIST = [
+  "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+  'export class Service {}',
+  'export const container = defineBuilderConfig({ injections: [{ token: Service }] });',
+  'container.resolveAll(Service);',
+  '',
+].join('\n');
+
 const ONE_MISSING = [
   "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
   'export class Missing {}',
@@ -994,4 +1002,12 @@ it('doctor on deno.json', { timeout: SLOW }, () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it('build on 7.1.2 refuses a plain resolveAll', { timeout: SLOW }, () => {
+  const directory = application({ 'tsconfig.json': tsconfig(), 'src/app.ts': PLAIN_LIST });
+  const built = build(directory);
+  expect(built.status, `build\n${built.stdout}\n${built.stderr}`).toBe(1);
+  expect(`${built.stdout}${built.stderr}`).toContain("NEO_MULTI_REQUIRES_RESOLVE_ALL: 'Service' is registered without multi: true; the list is empty");
+  expect(filesUnder(path.join(directory, 'dist'))).toEqual([]);
 });
