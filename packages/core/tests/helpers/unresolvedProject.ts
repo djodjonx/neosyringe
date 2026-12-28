@@ -80,6 +80,21 @@ export function specifierSpan(source: string, specifier: string): { start: numbe
 
 /** The whole message of the unresolved import of `specifier`, written in `source` at `file`. */
 export function unresolvedAt(file: string, source: string, specifier: string, reason: string): string {
-  const before = source.slice(0, specifierSpan(source, specifier).start).split('\n');
-  return `NEO_TOKEN_UNSUPPORTED: unresolved-import "${specifier}" at ${file}:${before.length}:${before.at(-1)!.length + 1}. ${reason}`;
+  return unresolvedNameAt(file, source, specifier, specifierSpan(source, specifier).start, reason);
 }
+
+/** The whole message of the refused import written at offset `start` of `source`: `refused` is the name or the specifier. */
+export function unresolvedNameAt(file: string, source: string, refused: string, start: number, reason: string): string {
+  const before = source.slice(0, start).split('\n');
+  return `NEO_TOKEN_UNSUPPORTED: unresolved-import "${refused}" at ${file}:${before.length}:${before.at(-1)!.length + 1}. ${reason}`;
+}
+
+/** The text TypeScript gives for a name a module does not export (TS2305). */
+export const noExportedMember = (module: string, name: string): string => `Module '"${module}"' has no exported member '${name}'.`;
+
+/** The same, when the module exports a name close to it (TS2724). */
+export const didYouMean = (module: string, name: string, near: string): string =>
+  `'"${module}"' has no exported member named '${name}'. Did you mean '${near}'?`;
+
+/** What an error says of a name when the compiler has no diagnostic at it. */
+export const NO_SUCH_NAME = 'The module exports no such name.';

@@ -1040,7 +1040,7 @@ describe('G04 units: one analysis per container', () => {
     } catch (error: unknown) {
       message = error instanceof Error ? error.message : String(error);
     }
-    expect(message).toBe('NEO_TOKEN_UNSUPPORTED: any');
+    expect(message).toContain('u.ts:2:18 error NEO_TOKEN_UNSUPPORTED\nNEO_TOKEN_UNSUPPORTED: any\nFix: ');
   });
 
   it('G04-U52 the filter memo sees an edit of the shared module, then its undo', () => {
