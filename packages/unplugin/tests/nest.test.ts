@@ -97,9 +97,10 @@ describe('nested partials in other files', () => {
     const root = writeProject({
       'src/y.ts': file(PAIR, P1, P2, "export const y = defineBuilderConfig({ name: 'Y', extends: [p1, p2], injections: [] });"),
       'src/x.ts': file(
-        "import { B, p1 } from './y.js';",
-        'class Leaf { b = 2; }',
-        "export const x = defineBuilderConfig({ name: 'X', extends: [p1], injections: [{ token: B, provider: Leaf }] });",
+        // `p2` holds the registration the cycle of `y` is reported at.
+        "import { A, p2 } from './y.js';",
+        'class Leaf { a = 2; }',
+        "export const x = defineBuilderConfig({ name: 'X', extends: [p2], injections: [{ token: A, provider: Leaf }] });",
       ),
     });
     const cycle = { ...CYCLE, file: 'src/y.ts', line: 5, column: 68 };
