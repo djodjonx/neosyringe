@@ -13,7 +13,7 @@ import { selectBinding, TSContext } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
-import { composeSourceDiagnostics, readCachedPlaces, versionedSources, type CreateSource } from './sourceDiagnostics';
+import { cacheSourcePlaces, composeSourceDiagnostics, versionedSources, type CreateSource } from './sourceDiagnostics';
 import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, sessionRoot, type SessionFileMap, type SessionState } from './session';
 
 /**
@@ -197,8 +197,8 @@ export default function neoSyringeTransformer(
 
 /**
  * The program the compiler is given: the one that reports the errors of NeoSyringe, the one it came with when no file is
- * rewritten, else the one that reads the transformed texts, whose errors are those of the source. The first two read the
- * places an earlier build cached on a source text too.
+ * rewritten, else the one that reads the transformed texts, whose errors are those of the source. The first two read and
+ * cache places on the source texts too (`cacheSourcePlaces`): a later build may rewrite a file those places are in.
  */
 function compiledProgram(
   given: { program: ts.Program; compilerOptions: ts.CompilerOptions; host: ts.CompilerHost | undefined },
@@ -212,7 +212,7 @@ function compiledProgram(
   const { diagnostics, transformedSources, sessionMaps } = made;
   if (diagnostics.length > 0 || transformedSources.size === 0) {
     const kept = diagnostics.length > 0 ? withNeoDiagnostics(given.program, given.compilerOptions, diagnostics) : given.program;
-    readCachedPlaces(kept);
+    cacheSourcePlaces(kept);
     return kept;
   }
   const rewritten = programWithTransformedTexts(given, tsInstance, transformedSources, sessionMaps);
