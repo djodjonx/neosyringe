@@ -1,5 +1,42 @@
 # @djodjonx/neosyringe-cli
 
+## [0.9.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.8.0...neosyringe-cli-v0.9.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-66] read the partials of a container at every depth (#629, #628)
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579))
+* **core:** [MG-63] resolve through the factory context, list the token in dependencies and, when another container registers it, make that container the parent with useContainer.
+* **core:** [MG-62] import the class as a value, and export it as a value when a module gives it as a type only.
+* **core:** [MG-61] refuse resolveAll of a token registered without multi
+
+### Bug Fixes
+
+* **cli:** ask the deno of the PATH and read deno.lock in doctor ([#594](https://github.com/djodjonx/neosyringe/issues/594)) ([4b1adf2](https://github.com/djodjonx/neosyringe/commit/4b1adf2b43078447a0b1f3947706830aafc13da0))
+* **cli:** keep the Node report of doctor with a node_modules above the deno.json ([#594](https://github.com/djodjonx/neosyringe/issues/594)) ([42ddc1c](https://github.com/djodjonx/neosyringe/commit/42ddc1c36277e187b447812a4da1b793b1095944))
+* **cli:** take a folder as project and refuse a lone manifest option ([#595](https://github.com/djodjonx/neosyringe/issues/595)) ([d3500e3](https://github.com/djodjonx/neosyringe/commit/d3500e3e6626b5dbef9ab2289307c371e7a99dcc))
+* **core:** [MG-61] refuse resolveAll of a token registered without multi ([2d7e690](https://github.com/djodjonx/neosyringe/commit/2d7e690143f4f0474fc9d479778d38333878c2be))
+* **core:** [MG-62] refuse a class imported as a type only at its registration ([866800a](https://github.com/djodjonx/neosyringe/commit/866800aadedff56b1dfa5fe9c817e0724e1e3446))
+* **core:** [MG-63] refuse resolve on an imported container in a factory ([0b4df49](https://github.com/djodjonx/neosyringe/commit/0b4df49dd2502031df5c6b11ca54ebc4af6fd5c3))
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter ([783f780](https://github.com/djodjonx/neosyringe/commit/783f780802e981a251220a154301baf7f517f56b))
+* **core:** [MG-66] read the partials of a container at every depth ([#629](https://github.com/djodjonx/neosyringe/issues/629), [#628](https://github.com/djodjonx/neosyringe/issues/628)) ([5fdc081](https://github.com/djodjonx/neosyringe/commit/5fdc0812173bf17d90d11d2ba15660d0b8a52d29))
+* **core:** a mock set or cleared on a parent reaches its children ([74e5f34](https://github.com/djodjonx/neosyringe/commit/74e5f342a2d878aec141537f2dd823f5e9633766))
+* **core:** carry the marks of generated text beside the edits of a plan ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([2db43b7](https://github.com/djodjonx/neosyringe/commit/2db43b790ad99ebf5ecefab7e258defe7d399ccf))
+* **core:** the fix of a useValue list read says to register a factory ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([42e0dda](https://github.com/djodjonx/neosyringe/commit/42e0dda3ae1fb6b5c5686d287c8f026059a3744d))
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579)) ([a128c72](https://github.com/djodjonx/neosyringe/commit/a128c721ba4c0f2a94f93c37f51ed07114440792))
+* **unplugin:** a type error of a rewritten file is given at its source ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([797f0bc](https://github.com/djodjonx/neosyringe/commit/797f0bcced6e2be7b3879f167e7e64448b58e050))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.4.0
+    * @djodjonx/neosyringe-plugin bumped to 0.11.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.3
+
 ## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.7.0...neosyringe-cli-v0.8.0) (2026-12-28)
 
 

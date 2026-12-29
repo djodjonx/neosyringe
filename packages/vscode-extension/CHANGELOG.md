@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.2](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.5.1...neosyringe-vscode-v0.5.2) (2026-12-29)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.4.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.3
+
 ## [0.5.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-vscode-v0.5.0...neosyringe-vscode-v0.5.1) (2026-12-28)
 
 
