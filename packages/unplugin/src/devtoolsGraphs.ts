@@ -134,8 +134,8 @@ function planned(host: PluginHost, project: ResolvedProject, view: ProgramView, 
           thrown = { error };
           throw error;
         });
-        // A plan writes into the graphs it gets.
-        return graphs.map(cloneGraph);
+        // A plan writes into the graphs it gets, and reads those of its file alone: a copy of each for each file is quadratic.
+        return graphs.filter((graph) => graph.sourceFileName === file).map(cloneGraph);
       }));
     }, (error) => {
       failures.push(failureOf(error, file));
