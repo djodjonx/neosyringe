@@ -306,6 +306,38 @@ describe('a token call over a broken import', () => {
   }, TIMEOUT);
 });
 
+describe('a registration that writes a name that is only a type', () => {
+  it('A1 a declared or imported type keeps its message', () => {
+    const app = [
+      "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';",
+      "import { INamed } from './i.js';",
+      "import type { ITyped } from './i.js';",
+      'interface ILog {}',
+      'class Impl implements ILog {}',
+      'const settings = {};',
+      "export const a = defineBuilderConfig({ name: 'A', injections: [{ token: ILog }] });",
+      "export const b = defineBuilderConfig({ name: 'B', injections: [{ token: INamed }] });",
+      "export const c = defineBuilderConfig({ name: 'C', injections: [{ token: ITyped, provider: Impl }] });",
+      "export const d = defineBuilderConfig({ name: 'D', injections: [{ token: useInterface<ILog>(), provider: ILog }] });",
+      "export const e = defineBuilderConfig({ name: 'E', injections: [{ token: useInterface<settings>() }] });",
+      "export const f = defineBuilderConfig({ name: 'F', injections: [{ token: Nope }] });",
+      '',
+    ].join('\n');
+    const root = writeProject({ 'src/i.ts': 'export interface INamed {}\nexport interface ITyped {}\n', 'src/app.ts': app });
+    const anonymous = 'NEO_TOKEN_UNSUPPORTED: anonymous-object';
+
+    expectOnBoth(root, [
+      anonymous,
+      anonymous,
+      anonymous,
+      'NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; this expression is not read.',
+      'NEO_TOKEN_UNSUPPORTED: any',
+      // A name that nothing declares still says so, on both.
+      unresolvedNameAt('src/app.ts', app, 'Nope', app.indexOf('Nope'), 'The name is not declared or imported here.'),
+    ]);
+  }, TIMEOUT);
+});
+
 describe('the errors page', () => {
   it('A7 errors page', () => {
     const app = source("import type { Zzz } from './k.js';", 'export const T = useInterface<Zzz>();');
@@ -319,6 +351,8 @@ describe('the errors page', () => {
 
     // The message as it is printed for a missing name, its place and its name replaced by the placeholders.
     const printed = error!.message.replace('"Zzz"', '"<name>"').replace('src/app.ts:2:15', '<file>:<line>:<column>');
-    expect(entry).toContain(printed.slice(0, printed.indexOf('<column>.') + '<column>.'.length));
+    const line = `${printed.slice(0, printed.indexOf('<column>.') + '<column>.'.length)} <reason of the compiler>`;
+    // The paragraph on token calls with its block: the block of another reason prints the same start of the line.
+    expect(entry).toContain(`over such an import or over a name its module does not export:\n\n\`\`\`text\n${line}\n\`\`\``);
   }, TIMEOUT);
 });

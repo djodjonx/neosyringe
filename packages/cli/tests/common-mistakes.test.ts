@@ -12,7 +12,7 @@ import {
   unexportedName,
   type Mistake,
 } from '../../core/tests/helpers/commonMistakes';
-import { removeProjects, writeProject } from '../../core/tests/helpers/unresolvedProject';
+import { containerFile, removeProjects, writeProject } from '../../core/tests/helpers/unresolvedProject';
 
 // Acceptance lines of #588 through `neosyringe --json`. Needs `pnpm build`.
 
@@ -57,6 +57,26 @@ describe('the common mistakes on the command line', () => {
 
     expect(before.errors.map((error) => error.hint)).toEqual(undeclared().errors.map((error) => error.fix));
     expect(after).toEqual({ status: 0, errors: [] });
+  }, 60_000);
+
+  it('A1 a declared interface keeps the fix of its type', () => {
+    const container = containerFile(
+      ['interface ILog {}', 'class Impl implements ILog {}'],
+      ['{ token: ILog }'],
+    ) + containerFile(['interface IFoo {}'], ['{ token: useInterface<IFoo>(), provider: IFoo }'], 'Other').split('\n').slice(1).join('\n');
+
+    const ran = check({ 'src/container.ts': container });
+
+    expect(ran.errors.map((error) => [error.message, error.hint]).sort()).toEqual([
+      [
+        'NEO_CONFIG_UNSUPPORTED: provider must be a class name or a namespace member; this expression is not read.',
+        'Rewrite this option in the form the message above accepts: the build reads only forms it can resolve without running your code.',
+      ],
+      [
+        'NEO_TOKEN_UNSUPPORTED: anonymous-object',
+        'Use a token the build can identify (an exported class, useInterface<T>() or useProperty()), and check that its import resolves.',
+      ],
+    ]);
   }, 60_000);
 
   it('A2 check', () => {
