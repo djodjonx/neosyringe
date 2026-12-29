@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as ts from 'typescript';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -302,5 +303,22 @@ describe('a token call over a broken import', () => {
       expect(addedRequests(20, run), run.name).toEqual(one);
       expect(Object.values(one).reduce((total, count) => total + count, 0), run.name).toBeLessThanOrEqual(4);
     }
+  }, TIMEOUT);
+});
+
+describe('the errors page', () => {
+  it('A7 errors page', () => {
+    const app = source("import type { Zzz } from './k.js';", 'export const T = useInterface<Zzz>();');
+    const root = writeProject(sources({ k: K, app }));
+    const view = createClassicBinding(ts).openView(createClassicBinding(ts).resolveProject({ cwd: root }));
+    opened.push(view);
+    const [error] = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors();
+    const page = readFileSync(new URL('../../../../docs/api/errors.md', import.meta.url), 'utf8');
+    const start = page.indexOf('\n## NEO_TOKEN_UNSUPPORTED');
+    const entry = page.slice(start, page.indexOf('\n## ', start + 1));
+
+    // The message as it is printed for a missing name, its place and its name replaced by the placeholders.
+    const printed = error!.message.replace('"Zzz"', '"<name>"').replace('src/app.ts:2:15', '<file>:<line>:<column>');
+    expect(entry).toContain(printed.slice(0, printed.indexOf('<column>.') + '<column>.'.length));
   }, TIMEOUT);
 });
