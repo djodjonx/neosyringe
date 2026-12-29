@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
 import { analysisCounters } from '@djodjonx/neosyringe-core/testing';
 import { createServer, type ViteDevServer } from 'vite';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The devtools module imports @djodjonx/neosyringe-ui from dist. Follow src so the page needs no fresh UI build.
 vi.mock('@djodjonx/neosyringe-ui', () => import('../../ui/src/index'));
@@ -49,6 +49,23 @@ function folder(files: Readonly<Record<string, string>>): { root: string; write:
   return { root, write };
 }
 
+/** macOS and Windows can hold a tree with one handle or a folder at a time, as Linux does: there both ways are run. */
+const PATHS: [string, boolean][] = process.platform === 'linux'
+  ? [['a folder at a time', false]]
+  : [['a tree at a time', true], ['a folder at a time', false]];
+
+/** The way the next dev server watches a tree; the platform's own when a test does not say. */
+let wholeTrees: boolean | undefined;
+
+/** Says it to the devtools: the dev server is what they read it from. It comes before the plugin. */
+const watching = (whole: boolean) => ({
+  name: 'test:watching',
+  enforce: 'pre' as const,
+  configureServer: (server: object) => {
+    Object.assign(server, { neoSyringeWatchesTrees: whole });
+  },
+});
+
 /** A real Vite dev server over `root` with the devtools on, behind an HTTP server: its origin. */
 async function serve(root: string): Promise<{ origin: string; vite: ViteDevServer }> {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -61,7 +78,7 @@ async function serve(root: string): Promise<{ origin: string; vite: ViteDevServe
       appType: 'custom',
       server: { middlewareMode: true, ws: false },
       optimizeDeps: { noDiscovery: true },
-      plugins: [neoSyringePlugin.vite({ devtools: true })],
+      plugins: [...(wholeTrees === undefined ? [] : [watching(wholeTrees)]), neoSyringePlugin.vite({ devtools: true })],
     });
   } finally {
     log.mockRestore();
@@ -131,86 +148,95 @@ function twoFolders(): { root: string; write: (name: string, text: string) => st
 }
 
 describe('the devtools of a live dev server', () => {
-  it('an open page is sent each change, outside the root too, and nothing after it left', async () => {
-    const { root, write } = twoFolders();
-    const { origin, vite } = await serve(root);
-    const idle = vite.watcher.listenerCount('change');
-    const page = await follow(origin);
-    expect(names(await page.next())).toEqual(['first', 'kept']);
-
-    // The first save may be read by the follow-up of the connection: only the watcher can report the second.
-    write('../shared/kept.ts', container('renamed', 'Two'));
-    expect(names(await page.next())).toEqual(['first', 'renamed']);
-    let sent: Sent | undefined;
-    const received = page.next().then((state) => {
-      sent = state;
-    }, () => {});
-    await vi.waitFor(() => {
-      if (sent === undefined) write('../shared/kept.ts', container('again', 'Two'));
-      expect(names(sent)).toEqual(['again', 'first']);
-    }, { timeout: 10_000, interval: 500 });
-    await received;
-    await page.leave();
-    await vi.waitFor(() => expect(vite.watcher.listenerCount('change')).toBe(idle), { timeout: 10_000 });
-  }, 30_000);
-
-  it('a closed server ends the stream and tells the page to stop', async () => {
-    const { root } = twoFolders();
-    const { origin, vite } = await serve(root);
-    const page = await follow(origin);
-    await page.next();
-
-    await vite.close();
-
-    let ended = false;
-    void (async () => {
-      while ((await page.next()) !== undefined);
-      ended = true;
-    })().catch(() => {});
-    await vi.waitFor(() => expect(ended).toBe(true), { timeout: 10_000 });
-    expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
-  }, 30_000);
-
-  it('a project above the root is read with what its transforms refuse, and followed', async () => {
-    const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
-    const call = "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface<{ a: string }>();\n";
-    const { root, write } = folder({
-      // Read as TypeScript reads it: comments, trailing commas, and a base named without its extension.
-      'tsconfig.json': '// the whole repository\n{ "extends": "./base", "include": ["**/*.ts", "**/*.mts", "gone/*.ts",], "exclude": ["**/generated"], }',
-      'lib/generated/made.ts': container('made', 'Made'),
-      'base.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }),
-      'app/first.ts': container('first', 'One'),
-      'lib/call.ts': call,
-      'lib/other.mts': container('other', 'Two'),
+  describe.each(PATHS)('outside the root, %s', (_, whole) => {
+    beforeEach(() => {
+      wholeTrees = whole;
     });
-    const { origin } = await serve(`${root}/app`);
-    const page = await follow(origin);
-
-    const first = await page.next();
-
-    expect(first?.errors.map((error) => error.message.split(':')[0]).sort()).toEqual(['NEO_TOKEN_UNSUPPORTED', '[NeoSyringe] .mts is not supported. Supported extensions']);
-    const next = awaited(page);
-    write('lib/new/added.ts', container('added', 'Three'));
-    await vi.waitFor(() => expect(names(next())).toEqual(['added', 'first', 'other']), { timeout: 20_000 });
-    await page.leave();
-  }, 30_000);
-
-  it('a configuration without its base is followed until the base is there', async () => {
-    const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
-    const { root, write } = folder({
-      'app/tsconfig.json': JSON.stringify({ extends: '../base.json', include: ['*.ts'] }),
-      'app/first.ts': container('first', 'One'),
+    afterEach(() => {
+      wholeTrees = undefined;
     });
-    const { origin } = await serve(`${root}/app`);
-    const page = await follow(origin);
-    expect((await page.next())?.errors.map((error) => error.message)).toEqual([expect.stringContaining("'../base.json'")]);
 
-    const next = awaited(page);
-    write('base.json', JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }));
+    it('an open page is sent each change, outside the root too, and nothing after it left', async () => {
+      const { root, write } = twoFolders();
+      const { origin, vite } = await serve(root);
+      const idle = vite.watcher.listenerCount('change');
+      const page = await follow(origin);
+      expect(names(await page.next())).toEqual(['first', 'kept']);
 
-    await vi.waitFor(() => expect([names(next()), next()?.errors]).toEqual([['first'], []]), { timeout: 20_000 });
-    await page.leave();
-  }, 30_000);
+      // The first save may be read by the follow-up of the connection: only the watcher can report the second.
+      write('../shared/kept.ts', container('renamed', 'Two'));
+      expect(names(await page.next())).toEqual(['first', 'renamed']);
+      let sent: Sent | undefined;
+      const received = page.next().then((state) => {
+        sent = state;
+      }, () => {});
+      await vi.waitFor(() => {
+        if (sent === undefined) write('../shared/kept.ts', container('again', 'Two'));
+        expect(names(sent)).toEqual(['again', 'first']);
+      }, { timeout: 10_000, interval: 500 });
+      await received;
+      await page.leave();
+      await vi.waitFor(() => expect(vite.watcher.listenerCount('change')).toBe(idle), { timeout: 10_000 });
+    }, 30_000);
+
+    it('a closed server ends the stream and tells the page to stop', async () => {
+      const { root } = twoFolders();
+      const { origin, vite } = await serve(root);
+      const page = await follow(origin);
+      await page.next();
+
+      await vite.close();
+
+      let ended = false;
+      void (async () => {
+        while ((await page.next()) !== undefined);
+        ended = true;
+      })().catch(() => {});
+      await vi.waitFor(() => expect(ended).toBe(true), { timeout: 10_000 });
+      expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
+    }, 30_000);
+
+    it('a project above the root is read with what its transforms refuse, and followed', async () => {
+      const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+      const call = "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface<{ a: string }>();\n";
+      const { root, write } = folder({
+        // Read as TypeScript reads it: comments, trailing commas, and a base named without its extension.
+        'tsconfig.json': '// the whole repository\n{ "extends": "./base", "include": ["**/*.ts", "**/*.mts", "gone/*.ts",], "exclude": ["**/generated"], }',
+        'lib/generated/made.ts': container('made', 'Made'),
+        'base.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }),
+        'app/first.ts': container('first', 'One'),
+        'lib/call.ts': call,
+        'lib/other.mts': container('other', 'Two'),
+      });
+      const { origin } = await serve(`${root}/app`);
+      const page = await follow(origin);
+
+      const first = await page.next();
+
+      expect(first?.errors.map((error) => error.message.split(':')[0]).sort()).toEqual(['NEO_TOKEN_UNSUPPORTED', '[NeoSyringe] .mts is not supported. Supported extensions']);
+      const next = awaited(page);
+      write('lib/new/added.ts', container('added', 'Three'));
+      await vi.waitFor(() => expect(names(next())).toEqual(['added', 'first', 'other']), { timeout: 20_000 });
+      await page.leave();
+    }, 30_000);
+
+    it('a configuration without its base is followed until the base is there', async () => {
+      const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+      const { root, write } = folder({
+        'app/tsconfig.json': JSON.stringify({ extends: '../base.json', include: ['*.ts'] }),
+        'app/first.ts': container('first', 'One'),
+      });
+      const { origin } = await serve(`${root}/app`);
+      const page = await follow(origin);
+      expect((await page.next())?.errors.map((error) => error.message)).toEqual([expect.stringContaining("'../base.json'")]);
+
+      const next = awaited(page);
+      write('base.json', JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }));
+
+      await vi.waitFor(() => expect([names(next()), next()?.errors]).toEqual([['first'], []]), { timeout: 20_000 });
+      await page.leave();
+    }, 30_000);
+  });
 
   /** A project of `count` containers, each the child of the one it imports, and `more` beside them. */
   function chained(count: number, more: Readonly<Record<string, string>> = {}): string {
