@@ -16,7 +16,8 @@ vi.mock('typescript', async (importOriginal) => {
     ...actual,
     findConfigFile: vi.fn().mockReturnValue('/project/tsconfig.json'),
     readConfigFile: vi.fn().mockReturnValue({ config: {} }),
-    parseJsonConfigFileContent: vi.fn().mockReturnValue({ options: {}, fileNames: [], errors: [] }),
+    // No test of this file reads a type of the lib: parsing it was most of the cost of a program.
+    parseJsonConfigFileContent: vi.fn().mockReturnValue({ options: { noLib: true, types: [] }, fileNames: [], errors: [] }),
   };
 });
 
