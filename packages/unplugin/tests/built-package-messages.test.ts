@@ -1,12 +1,18 @@
+import { mkdirSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { HashUtils } from '@djodjonx/neosyringe-core/testing';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { afterEach, describe, expect, it } from 'vitest';
+import * as esbuild from 'esbuild';
+import { neoSyringePlugin } from '../src/index';
 import { answerOf, monorepo, workspace, type Package } from './helpers/check-and-run';
+import { repoRoot } from './helpers/session-harness';
 
 /** What a build says of a built package, and of a script it does not compile. Needs `pnpm build` (core and neosyringe). */
 
 const SLOW = 60_000;
+/** Read once, from the folder of the run: a build leaves the process in the project it built. */
+const REPO = repoRoot();
 const BUILT = 'built packages share no partial: register its classes in the application, or export TypeScript source in a workspace';
 
 afterEach(async () => {
@@ -51,6 +57,27 @@ function raw(file: string): Package {
 
 async function said(main: string, packages: Record<string, Package>, files: Record<string, string> = {}): Promise<string> {
   return String(await answerOf(monorepo({ 'src/main.ts': main, ...files }, packages), 'esbuild'));
+}
+
+/** A build started from a monorepo root that has a name, with the `project` option. */
+async function fromRoot(project: string, tsconfig: Record<string, unknown>): Promise<string> {
+  const root = workspace.tempDir('neosyringe-root-build-');
+  workspace.writeFiles(root, {
+    'package.json': JSON.stringify({ name: 'mono', private: true }),
+    [project]: JSON.stringify(tsconfig),
+    'packages/app/package.json': JSON.stringify({ name: '@acme/app', private: true, type: 'module' }),
+    'packages/app/src/main.ts': "import { token } from './helper.js';\nexport const answer = token;\n",
+    'packages/app/src/helper.js': "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface();\n",
+  });
+  mkdirSync(path.join(root, 'node_modules/@djodjonx'), { recursive: true });
+  symlinkSync(path.join(REPO, 'packages/neosyringe'), path.join(root, 'node_modules/@djodjonx/neosyringe'), 'junction');
+  workspace.chdir(root);
+  try {
+    await esbuild.build({ entryPoints: [path.join(root, 'packages/app/src/main.ts')], bundle: true, write: false, format: 'esm', logLevel: 'silent', plugins: [neoSyringePlugin.esbuild({ project })] });
+    return 'built';
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 describe('a build on a built package', { timeout: SLOW }, () => {
@@ -105,6 +132,15 @@ export const answer = [first, second];
     expect(own).toContain('src/helper.js');
     expect(own).toContain('Supported extensions: .ts, .tsx.');
     expect(own).not.toContain('transformer');
+
+    // The package of the project is the one of its tsconfig, not the one of the folder the build starts in. A tsconfig of the
+    // root that lists the files of a package makes that package one of the project too.
+    const compilerOptions = { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, skipLibCheck: true, types: [] };
+    for (const [project, include] of [['packages/app/tsconfig.json', ['src']], ['tsconfig.json', ['packages/*/src']]] as const) {
+      const message = await fromRoot(project, { compilerOptions, include });
+      expect(message).toContain('packages/app/src/helper.js. Supported extensions: .ts, .tsx.');
+      expect(message).not.toContain('transformer');
+    }
 
     for (const file of ['index.mts', 'index.cts']) {
       const message = await said("import { token } from '@acme/raw';\nexport const answer = token;\n", { '@acme/raw': raw(file) });

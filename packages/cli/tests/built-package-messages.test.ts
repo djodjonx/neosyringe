@@ -113,6 +113,28 @@ export const container = defineBuilderConfig({ extends: [ownPartial] });
     expect(own.out).not.toContain('built packages');
   });
 
+  it('A2 own dts under a root tsconfig', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'neosyringe-built-cli-root-')));
+    scratch.push(root);
+    write(root, {
+      'package.json': JSON.stringify({ name: 'mono', private: true, version: '0.0.0' }),
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noEmit: true, skipLibCheck: true, types: [] },
+        include: ['packages/*/src'],
+      }),
+      'packages/app/package.json': JSON.stringify({ name: '@acme/app', version: '1.0.0', type: 'module' }),
+      'packages/app/src/own.d.ts': 'export declare const ownPartial: { injections: never[] };\n',
+      'packages/app/src/main.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { ownPartial } from './own';
+export const container = defineBuilderConfig({ extends: [ownPartial] });
+`,
+    });
+    link(path.join(repoRoot, 'packages/neosyringe'), path.join(root, 'node_modules/@djodjonx/neosyringe'));
+    const ran = check(root);
+    expect(ran.out).toContain('an extends element must be written inline in defineBuilderConfig');
+    expect(ran.out).not.toContain('built packages');
+  });
+
   it('A3 cli', () => {
     const ran = check(project(`import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
 import { UserToken, type User } from '@acme/unit';
