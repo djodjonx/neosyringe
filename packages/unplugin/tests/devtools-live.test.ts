@@ -277,6 +277,16 @@ describe('the devtools of a live dev server', () => {
     expect(await collected(chained(8, { 'bad.ts': noGraph }))).toEqual({ containers: EIGHT, errors: ['bad.ts'], collections: 2 });
   });
 
+  it('a file its transform refuses outright, with a container the analysis cannot read, is its error beside the others', async () => {
+    const both = "import * as neo from '@djodjonx/neosyringe';\nimport { defineBuilderConfig } from '@djodjonx/neosyringe';\n"
+      + 'export class Held {}\ndeclare const key: \'useInterface\';\nexport const token = neo[key]();\n'
+      + 'export function build() { return defineBuilderConfig({ injections: [{ token: Held }] }); }\n';
+
+    const { containers, errors } = await collected(chained(3, { 'bad.ts': both }));
+
+    expect({ containers, errors: [...new Set(errors)] }).toEqual({ containers: ['c0', 'c1', 'c2'], errors: ['bad.ts'] });
+  });
+
   it('a failure that names no file: each file is read with what it imports', async () => {
     // The analyzer is a dependency: no source makes it throw without a place today.
     const thrown = vi.spyOn(Analyzer.prototype, 'extractAll').mockImplementationOnce(() => {
