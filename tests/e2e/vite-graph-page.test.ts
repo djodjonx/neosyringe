@@ -747,6 +747,47 @@ describe('the graph page of the Vite dev server', () => {
     await vi.waitFor(() => expect(watches()).toBeLessThanOrEqual(idle), WAIT);
   }, SLOW);
 
+  it('a large tree above the root', async () => {
+    const FOLDERS = 1200;
+    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
+    for (let n = 0; n < FOLDERS; n += 1) mkdirSync(path.join(at.base, 'many', String(n)), { recursive: true });
+    const server = await serve(at);
+    const idle = watches();
+    const page = await openPage(server);
+    await followed(server);
+    // macOS and Windows watch a tree with one handle. Linux takes one per folder.
+    expect(watches() - idle).toBeLessThanOrEqual(process.platform === 'linux' ? FOLDERS + 10 : 5);
+
+    at.write('../many/700/x.ts', container('x', 'Two'));
+
+    await showsTabs(page, ['first', 'x']);
+    page.close();
+    await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
+  }, SLOW);
+
+  it('a save in an excluded folder analyses nothing', async () => {
+    const whole = JSON.parse(tsconfig(['**/*.ts'])) as object;
+    const at = project({
+      '../tsconfig.json': JSON.stringify({ ...whole, exclude: ['generated', '**/*.skip.ts'] }),
+      '../generated/deep/old.ts': 'export const old = 1;\n',
+      '../lib/kept.ts': container('kept', 'One'),
+    });
+    at.remove('tsconfig.json');
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.tabs()).toEqual(['kept']);
+    await followed(server);
+    const before = server.state().analysesBuilt;
+
+    at.write('../generated/deep/new.ts', 'export const made = 1;\n');
+    at.write('../lib/more.skip.ts', 'export const skipped = 1;\n');
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(server.state().analysesBuilt).toBe(before);
+
+    at.write('../lib/other.ts', container('other', 'Two'));
+    await showsTabs(page, ['kept', 'other']);
+  }, SLOW);
+
   it('the docs match', () => {
     const read = (file: string, heading: string): string => {
       const text = readFileSync(path.join(repo, file), 'utf8');

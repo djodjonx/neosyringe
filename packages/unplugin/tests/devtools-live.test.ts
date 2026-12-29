@@ -4,6 +4,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { analysisCounters } from '@djodjonx/neosyringe-core/testing';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -208,6 +209,26 @@ describe('the devtools of a live dev server', () => {
     await vi.waitFor(() => expect([names(next()), next()?.errors]).toEqual([['first'], []]), { timeout: 20_000 });
     await page.leave();
   }, 30_000);
+
+  it('containers that import each other are collected once for a reading', async () => {
+    const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+    const files: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths }, include: ['*.ts'] }),
+      'c0.ts': container('c0', 'S0'),
+    };
+    for (let n = 1; n < 8; n += 1) {
+      files[`c${n}.ts`] = `${IMPORT}import { c${n - 1} } from './c${n - 1}';\nexport class S${n} {}\n`
+        + `export const c${n} = defineBuilderConfig({ useContainer: c${n - 1}, injections: [{ token: S${n} }] });\n`;
+    }
+    const { root } = folder(files);
+    const { origin } = await serve(root);
+    const before = analysisCounters().collections;
+
+    const graphs = (await (await fetch(`${origin}/__neosyringe/data.json`)).json()) as { exportedVariableName?: string }[];
+
+    expect(graphs.map((graph) => graph.exportedVariableName).sort()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']);
+    expect(analysisCounters().collections - before).toBe(1);
+  });
 
   it('a message names a path from the root only at a folder boundary', () => {
     const root = '/work/my projects/app';
