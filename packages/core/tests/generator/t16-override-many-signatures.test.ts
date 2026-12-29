@@ -18,15 +18,16 @@ describe('T16 the generated class has no string token form', () => {
     warmLibCache();
   });
 
-  it('T16-S1 override, overrideMany and resolveMany of a full container take a token, never a string, open and closed, both emitters', () => {
-    for (const cell of CELLS.filter((candidate) => candidate.timing === 'sync')) {
-      for (const testOverrides of [true, false]) {
-        const built = build(sourceFor(cell), { emitter: cell.emitter, testOverrides });
-        const code = built.generated.join('\n');
-        expect(code, `${label(cell)} testOverrides=${String(testOverrides)}`).toContain('public overrideMany<');
-        expect(code.match(STRING_TOKEN_FORM), `${label(cell)} testOverrides=${String(testOverrides)}`).toBeNull();
-      }
-    }
+  const builds = CELLS.filter((candidate) => candidate.timing === 'sync').flatMap((cell) =>
+    [true, false].map((testOverrides) => ({ cell, testOverrides, name: `${label(cell)} testOverrides=${String(testOverrides)}` })),
+  );
+
+  // One build per test: the eight in one test came too close to the time limit.
+  it.each(builds)('T16-S1 override, overrideMany and resolveMany of a full container take a token, never a string, open and closed, both emitters: $name', ({ cell, testOverrides, name }) => {
+    const built = build(sourceFor(cell), { emitter: cell.emitter, testOverrides });
+    const code = built.generated.join('\n');
+    expect(code, name).toContain('public overrideMany<');
+    expect(code.match(STRING_TOKEN_FORM), name).toBeNull();
   });
 
   it('T16-S2 the context of a factory lists tokens with no string form', () => {

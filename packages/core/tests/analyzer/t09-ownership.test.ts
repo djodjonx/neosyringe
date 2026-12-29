@@ -4,11 +4,13 @@ import { Analyzer } from '../../src/analyzer/index';
 import { analysisContext } from '../helpers/analysisContext';
 
 function createProgram(fileName: string, content: string): ts.Program {
-  const host = ts.createCompilerHost({});
+  // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+  const options: ts.CompilerOptions = { lib: ['lib.es5.d.ts'] };
+  const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (name, languageVersion) =>
     name === fileName ? ts.createSourceFile(fileName, content, languageVersion) : original(name, languageVersion);
-  return ts.createProgram([fileName], {}, host);
+  return ts.createProgram([fileName], options, host);
 }
 
 describe('T09 ownership', () => {

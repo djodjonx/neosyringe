@@ -17,7 +17,9 @@ import { analysisContext } from '../helpers/analysisContext';
 describe('useInterface Token Generation', () => {
   const generateCode = (fileContent: string) => {
     const fileName = 'useinterface-test.ts';
-    const compilerHost = ts.createCompilerHost({});
+    // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+    const options: ts.CompilerOptions = { lib: ['lib.es5.d.ts'] };
+    const compilerHost = ts.createCompilerHost(options);
     const originalGetSourceFile = compilerHost.getSourceFile;
 
     compilerHost.getSourceFile = (name, languageVersion) => {
@@ -27,7 +29,7 @@ describe('useInterface Token Generation', () => {
       return originalGetSourceFile(name, languageVersion);
     };
 
-    const program = ts.createProgram([fileName], {}, compilerHost);
+    const program = ts.createProgram([fileName], options, compilerHost);
     const analyzer = new Analyzer(program, analysisContext());
     const graph = analyzer.extract();
 

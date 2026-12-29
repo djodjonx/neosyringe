@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { proseLines } from '../../scripts/docs/prose-words.mjs';
 import { docPages, problemsOf as pageProblems, type Read } from './helpers/sample-names';
 
@@ -101,6 +101,11 @@ const made = (files: Readonly<Record<string, string>>): Read => (file) => files[
 const lines = (...text: string[]): string => text.join('\n');
 
 describe('names of the samples of every page', () => {
+  // The first fence read builds the program of the known names, once for the file: no page pays it.
+  beforeAll(() => {
+    pageProblems('docs/guide/made.md', made({ 'docs/guide/made.md': lines('```ts', 'known;', '```') }));
+  });
+
   it.each(docPages())('each sample name of %s is declared or named for its reader', (page) => {
     expect(pageProblems(page)).toEqual([]);
   });

@@ -317,17 +317,27 @@ describe('G07 doctor command', () => {
     expect(json).toMatchObject({ ok: true, exitCode: 0 });
   });
 
-  it('G07-P7 a static config that never mentions the plugin is a warning; no known config file is unknown', () => {
-    const warned = report(makeProject({ config: { file: 'vite.config.ts', text: 'export default { plugins: [] };\n' } }));
-    const absent = report(makeProject());
+  // One launch of the CLI per test: the three in one test came too close to the time limit.
+  const STATIC_P7 = 'G07-P7 a static config that never mentions the plugin is a warning; no known config file is unknown';
+  const SILENT_CONFIG = { file: 'vite.config.ts', text: 'export default { plugins: [] };\n' };
+
+  it(`${STATIC_P7}: the warning in JSON`, () => {
+    const warned = report(makeProject({ config: SILENT_CONFIG }));
 
     expect(warned.run.status).toBe(0);
     expect(checkOf(warned.json, 'integration').status).toBe('warning');
     expect(checkOf(warned.json, 'integration').remedy).toBeDefined();
+  });
+
+  it(`${STATIC_P7}: no config file`, () => {
+    const absent = report(makeProject());
+
     expect(absent.run.status).toBe(0);
     expect(checkOf(absent.json, 'integration').status).toBe('unknown');
-    expect(doctor(makeProject({ config: { file: 'vite.config.ts', text: 'export default { plugins: [] };\n' } })).stdout)
-      .toMatch(/^warning\s+integration\b/m);
+  });
+
+  it(`${STATIC_P7}: the warning in text`, () => {
+    expect(doctor(makeProject({ config: SILENT_CONFIG })).stdout).toMatch(/^warning\s+integration\b/m);
   });
 
   it('G07-P8 doctor changes nothing, runs no application code and prints no config value, secret or factory source', () => {

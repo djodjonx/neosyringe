@@ -15,11 +15,13 @@ describe('Analyzer — unsupported defineBuilderConfig() shapes', () => {
   const FILE = 'unsupported-shape.ts';
 
   function makeProgram(code: string) {
-    const host = ts.createCompilerHost({});
+    // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+    const options: ts.CompilerOptions = { lib: ['lib.es5.d.ts'] };
+    const host = ts.createCompilerHost(options);
     const orig = host.getSourceFile;
     host.getSourceFile = (name, version) =>
       name === FILE ? ts.createSourceFile(FILE, code, version) : orig(name, version);
-    return ts.createProgram([FILE], {}, host);
+    return ts.createProgram([FILE], options, host);
   }
 
   const BARE_RETURN_CODE = `
