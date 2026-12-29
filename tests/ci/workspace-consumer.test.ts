@@ -279,7 +279,7 @@ describe('B5 workspace consumer', () => {
     expect(incompatible.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
     expect(incompatible.message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version');
     expect(incompatible.message).toContain('@acme/tokens');
-    expect(incompatible.message).toContain(REMEDY);
+    expect(incompatible.message).toContain('keep one installed version of the package');
   }, TEST_TIMEOUT);
 
   it('an unlisted token and an unknown schemaVersion give the explicit boundary reason', () => {

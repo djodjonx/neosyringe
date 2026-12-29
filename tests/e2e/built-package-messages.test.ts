@@ -5,23 +5,22 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { emitTokensManifest } from '../../packages/cli/src/tokensManifest';
-import { neoSyringePlugin } from '../../packages/unplugin/src';
-import { TSContext } from '../../packages/core/src/TSContext';
 
 /** A published token constant from the producer to the run, and two pages of the documentation. Needs `pnpm build`. */
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const tsc = path.join(repoRoot, 'node_modules/typescript/bin/tsc');
-// esbuild is a dependency of the plugin, not of the root.
-const esbuild = createRequire(path.join(repoRoot, 'packages/unplugin/package.json'))('esbuild') as {
+const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
+// The built plugin, and esbuild, which is its dependency and not one of the root.
+const pluginRequire = createRequire(path.join(repoRoot, 'packages/unplugin/package.json'));
+const { neoSyringePlugin } = pluginRequire('./dist/index.cjs') as { neoSyringePlugin: { esbuild(options: { project: string }): object } };
+const esbuild = pluginRequire('esbuild') as {
   build(options: object): Promise<{ outputFiles: { text: string }[] }>;
 };
 const scratch: string[] = [];
 const TIMEOUT = 90_000;
 
 afterEach(() => {
-  TSContext.reset();
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -94,7 +93,8 @@ export const NamedToken = useInterface<Named>();
   const out = compile(root);
   if (out !== '') throw new Error(`tsc failed\n${out}`);
   await bundle(root, 'src/index.ts', 'dist/index.js');
-  emitTokensManifest({ tokensManifest: path.join(root, 'dist/tokens-manifest.json'), contractVersion: 'v1', cwd: root });
+  const listed = spawnSync(process.execPath, [cli, '--tokens-manifest', path.join(root, 'dist/tokens-manifest.json'), '--contract-version', 'v1', '--allow-empty'], { cwd: root, encoding: 'utf8' });
+  if (listed.status !== 0) throw new Error(`neosyringe-check failed\n${listed.stdout}\n${listed.stderr}`);
   return root;
 }
 
