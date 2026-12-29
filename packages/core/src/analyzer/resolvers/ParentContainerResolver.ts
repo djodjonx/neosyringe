@@ -2,6 +2,7 @@ import type { BorrowedRegistration, ClassReference, ConfigGraph, LocatedGraph, D
 import type { DeclaredEntry } from '../shared/plainFacts';
 import type { SymbolRef } from '../../compiler';
 import { exportedRootIds } from '../parsers/ConfigParser';
+import { hasAsyncFactories } from '../../model/asyncFactories';
 import type { CompilerTableWriter } from '../compilerTable';
 
 /**
@@ -153,7 +154,7 @@ export class ParentContainerResolver {
     // Propagate "needs initialize()" up the chain: a child with no async
     // factories of its own still needs to cascade into a parent that has them
     // (directly, or transitively through the parent's own parent).
-    if (this.hasAsyncFactories(parentGraph) || parentGraph.parentHasAsyncInitialize) {
+    if (hasAsyncFactories(parentGraph) || parentGraph.parentHasAsyncInitialize) {
       graph.parentHasAsyncInitialize = true;
     }
 
@@ -217,19 +218,6 @@ export class ParentContainerResolver {
     }
     if (borrowed.length === 0) return;
     graph.borrowedRegistrations = [...(graph.borrowedRegistrations ?? []), ...borrowed];
-  }
-
-  /** Minimal local check — avoids a reverse dependency on the generator package. */
-  private hasAsyncFactories(graph: LocatedGraph): boolean {
-    for (const node of graph.nodes.values()) {
-      if (node.service.isAsync) return true;
-    }
-    if (graph.multiNodes) {
-      for (const nodes of graph.multiNodes.values()) {
-        if (nodes.some((node) => node.service.isAsync)) return true;
-      }
-    }
-    return false;
   }
 
   /**

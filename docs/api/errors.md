@@ -13,7 +13,7 @@ Most examples are fragments of an application. Several of them use these names:
 - `Plugin` is a token registered with `multi: true`.
 - `fake` and `fakeClock` are replacement objects that a test gives to `override`.
 
-NEO_IMPORT_UNRESOLVED is not emitted by any package at this revision. Do not wait for it.
+NEO_IMPORT_UNRESOLVED is a reserved code: no release raises it. Do not wait for it.
 
 **Reported at build time:** [`NEO_CONFIG_UNSUPPORTED`](#neo-config-unsupported), [`NEO_FACTORY_DEPENDENCIES_REQUIRED`](#neo-factory-dependencies-required), [`NEO_ASYNC_TRANSIENT`](#neo-async-transient), [`NEO_DISPOSABLE_TRANSIENT_CAPTURED`](#neo-disposable-transient-captured), [`NEO_DUPLICATE_PROVIDER`](#neo-duplicate-provider), [`NEO_MISSING_PROVIDER`](#neo-missing-provider), [`NEO_CYCLE`](#neo-cycle), [`NEO_UNKNOWN_CONTAINER`](#neo-unknown-container), [`NEO_MULTI_REQUIRES_RESOLVE_ALL`](#neo-multi-requires-resolve-all), [`NEO_ROOT_NOT_EXPORTED`](#neo-root-not-exported), [`NEO_CLOSED_REQUIRES_STRICT`](#neo-closed-requires-strict), [`NEO_UNDECLARED_FACTORY_DEP`](#neo-undeclared-factory-dep), [`NEO_TOKEN_UNSUPPORTED`](#neo-token-unsupported), [`NEO_TOKEN_COLLISION`](#neo-token-collision), [`NEO_TOKEN_BOUNDARY_UNSUPPORTED`](#neo-token-boundary-unsupported), [`NEO_PROJECT_REFERENCES_UNSUPPORTED`](#neo-project-references-unsupported), [`NEO_TYPESCRIPT_UNSUPPORTED`](#neo-typescript-unsupported), [`NEO_BUNDLER_UNSUPPORTED`](#neo-bundler-unsupported).
 

@@ -326,7 +326,7 @@ The counters belong to the container and its scopes together. They move whether 
 - A container with a `useContainer` parent reports its own operations only. The parent reports through its own `observe()`.
 - The disposals of the rollback of a failed initialization are observed with the id of the registration they close. A disposer that is looked up and refused (`NEO_*` protocol `TypeError`) is part of the failure the disposal reports, not an event of its own.
 - A sync container has no initialization to observe: its first construct is the first `construct` event.
-- The reference emitter writes the full surface for every profile, as it always did; only the optimized emitter, the default, gives the minimal profile its smaller surface.
+- A plugin build always gives the `minimal` profile its smaller surface. `emitter: 'reference'` is set on the `Generator` of `@djodjonx/neosyringe-core/generator` only, and it writes the full surface for every profile.
 
 ### Who sees what
 

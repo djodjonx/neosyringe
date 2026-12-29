@@ -7,9 +7,10 @@ import { DuplicateRegistrationError, TypeMismatchError } from '../model/registra
 import { topologicalSort } from './TopologicalSorter';
 import { generateFactories, generateMultiFactories, readsParentConstructorArg } from './FactoryEmitter';
 import type { EmitContext, GetImport } from './emitContext';
+import { hasAsyncFactories } from '../model/asyncFactories';
 import { generateAliasMembers, generateResolveCases, transientTokenTest, generateResolveAllMethod, generateMultiResolveGuard, buildAsyncResolveGuard, containerHasParent, ctorArgReadMethod, legacyParentInterface, manyEntryGuard, parentOpenCheck, resolveListenerOverload, singleOverload } from './ResolveEmitter';
 import { emitManyAliases, emitOverrideAliases, emitResolveMany, type ManyNames } from './manyEmitter';
-import { hasAsyncFactories, generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
+import { generateInitializeMethod, generateSyncInitializeMethod, generateEagerSyncInitialize, generateScopeMethod, asyncDisposalTypes, asyncDisposalBase, pureInstalledNew, installedCacheField } from './LifecycleEmitter';
 import { followStatement, generateDestroyMethod, generateOverrideMethods, needsDisposer } from './disposalEmitter';
 import { emitOptimizedContainer } from './DirectEmitter';
 import { DISPATCH_LINEAR_MAX } from './dispatchEmitter';
@@ -459,7 +460,6 @@ export class Generator {
     // Optimized: the reconfiguration state is a test-override feature of the full profile. A full container
     // built without testOverrides, and a minimal container with no parent, writes none of that text.
     // Reference: override() is written for every profile when test overrides are on, so the guards follow that flag.
-    // The reference emitter writes the real override() and the reconfiguration state for every profile when test overrides are on.
     const minimal = this.useOptimizedEmitter() && emitted.runtimeProfile === 'minimal';
     const context = this.emitContext({ graph: emitted, sorted, getImport, getForeignImport, hasAsync, closed, minimal, parents, members, providerTypes, copy });
 

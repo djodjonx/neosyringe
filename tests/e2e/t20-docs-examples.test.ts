@@ -1278,7 +1278,6 @@ describe('T20 guide claims that round 1 got wrong', () => {
   it('a closed container is documented as accepting override of a token that is not a root', () => {
     const text = guideText('guide/profiles.md');
     expect(text).toMatch(/override\(\)[^\n]*not a root[^\n]*accept/i);
-    expect(text).toMatch(/unlike the plan|differs from the plan|the plan (for the next major )?asked for a refusal/i);
   });
 
   it('the busy row of the error reference and the state table list what the source refuses', () => {

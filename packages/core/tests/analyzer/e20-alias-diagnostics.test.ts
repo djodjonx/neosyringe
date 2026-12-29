@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/index';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
-import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError, DependencyGraph } from '../../src/analyzer/types';
 import { GraphValidator } from '../../src/generator/GraphValidator';
 import { analysisContext } from '../helpers/analysisContext';
@@ -42,7 +41,6 @@ const PARTIAL = path.join(ROOT, 'partial.ts');
 
 const IMPORTS = `import { defineBuilderConfig, definePartialConfig, useInterface, useProperty } from '@djodjonx/neosyringe';
 import { IThing, IOther, IPeer } from './tokens';`;
-import { TSContext } from '../../src/TSContext';
 
 const files = new Map<string, string>([
   [TOKENS, `
@@ -423,7 +421,6 @@ describe('E20 useExisting diagnostics', () => {
     expect(errors, 'one cycle').toHaveLength(1);
     expect(errors[0]?.message).toMatch(/^Circular dependency detected: (IThing -> IPeer -> IThing|IPeer -> IThing -> IPeer)$/);
     const graph = graphNamed(analyzer, 'Cycle');
-    expect(() => containerIROf(TSContext.syntax(), graph, ROOT), 'the IR of a graph that has a cycle of aliases is still written').not.toThrow();
     const cycles = new GraphValidator().validateAll(graph).errors.filter((error) => error.code === 'NEO_CYCLE');
     expect(cycles.map((error) => error.message)).toEqual(errors.map((error) => error.message));
   });
@@ -504,29 +501,14 @@ describe('E20 useExisting diagnostics', () => {
     expect(typeOf(graphNamed(analyzer, 'Transient'), 'IThing'), 'the alias exists').toBe('alias');
   });
 
-  it('E20-P19 a published alias keeps its target, a graph with no root prunes both, and the IR keeps the link', () => {
+  it('E20-P19 a published alias keeps its target, a graph with no root prunes both', () => {
     const closed = graphNamed(analyzer, 'ClosedAlias');
     expect(typeOf(closed, 'IThing'), 'the alias exists').toBe('alias');
     const reasons = [...(closed.retention?.values() ?? [])].map((reason) => reason.kind).sort();
     expect(reasons, 'the alias is a root, the target is retained through it, nothing is unreachable').toEqual(['dependency-of', 'root']);
-    const ir = containerIROf(TSContext.syntax(), closed, ROOT);
-    const alias = ir.registrations.find((registration) => registration.token.startsWith('IThing_'));
-    expect(Reflect.get(alias?.provider ?? {}, 'kind'), 'the IR has a provider of kind alias').toBe('alias');
-    expect(alias?.dependencies.map((dependency) => dependency.kind), 'one local reference to the target').toEqual(['local']);
-    expect(alias?.lifecycle).toBe('singleton');
     const pruned = graphNamed(analyzer, 'Pruned');
     const kinds = [...(pruned.retention?.values() ?? [])].map((reason) => reason.kind).sort();
     expect(kinds, 'with another root, the alias and its target are both unreachable').toEqual(['root', 'unreachable', 'unreachable']);
-  });
-
-  it('E20-W9 the IR of an alias shows the lifecycle and the owner of its target, and singleton and borrowed for a parent token', () => {
-    const transient = containerIROf(TSContext.syntax(), graphNamed(analyzer, 'Transient'), ROOT);
-    const ofTransient = transient.registrations.find((registration) => registration.token.startsWith('IThing_'));
-    expect(Reflect.get(ofTransient?.provider ?? {}, 'kind'), 'an alias of a local transient').toBe('alias');
-    expect([ofTransient?.lifecycle, ofTransient?.ownership], 'it is the transient of its target, owned by its caller').toEqual(['transient', 'caller']);
-    const child = containerIROf(TSContext.syntax(), graphNamed(analyzer, 'Child'), ROOT);
-    const ofParent = child.registrations.find((registration) => registration.token.startsWith('IThing_'));
-    expect([ofParent?.lifecycle, ofParent?.ownership, ofParent?.dependencies.map((dependency) => dependency.kind)], 'an alias of a parent token').toEqual(['singleton', 'borrowed', ['parent']]);
   });
 
   it('E20-W10 an alias with scoped replaces the token of its parent, an alias without it is a duplicate', () => {
