@@ -108,6 +108,8 @@ class ClassicSession implements CompilerSession {
   readonly #sources = new Map<string, Held>();
   /** Resolved project imports per file: the closure the freshness probe walks. */
   readonly #edges = new Map<string, Set<string>>();
+  /** What a resolution names with no edge to it: who imports such a file is not known. */
+  readonly #unfollowed = new Set<string>();
   readonly #dirty = new Set<string>();
   /** package.json and token manifests that carry a `neosyringe` key, with the text read at the last build. */
   readonly #manifests = new Map<string, string | undefined>();
@@ -383,7 +385,10 @@ class ClassicSession implements CompilerSession {
     const followed = this.#keepsLinks ? undefined : realpath;
     const accessed = new Set<string>();
     const oldProgram = this.#environmentDirty ? undefined : this.#program;
-    if (oldProgram === undefined) this.#edges.clear();
+    if (oldProgram === undefined) {
+      this.#edges.clear();
+      this.#unfollowed.clear();
+    }
     host.getCurrentDirectory = () => this.#cwd;
     host.readFile = (file) => this.#overlays.get(this.#key(file)) ?? this.#readDisk(file);
     host.fileExists = (file) => this.#overlays.has(this.#key(file)) || this.#fileExists(path.resolve(this.#cwd, file));
@@ -443,7 +448,7 @@ class ClassicSession implements CompilerSession {
     // A program records the augmentations of a file in a list its declared API leaves out: a file without that list counts.
     const typesEveryFile = (source: ts.SourceFile): boolean =>
       this.#isScript(source) || (source as ts.SourceFile & { moduleAugmentations?: readonly unknown[] }).moduleAugmentations?.length !== 0;
-    return this.#stamps.read({ every: this.#every, keys, edges: this.#edges, typesEveryFile, rebuilt });
+    return this.#stamps.read({ every: this.#every, keys, edges: this.#edges, unfollowed: this.#unfollowed, typesEveryFile, rebuilt });
   }
 
   view(scope?: SessionScope): ProgramView {
@@ -523,6 +528,7 @@ class ClassicSession implements CompilerSession {
     this.#names.clear();
     this.#sources.clear();
     this.#edges.clear();
+    this.#unfollowed.clear();
     this.#dirty.clear();
     this.#changedAt.clear();
     this.#manifests.clear();
@@ -625,12 +631,12 @@ class ClassicSession implements CompilerSession {
     for (const result of results) {
       const resolved = result.resolvedModule;
       if (!resolved) continue;
+      const name = resolved.resolvedFileName;
       // The declarations of a package are not project text. Its TypeScript source is: a workspace package, or a
       // container shared as source, is read and analysed like any file the entry imports.
-      if (resolved.isExternalLibraryImport && resolved.extension !== Extension.Ts && resolved.extension !== Extension.Tsx) continue;
-      const name = resolved.resolvedFileName;
-      if (this.#isDeclarationFile(name) && name.includes('/node_modules/')) continue;
-      edges.add(this.#key(name));
+      const isSource = resolved.extension === Extension.Ts || resolved.extension === Extension.Tsx || (/\.[cm]ts$/.test(name) && !isDeclarationName(name));
+      const skipped = (resolved.isExternalLibraryImport && !isSource) || (this.#isDeclarationFile(name) && name.includes('/node_modules/'));
+      (skipped ? this.#unfollowed : edges).add(this.#key(name));
     }
     this.#edges.set(key, edges);
   }

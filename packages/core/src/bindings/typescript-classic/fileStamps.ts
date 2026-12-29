@@ -7,6 +7,8 @@ export interface ProgramFiles {
   readonly keys: ReadonlyMap<ts.SourceFile, string>;
   /** The keys each file imports. */
   readonly edges: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The keys a file imports with no edge to them: who imports one is not known. */
+  readonly unfollowed: ReadonlySet<string>;
   /** Whether a file can type a file that does not import it: a script, a `declare module 'x'`, a `declare global`. */
   readonly typesEveryFile: (source: ts.SourceFile) => boolean;
   /** The program reuses nothing of the one before: its resolutions may all be others. */
@@ -72,12 +74,15 @@ export class FileStamps {
     return (file) => stamps.get(file as ts.SourceFile) ?? {};
   }
 
-  /** Adds to `changed` what imports it, however far. True when a file that types every file is one of them. */
-  #reach({ every, keys, edges, typesEveryFile }: ProgramFiles, changed: Set<string>): boolean {
+  /**
+   * Adds to `changed` what imports it, however far. True when the answers of any file may differ: one of them types every file, or
+   * is imported with no edge.
+   */
+  #reach({ every, keys, edges, unfollowed, typesEveryFile }: ProgramFiles, changed: Set<string>): boolean {
     const importers = importersOf(edges);
     // A set visits what is added while it is walked.
     for (const key of changed) for (const importer of importers.get(key) ?? []) changed.add(importer);
-    return every.some((source) => {
+    return [...changed].some((key) => unfollowed.has(key)) || every.some((source) => {
       const key = keys.get(source);
       return key !== undefined && changed.has(key) && typesEveryFile(source);
     });
