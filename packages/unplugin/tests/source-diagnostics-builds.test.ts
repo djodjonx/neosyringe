@@ -2,12 +2,18 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import * as ts from 'typescript';
 import { applyMappedEdits, sourceLocationOf } from '../src/index';
 
 // #592: the errors of builds run one after the other on one buildinfo, as `tsc` runs them.
+
+// Each test runs several real builds: a CI machine needs more than the 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
+afterAll(() => {
+  vi.resetConfig();
+});
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const syringeTypes = path.resolve(here, '../../neosyringe/dist/index.d.mts');
