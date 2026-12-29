@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { boxEdges, registrationBoxes, type RegistrationBox } from './multiRegistrations';
-import { tokenName } from './tokenName';
+import { boxName } from './tokenName';
 import type { SerializableGraph, SerializableNode } from './types';
 
 let libraryText: string | undefined;
@@ -90,7 +90,7 @@ function nodesData(g: SerializableGraph, boxes: RegistrationBox[]) {
       if (!held.has(dep) && !ghostIds.has(dep)) {
         ghostIds.add(dep);
         const type = ghostType(g, boxes, dep);
-        nodes.push({ id: dep, label: tokenName(dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
+        nodes.push({ id: dep, label: boxName(g, dep), lifecycle: 'singleton', type, isRoot: false, isParent: type === 'parent' });
       }
     }
   }

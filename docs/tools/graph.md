@@ -13,7 +13,9 @@ Open it in any browser: Cytoscape and dagre are inlined. The page loads no exter
 
 `--graph` also validates: you get the page and the error report.
 
-Node colors: green singleton, blue transient, orange factory, grey value. A solid arrow is a required dependency and a dashed arrow an optional one. A dashed red box: nobody provides that dependency.
+Node colors: green singleton, blue transient, orange factory, grey value. Solid arrow: required. Dashed arrow: optional. Dashed red box: nobody provides that dependency.
+
+Boxes show type arguments (`Repo<Order>`), except for a `type` alias or a generic base class's `T`.
 
 ## Print Mermaid
 
@@ -21,7 +23,7 @@ Node colors: green singleton, blue transient, orange factory, grey value. A soli
 neosyringe-check --mermaid > docs/graph.md
 ```
 
-`--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines go to stderr, then the text error report when there are errors. The run exits 1 when the graph has errors, otherwise 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2).
+`--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines go to stderr, then the text error report when there are errors. Exit 1 on errors, else 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2).
 
 By default, Mermaid draws up to 50000 characters (`maxTextSize`) and 500 edges (`maxEdges`) per container diagram. For a larger graph, use `--graph`.
 

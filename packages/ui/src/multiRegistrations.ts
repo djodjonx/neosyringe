@@ -1,4 +1,4 @@
-import { tokenName } from './tokenName';
+import { boxName } from './tokenName';
 import type { SerializableGraph, SerializableMultiRegistration, SerializableNode } from './types';
 
 /** A registration of a container as the page and Mermaid draw it. */
@@ -10,7 +10,7 @@ export interface RegistrationBox {
 }
 
 /** One box per `multi` registration. The rank is its place among the registrations of its token, from 1. */
-export function multiBoxes(graph: SerializableGraph): RegistrationBox[] {
+export function multiBoxes(graph: SerializableGraph, escape?: (label: string) => string): RegistrationBox[] {
   const lists = new Map<string, SerializableMultiRegistration[]>();
   for (const registration of graph.multiNodes ?? []) {
     const list = lists.get(registration.tokenId) ?? [];
@@ -22,14 +22,14 @@ export function multiBoxes(graph: SerializableGraph): RegistrationBox[] {
     const { providerName } = registration;
     // A provider name two registrations share tells neither apart.
     const told = providerName !== undefined && list.filter((other) => other.providerName === providerName).length === 1;
-    return { id: `${tokenId}${rank}`, label: `${tokenName(tokenId)} ${told ? `(${providerName})` : rank}`, registration };
+    return { id: `${tokenId}${rank}`, label: `${boxName(graph, tokenId, escape)} ${told ? `(${providerName})` : rank}`, registration };
   }));
 }
 
 /** The registrations of a container: one box per single token, then one per `multi` registration. */
-export function registrationBoxes(graph: SerializableGraph): RegistrationBox[] {
-  const single = graph.nodes.map((node) => ({ id: node.tokenId, label: tokenName(node.tokenId), registration: node }));
-  return [...single, ...multiBoxes(graph)];
+export function registrationBoxes(graph: SerializableGraph, escape?: (label: string) => string): RegistrationBox[] {
+  const single = graph.nodes.map((node) => ({ id: node.tokenId, label: boxName(graph, node.tokenId, escape), registration: node }));
+  return [...single, ...multiBoxes(graph, escape)];
 }
 
 /**
