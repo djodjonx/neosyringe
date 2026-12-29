@@ -259,6 +259,13 @@ const HELD_MODES: { label: string; options: Record<string, unknown>; args: strin
   { label: 'tsc -p', options: { incremental: true, declaration: true }, args: ['-p', '.'] },
 ];
 
+/** A call above `Shape`: the build writes `Shape` at another offset. Without the call, `Shape` stays at its offset. */
+const CALL_ABOVE_A = `import { useInterface } from '@djodjonx/neosyringe';
+export function id(): unknown { return useInterface<P>(); }
+export interface Shape { a: number }
+export interface P { n: number }
+`;
+const CALL_GONE_A = CALL_ABOVE_A.replace('return useInterface<P>();', 'return 0;'.padEnd('return useInterface<P>();'.length));
 /** A rewritten file with one type error. */
 const HELD_CONTAINER = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 export class Db {}
@@ -456,14 +463,13 @@ export const Anon = class { private x = 1; };
 
   it('a related place after the last call is removed', { timeout: 2 * MINUTE }, () => {
     for (const { label, options, args } of HELD_MODES) {
-      const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
-      const shown = (step: string): void => expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:2:26');
+      const dir = project({ 'a.ts': CALL_ABOVE_A, 'b.ts': HELD_B }, options);
+      const shown = (step: string): void => expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:3:26');
       shown('first build');
-      // The import stays, so no line above `Shape` moves: the builder keeps the offset it cached, as `tsc` does.
-      write(dir, 'a.ts', HELD_A.replace('return useInterface<P>();', 'return 0;'));
+      write(dir, 'a.ts', CALL_GONE_A);
       shown('the call removed');
       shown('the build after');
-      write(dir, 'a.ts', HELD_A);
+      write(dir, 'a.ts', CALL_ABOVE_A);
       shown('the call back');
     }
   });
