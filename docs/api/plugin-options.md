@@ -48,7 +48,7 @@ devtools?: boolean
 
 **Details**
 
-Serves a graph page at `/__neosyringe/` on the Vite dev server only. It has no effect on a production build, or with another bundler.
+Serves a graph page at `/__neosyringe/` on the Vite dev server only. The open page updates on each save and shows the errors of the containers. It has no effect on a production build, or with another bundler.
 
 **See also**
 

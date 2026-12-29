@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,7 +79,72 @@ const IMPORT = "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n";
 const container = (name: string, service: string): string =>
   `${IMPORT}export class ${service} {}\nexport const ${name} = defineBuilderConfig({ injections: [{ token: ${service} }] });\n`;
 
+interface Sent {
+  projects: { containers: { name: string }[] }[];
+  errors: { message: string }[];
+}
+
+/** The stream of an open page: `next` is what it is sent next, `undefined` once the server ended it. */
+async function follow(origin: string): Promise<{ next: () => Promise<Sent | undefined>; leave: () => Promise<void> }> {
+  const answer = await fetch(`${origin}/__neosyringe/events`);
+  if (answer.body === null) throw new Error('no stream');
+  const reader = (answer.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  const next = async (): Promise<Sent | undefined> => {
+    while (!pending.includes('\n\n')) {
+      const { value, done } = await reader.read();
+      if (done) return undefined;
+      pending += decoder.decode(value, { stream: true });
+    }
+    const end = pending.indexOf('\n\n');
+    const event = pending.slice('data: '.length, end);
+    pending = pending.slice(end + 2);
+    return JSON.parse(event) as Sent;
+  };
+  return { next, leave: () => reader.cancel() };
+}
+
+const names = (sent: Sent | undefined): string[] => (sent?.projects[0]?.containers ?? []).map((one) => one.name).sort();
+
+/** A project of a `tsconfig.json` in `app`, the Vite root, that also takes the files of the folder `shared` beside it. */
+function twoFolders(): { root: string; write: (name: string, text: string) => string } {
+  const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+  const { root, write } = folder({
+    'app/tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths }, include: ['*.ts', '../shared/*.ts'] }),
+    'app/first.ts': container('first', 'One'),
+    'shared/kept.ts': container('kept', 'Two'),
+  });
+  return { root: `${root}/app`, write: (name, text) => write(`app/${name}`, text) };
+}
+
 describe('the devtools of a live dev server', () => {
+  it('an open page is sent each change, outside the root too, and nothing after it left', async () => {
+    const { root, write } = twoFolders();
+    const { origin, vite } = await serve(root);
+    const idle = vite.watcher.listenerCount('change');
+    const page = await follow(origin);
+    expect(names(await page.next())).toEqual(['first', 'kept']);
+
+    write('../shared/added.ts', container('added', 'Three'));
+
+    expect(names(await page.next())).toEqual(['added', 'first', 'kept']);
+    await page.leave();
+    await vi.waitFor(() => expect(vite.watcher.listenerCount('change')).toBe(idle), { timeout: 10_000 });
+  }, 30_000);
+
+  it('a closed server ends the stream and tells the page to stop', async () => {
+    const { root } = twoFolders();
+    const { origin, vite } = await serve(root);
+    const page = await follow(origin);
+    await page.next();
+
+    await vite.close();
+
+    while ((await page.next()) !== undefined);
+    expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
+  }, 30_000);
+
   it('every container, deno.json', async () => {
     const { root, write } = folder({ 'deno.json': '{}' });
     const neo = write('node_modules/@djodjonx/neosyringe/index.d.ts', 'export declare function defineBuilderConfig<T>(config: T): T;\n');

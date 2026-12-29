@@ -1,6 +1,6 @@
 # Graph viewer
 
-See your dependency graph as a picture. Three ways: an HTML file from the CLI, a live page in the Vite dev server, and a map in VS Code.
+Three ways to see your graph: an HTML file from the CLI, a live page in the Vite dev server, and a map in VS Code.
 
 ## Export a page
 
@@ -9,11 +9,11 @@ neosyringe-check --graph                    # writes neosyringe-graph.html
 neosyringe-check --graph out/graph.html     # custom output path
 ```
 
-Open the file in any browser. The diagram is rendered with Cytoscape and its dagre layout, inlined in the page. The page loads no external script.
+Open it in any browser: Cytoscape and dagre are inlined. The page loads no external script.
 
 `--graph` also validates: you get the page and the error report.
 
-Node colors show the kind of registration: green singleton, blue transient, orange factory, grey value. A solid arrow is a required dependency and a dashed arrow an optional one. A dashed red box: nobody provides that dependency.
+Node colors: green singleton, blue transient, orange factory, grey value. A solid arrow is a required dependency and a dashed arrow an optional one. A dashed red box: nobody provides that dependency.
 
 ## Print Mermaid
 
@@ -27,7 +27,7 @@ By default, Mermaid draws up to 50000 characters (`maxTextSize`) and 500 edges (
 
 ## Vite dev server
 
-With the Vite build plugin, turn on the devtools middleware:
+Turn on `devtools` in the Vite plugin:
 
 ```typescript
 // vite.config.ts
@@ -40,7 +40,7 @@ export default defineConfig({
 })
 ```
 
-Open `http://localhost:5173/__neosyringe/` while the dev server runs. `/__neosyringe/data.json` returns the raw graph. The page updates when you save a container file.
+Open `http://localhost:5173/__neosyringe/`: every container of your tsconfig or `deno.json`, updated when you save a container file or a file a container reads, or add or delete one. Each error shows as in the terminal. No page open: nothing is analysed. It connects to its own origin only. `/__neosyringe/data.json` returns the same graphs.
 
 ::: info Development only
 `devtools` only starts with `vite dev`, never with `NODE_ENV=production`.
@@ -79,7 +79,7 @@ It needs VS Code `^1.85.0` and a `tsconfig.json` in the workspace root.
 
 ## One analysis
 
-The three surfaces read the same graph. The CLI and Vite pages share one picture:
+The CLI and Vite pages share one picture:
 
 ```text
 @djodjonx/neosyringe-ui

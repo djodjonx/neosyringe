@@ -216,7 +216,8 @@ describe('G15 devtools loading', () => {
     const page = body(first.installed[0], '/__neosyringe/');
     expect(page.type).toContain('text/html');
     expect(page.text).toMatch(/<!DOCTYPE html>/);
-    expect(body(second.installed[0], '/__neosyringe/data.json').text).toBe('[]');
+    // The root is the temporary folder: no project is there, and the answer says so.
+    expect(body(second.installed[0], '/__neosyringe/data.json').text).toContain('Could not find tsconfig.json');
   });
 
   it('a failed devtools load rejects configureServer with its error, and the next call retries', async () => {
