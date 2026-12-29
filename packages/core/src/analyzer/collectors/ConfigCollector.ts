@@ -545,7 +545,7 @@ export class ConfigCollector implements IConfigCollector {
       implementationBinding: parsed.implementationBinding,
       tokenBinding: parsed.tokenBinding,
       tokenType: parsed.tokenType,
-      ...typeLabelField(this.syntax, this.tokenResolverService, parsed),
+      ...typeLabelField(this.syntax, this.semantics, this.tokenResolverService, parsed),
       aliasTarget: parsed.aliasTarget,
       factoryDependencies: parsed.factoryDependencies,
       factoryParameterless: parsed.factoryParameterless,

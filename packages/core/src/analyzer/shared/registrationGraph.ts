@@ -12,7 +12,7 @@ import { NeoTokenError, UNNAMED_TYPE, isUnnamedType } from '../errors/NeoTokenEr
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
 import { parameterKindOf } from './parameterKind';
-import { typeLabelOf } from './tokenLabel';
+import { readingLabelOf } from './tokenLabel';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
 import type { TokenResolverService } from './TokenResolverService';
@@ -519,17 +519,15 @@ function annotationOf(syntax: Syntax, declaration: ts.ParameterDeclaration | und
  * annotation that is not the type of its slot (`Repo<T>` of the base) names no argument, so it gives none.
  */
 function typeLabelOfSlot(
-  { syntax, semantics }: Reading,
+  { syntax, semantics, tokens }: Reading,
   declaration: ts.ParameterDeclaration | undefined,
   type: TypeRef,
   origin: DependencyEdge['origin'],
 ): { typeLabel?: string } {
   const annotation = annotationOf(syntax, declaration);
-  const typeLabel = typeLabelOf(syntax, annotation);
+  const typeLabel = readingLabelOf(syntax, semantics, tokens, annotation);
   if (annotation === undefined || typeLabel === undefined) return {};
   const read = stripUndefined(semantics, type);
-  // A union has an id of its own, which the name of one of its members would hide.
-  if (semantics.typeIs(read, 'union')) return {};
   const symbol = semantics.symbolOfType(read);
   if (symbol !== undefined && semantics.symbolIs(symbol, 'class')) return {};
   if (origin === 'inherited' && stripUndefined(semantics, semantics.typeFromTypeNode(annotation)) !== read) return {};

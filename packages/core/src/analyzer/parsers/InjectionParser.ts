@@ -1,5 +1,5 @@
 import type { ts } from '../shared/plainFacts';
-import { typeLabelOfToken } from '../shared/tokenLabel';
+import { readingLabelOfToken } from '../shared/tokenLabel';
 import { declarationNodes } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef } from '../../compiler';
 import type { AliasTarget, AnalysisContext, TokenId, LocatedError, CopiedBinding, FactoryDependency, SourceOrigin, TypeReference, UnboundReads } from '../types';
@@ -572,7 +572,7 @@ export class InjectionParser {
     }
     const resolvedTarget = this.tokenResolverService.resolveToInitializer(aliasNode) ?? aliasNode;
     const tokenText = this.syntax.textOf(tokenNode);
-    const targetLabel = typeLabelOfToken(this.syntax, this.tokenResolverService, aliasNode);
+    const targetLabel = readingLabelOfToken(this.syntax, this.semantics, this.tokenResolverService, aliasNode);
     return {
       __kind: 'parsed',
       tokenNode,

@@ -638,6 +638,7 @@ export class GraphAdapter {
   ): void {
     const { table } = this.env;
     if (collected.typeLabel !== undefined) definition.typeLabel = collected.typeLabel;
+    if (collected.unionTypeLabel) definition.unionTypeLabel = true;
     table.record(definition, {
       registrationNode: registration,
       ...(symbols === 'both' ? { implementationSymbol: table.implementationSymbol(collected) } : {}),

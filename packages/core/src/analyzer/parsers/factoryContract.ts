@@ -6,7 +6,7 @@ import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
-import { typeLabelOfToken } from '../shared/tokenLabel';
+import { readingLabelOfToken } from '../shared/tokenLabel';
 import { child, children, parent as optionalParent } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import { eachChild, expressionOf, isFunctionLiteral, plainAssignment } from './syntaxReaders';
@@ -152,7 +152,7 @@ export class FactoryContractReader {
   }
 
   private typeLabelOfEntry(token: ts.Expression): { typeLabel?: string } {
-    const typeLabel = typeLabelOfToken(this.syntax, this.tokenResolverService, token);
+    const typeLabel = readingLabelOfToken(this.syntax, this.semantics, this.tokenResolverService, token);
     return typeLabel === undefined ? {} : { typeLabel };
   }
 
