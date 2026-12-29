@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as ratchetLibrary from '../../scripts/ci/lib/architecture.mjs';
 import { type ArchitectureReport, check, checkRecord, directTypescriptImports, measure } from '../../scripts/ci/lib/architecture.mjs';
 import type { NodeRef, Syntax } from '../../packages/core/src/compiler';
@@ -67,6 +67,20 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const command = path.join(repo, 'scripts/ci/architecture.mjs');
 const fixtures = path.join(repo, 'tests/ci/fixtures/architecture');
 const SLOW = 180_000;
+
+/** Freezes a value and all it holds: a test that changes the shared report throws. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value;
+  for (const child of Object.values(value)) deepFreeze(child);
+  return Object.freeze(value);
+}
+
+/** The measure of the repo, run once for the file: the tests change temp roots only. */
+let repoReport: ArchitectureReport;
+
+beforeAll(() => {
+  repoReport = deepFreeze(measure(repo));
+}, SLOW);
 
 const temporaryRoots: string[] = [];
 
@@ -266,7 +280,7 @@ describe('architecture ratchet', () => {
   });
 
   it('an unchanged tree has no message', { timeout: SLOW }, () => {
-    const measured = measure(repo);
+    const measured = repoReport;
     // A measure that finds nothing would equal an empty baseline: the tree has known entries.
     expect(measured.typescriptImports.length).toBeGreaterThan(0);
     expect(measured.globalCompilerReads).toBe(0);
@@ -275,7 +289,7 @@ describe('architecture ratchet', () => {
   });
 
   it('no global compiler read is left', { timeout: SLOW }, () => {
-    expect(measure(repo).globalCompilerReads).toBe(0);
+    expect(repoReport.globalCompilerReads).toBe(0);
     expect(readBaseline().globalCompilerReads).toBe(0);
     // The measure is not blind: a planted read counts.
     const planted = makeRoot({
@@ -319,7 +333,7 @@ describe('architecture ratchet', () => {
     expect(layer('bindings')?.imports).toEqual(['model', 'compiler', 'app', 'analyzer']);
     expect(layer('analyzer')?.imports).toEqual(['model', 'compiler']);
 
-    const report = measure(repo);
+    const report = repoReport;
     expect(report.unlayeredFiles).toEqual([]);
     expect(report.layerViolations).toEqual([]);
   });
@@ -563,7 +577,7 @@ describe('architecture ratchet', () => {
     // Both name a compiler type through the aliases of `plainFacts.ts` only.
     expect(stored.typescriptImports).toContain(`${CORE}/analyzer/compilerTable.ts`);
     expect(stored.typescriptImports).toContain(`${CORE}/analyzer/tokensManifestEntries.ts`);
-    const measured = measure(repo);
+    const measured = repoReport;
     expect(stored.typescriptImports).toEqual(measured.typescriptImports);
     expect(castsOf(stored)).toHaveProperty('analyzerHelpers', expect.any(Number));
     expect(castsOf(stored)).toEqual(castsOf(measured));
@@ -587,11 +601,11 @@ describe('architecture ratchet', () => {
     const pinned = direct?.(repo).filter((file) => file.startsWith(`${ANALYZER}/`)) ?? [];
     expect(pinned).toContain(`${ANALYZER}/shared/plainFacts.ts`);
     expect(pinned.filter((file) => !PINNED_IMPORTS.includes(file))).toEqual([]);
-    expect(measure(repo).typescriptImports).not.toEqual(direct?.(repo));
+    expect(repoReport.typescriptImports).not.toEqual(direct?.(repo));
   });
 
   it('the analyzer caps helper casts', { timeout: SLOW }, () => {
-    for (const report of [measure(repo), readBaseline()]) {
+    for (const report of [repoReport, readBaseline()]) {
       expect(castsOf(report)).toHaveProperty('analyzerHelpers', expect.any(Number));
       expect(castsOf(report)?.analyzerHelpers).toBeLessThanOrEqual(HELPER_CAP);
     }
@@ -661,7 +675,7 @@ describe('architecture ratchet of the syntax port', () => {
     // The check needs rows to look at: a mapping with no syntax row would pass whatever the tree holds.
     expect(syntaxRows.length).toBeGreaterThan(100);
     // A read the checker names under `Owner.member` and the mapping keys the same way.
-    const surface = (measure(repo).compilerSurface.analyzer ?? {}) as Record<string, Record<string, number>>;
+    const surface = (repoReport.compilerSurface.analyzer ?? {}) as Record<string, Record<string, number>>;
     const reads = syntaxRows.flatMap(([member]) => {
       const [owner, name] = member.split('.') as [string, string];
       const count = surface[owner]?.[name] ?? 0;
@@ -673,7 +687,7 @@ describe('architecture ratchet of the syntax port', () => {
   it('the ratchet gains no entry against the base', { timeout: SLOW }, () => {
     const base = JSON.parse(readFileSync(path.join(fixtures, 'base-baseline.json'), 'utf8')) as ArchitectureReport;
     expect(base.globalCompilerReads).toBe(415);
-    const report = measure(repo);
+    const report = repoReport;
     // The helper sees a function that grew by one line, a function that was not listed, and a new import of typescript.
     const grown = { ...base, longFunctions: [...base.longFunctions.slice(1), { ...base.longFunctions[0], lines: (base.longFunctions[0]?.lines ?? 0) + 1 }] } as ArchitectureReport;
     expect(entriesAddedTo(grown, base)).toHaveLength(1);
@@ -695,14 +709,14 @@ describe('architecture ratchet of the syntax port', () => {
 
 describe('architecture ratchet of the generator input', () => {
   it('generator holds no compiler import', { timeout: SLOW }, () => {
-    const report = measure(repo);
+    const report = repoReport;
     const generator = (file: string): boolean => file.startsWith(`${CORE}/generator/`);
     expect(report.typescriptImports.filter(generator)).toEqual([]);
     expect(Object.keys(report.compilerSurface.generator ?? {})).toEqual([]);
   });
 
   it('generator imports no analyzer file', { timeout: SLOW }, () => {
-    const report = measure(repo);
+    const report = repoReport;
     expect(report.layerViolations.filter((violation) => violation.rule === 'generator -> analyzer')).toEqual([]);
   });
 });
@@ -772,7 +786,7 @@ function namesProgramOf(text: string): boolean {
 
 describe('architecture ratchet of the semantics port', () => {
   it('the analyzer reads the compiler only through the port', { timeout: SLOW }, () => {
-    expect(measure(repo).compilerSurface.analyzer ?? {}).toEqual({});
+    expect(repoReport.compilerSurface.analyzer ?? {}).toEqual({});
     // `programOf` opens a view: no file of the analyzer names it in code.
     expect(sourcesIn(ANALYZER).filter((file) => namesProgramOf(readFileSync(path.join(repo, file), 'utf8')))).toEqual([]);
     expect(namesProgramOf("import { programOf as open } from '../compiler';")).toBe(true);
@@ -785,7 +799,7 @@ describe('architecture ratchet of the semantics port', () => {
   });
 
   it('the analyzer keeps only pinned imports and global reads', { timeout: SLOW }, () => {
-    const report = measure(repo);
+    const report = repoReport;
     const imports = directTypescriptImports(repo).filter((file) => file.startsWith(`${ANALYZER}/`));
     expect(imports.filter((file) => !PINNED_IMPORTS.includes(file))).toEqual([]);
     expect(report.layerViolations).toEqual([]);
@@ -838,12 +852,12 @@ function positionalGeneratorCalls(file: string, text: string): string[] {
 
 describe('architecture ratchet of the generator options', () => {
   it('the generator holds no wide function', { timeout: SLOW }, () => {
-    const wide = measure(repo).wideFunctions.filter((entry) => entry.file.startsWith(GENERATOR_DIR));
+    const wide = repoReport.wideFunctions.filter((entry) => entry.file.startsWith(GENERATOR_DIR));
     expect(wide.map((entry) => `${entry.file} ${entry.name} ${entry.parameters}`)).toEqual([]);
   });
 
   it('no import cycle holds a generator file', { timeout: SLOW }, () => {
-    const cycles = measure(repo).importCycles.filter((cycle) => cycle.some((file) => file.startsWith(GENERATOR_DIR)));
+    const cycles = repoReport.importCycles.filter((cycle) => cycle.some((file) => file.startsWith(GENERATOR_DIR)));
     expect(cycles).toEqual([]);
   });
 
@@ -880,7 +894,7 @@ describe('architecture ratchet of the generator options', () => {
       'packages/unplugin/src/markerUtils.ts',
       'packages/vscode-extension/src/analysis.ts',
     ];
-    const measured = measure(repo).typescriptImports;
+    const measured = repoReport.typescriptImports;
     expect(measured.filter((file) => hosts.includes(file))).toEqual([]);
     // The session leaves the list with the file transform plan: it reads no compiler type any more. The transform file keeps its import (#328).
     expect(measured).not.toContain('packages/unplugin/src/session.ts');
@@ -894,14 +908,14 @@ describe('architecture ratchet of the bindings', () => {
     Object.fromEntries(ARRAY_READS.map((member) => [member, surface.bindings?.TypeChecker?.[member]]));
 
   it('the measured bindings surface holds one call site per array read', { timeout: SLOW }, () => {
-    const measured = measure(repo).compilerSurface as Surface;
+    const measured = repoReport.compilerSurface as Surface;
     expect(rowsOf(measured)).toEqual({ getSymbolAtLocation: 1, getTypeAtLocation: 1, getTypeOfSymbol: 1 });
   });
 
   it('the stored bindings surface equals the measured one with one site per array read', { timeout: SLOW }, () => {
     const stored = (JSON.parse(readFileSync(path.join(repo, 'architecture/baseline.json'), 'utf8')) as { compilerSurface: Surface }).compilerSurface;
     expect(rowsOf(stored)).toEqual({ getSymbolAtLocation: 1, getTypeAtLocation: 1, getTypeOfSymbol: 1 });
-    expect(stored).toEqual(measure(repo).compilerSurface);
+    expect(stored).toEqual(repoReport.compilerSurface);
   });
 });
 
@@ -1009,7 +1023,7 @@ describe('architecture ratchet of the run-time loads', () => {
 
     const map = JSON.parse(readFileSync(path.join(repo, 'architecture/map.json'), 'utf8')) as { typescript: { allowed: string[] } };
     expect(map.typescript.allowed.filter((place) => extension === place || extension.startsWith(`${place}/`))).toEqual([]);
-    const report = measure(repo);
+    const report = repoReport;
     expect(report.typescriptImports).not.toContain(extension);
     // It reads the version without a typed member of the compiler: no row is added to the stored surface.
     expect(report.compilerSurface['vscode-extension']).toBeUndefined();
@@ -1293,7 +1307,7 @@ describe('architecture ratchet of the analyzer casts', () => {
     const ratchet = readFileSync(path.join(repo, 'scripts/ci/lib/architecture.mjs'), 'utf8');
     expect(ratchet.slice(0, ratchet.indexOf('\nimport '))).toContain('casts.analyzer');
     expect(readFileSync(path.join(repo, 'scripts/ci/lib/architecture.d.mts'), 'utf8')).toMatch(/casts: \{ analyzer: number; analyzerHelpers: number \}/);
-    expect(castsOf(readBaseline())).toEqual(castsOf(measure(repo)));
+    expect(castsOf(readBaseline())).toEqual(castsOf(repoReport));
   });
 
   it('no assertion names a source file type', () => {
@@ -1364,7 +1378,7 @@ describe('architecture ratchet of the analyzer casts', () => {
   });
 
   it('the analyzer holds at most 35 casts', { timeout: SLOW }, () => {
-    for (const report of [measure(repo), readBaseline()]) {
+    for (const report of [repoReport, readBaseline()]) {
       expect(castsOf(report)).toEqual({ analyzer: expect.any(Number), analyzerHelpers: expect.any(Number) });
       expect(castsOf(report)?.analyzer).toBeLessThanOrEqual(35);
     }
@@ -1498,7 +1512,7 @@ describe('architecture ratchet of the long files', () => {
   });
 
   it('the repo holds no long file and the stored baseline says so', { timeout: SLOW }, () => {
-    expect(measure(repo).longFiles).toEqual([]);
+    expect(repoReport.longFiles).toEqual([]);
     expect(readBaseline().longFiles).toEqual([]);
   });
 
@@ -1574,7 +1588,7 @@ describe('architecture ratchet of the package boundaries', () => {
   });
 
   it('the tree and the stored baseline hold no import cycle', { timeout: SLOW }, () => {
-    expect(measure(repo).importCycles).toEqual([]);
+    expect(repoReport.importCycles).toEqual([]);
     expect(readBaseline().importCycles).toEqual([]);
   });
 
@@ -1821,7 +1835,7 @@ describe('architecture ratchet of the record and the tests', () => {
   });
 
   it('the stored test imports are the measured ones of the repo', { timeout: SLOW }, () => {
-    const measured = testImportsOf(measure(repo));
+    const measured = testImportsOf(repoReport);
     // A measure that finds nothing would equal an empty store: this file alone imports core by path.
     expect(measured).toEqual(expect.arrayContaining([expect.objectContaining({ folder: 'tests/ci' })]));
     expect(testImportsOf(readBaseline())).toEqual(measured);
