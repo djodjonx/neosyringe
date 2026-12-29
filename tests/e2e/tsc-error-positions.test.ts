@@ -459,7 +459,8 @@ export const Anon = class { private x = 1; };
       const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
       const shown = (step: string): void => expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:2:26');
       shown('first build');
-      write(dir, 'a.ts', PLAIN_A);
+      // The import stays, so no line above `Shape` moves: the builder keeps the offset it cached, as `tsc` does.
+      write(dir, 'a.ts', HELD_A.replace('return useInterface<P>();', 'return 0;'));
       shown('the call removed');
       shown('the build after');
       write(dir, 'a.ts', HELD_A);
