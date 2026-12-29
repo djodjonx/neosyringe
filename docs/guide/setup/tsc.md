@@ -26,8 +26,6 @@ pnpm add -D @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~7.1
 
 :::
 
-Check the requirements on [Installation](/guide/installation).
-
 ## Configure
 
 <<< @/../examples/setup/tsc/tsconfig.json
@@ -51,15 +49,13 @@ npm run build:ts7  # TypeScript 7.1
 npm start
 ```
 
-The last command prints `[LOG] Creating user: John Doe`.
+The last command prints `[LOG] Creating user: John Doe`. Type errors show your source.
 
 | Command | TypeScript 5.9 | TypeScript 6.0 | TypeScript 7.1 |
 |---|---|---|---|
 | `npm run build` | builds | builds | refused |
 | `npm run build:ts7` | refused | refused | builds |
 | `tsc` | builds | builds | broken: exit 0, the program throws |
-
-A type error names your file, line and column, with `tsc` and with `neosyringe-check build`. An error in the code generated for a container has no line in your source: it is at the `defineBuilderConfig` call of that container, and says so.
 
 The imports the build adds to a file follow yours: `./logger.js` or `./logger`. With no relative import, they follow `moduleResolution`.
 
