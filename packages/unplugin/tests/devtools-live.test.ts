@@ -4,6 +4,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Analyzer } from '@djodjonx/neosyringe-core/analyzer';
 import { analysisCounters } from '@djodjonx/neosyringe-core/testing';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -175,7 +176,8 @@ describe('the devtools of a live dev server', () => {
     const call = "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface<{ a: string }>();\n";
     const { root, write } = folder({
       // Read as TypeScript reads it: comments, trailing commas, and a base named without its extension.
-      'tsconfig.json': '// the whole repository\n{ "extends": "./base", "include": ["**/*.ts", "**/*.mts", "gone/*.ts",], }',
+      'tsconfig.json': '// the whole repository\n{ "extends": "./base", "include": ["**/*.ts", "**/*.mts", "gone/*.ts",], "exclude": ["**/generated"], }',
+      'lib/generated/made.ts': container('made', 'Made'),
       'base.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }),
       'app/first.ts': container('first', 'One'),
       'lib/call.ts': call,
@@ -247,6 +249,18 @@ describe('the devtools of a live dev server', () => {
     const noGraph = `${IMPORT}export class Held {}\nexport function build() { return defineBuilderConfig({ injections: [{ token: Held }] }); }\n`;
 
     expect(await collected(chained(8, { 'bad.ts': noGraph }))).toEqual({ containers: EIGHT, errors: ['bad.ts'], collections: 2 });
+  });
+
+  it('a failure that names no file: each file is read with what it imports', async () => {
+    // The analyzer is a dependency: no source makes it throw without a place today.
+    const thrown = vi.spyOn(Analyzer.prototype, 'extractAll').mockImplementationOnce(() => {
+      throw new Error('no place');
+    });
+    closers.push(() => thrown.mockRestore());
+
+    const { containers, errors } = await collected(chained(3));
+
+    expect({ containers, errors }).toEqual({ containers: ['c0', 'c1', 'c2'], errors: [] });
   });
 
   it('a message names a path from the root only at a folder boundary', () => {
