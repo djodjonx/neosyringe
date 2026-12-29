@@ -37,6 +37,10 @@ import { PROJECTS, REPO, capture, doctorEnvironment, normalize, stored, treeOf, 
 // A4 `build` refuses the wrong scope calls at the source position
 // A10 `build` runs a right scope beside a used `@ts-expect-error`, and reports a stale one once
 //
+// Line tsc-error-positions-592 (#592):
+// A10 `build` prints source positions for the errors of the files it rewrote
+// A11 `build` places the errors of generated code at the `defineBuilderConfig` of their container
+//
 // The CLI is the built `dist/index.mjs`, copied with core, ui and the plugin into a temporary `node_modules` whose `typescript` is the 7.1.2
 // package of core (`typescript-native`). It resolves its compiler beside itself: it reads 7.1.2 there, whatever the workspace holds.
 // The plugin is copied with the two packages its dist imports at run time (`unplugin`, `@jridgewell/trace-mapping`), linked from the workspace.
@@ -1146,5 +1150,135 @@ export const other = 1;
     expect(refused.status, `${label}\n${refused.stderr}`).toBe(1);
     expect(placedErrors(refused.stderr).map((line) => line.split(':').slice(0, 2).join(':') + line.split(': ')[1]), label)
       .toEqual(['src/stale.ts:3error TS2578', 'src/stale.ts:5error TS2578']);
+  }
+});
+
+// ---------------------------------------------------------------- the positions of a type error in a file `build` rewrote (#592)
+
+const POSITION_HEAD = `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+export interface Port { n: number }
+export class Db {}
+declare function num(n: number): void;
+export const used: unknown = [definePartialConfig, useInterface];
+`;
+
+const POSITIONS: Record<string, Record<string, string>> = {
+  'above, under and in token calls': {
+    'src/around.ts': `${POSITION_HEAD}export const above: number = 'above';
+export const container = defineBuilderConfig({
+  injections: [{ token: Db }],
+});
+export const port: number = "3000";
+export function quote(): void { num("x"); }
+export function bracket(): void { num( [1]); }
+export function brace(): void { num( {}); }
+export function call(): void { num(useInterface<Port>()); }
+`,
+    'src/tokens.ts': `import { useInterface } from '@djodjonx/neosyringe';
+export interface Clock { now(): number }
+declare function num(n: number): void;
+export function call(): void { num(useInterface<Clock>()); }
+export const after: number = 'after';
+`,
+  },
+  'in a factory': {
+    'src/main.ts': `${POSITION_HEAD}export const container = defineBuilderConfig({
+  injections: [{
+    token: Db,
+    useFactory: true,
+    dependencies: [],
+    provider: () => {
+      const count: number = 'one';
+      num(useInterface<Port>()); num("two"); num(count);
+      return new Db();
+    },
+  }],
+});
+`,
+  },
+  'in a partial of another file': {
+    'src/partial.ts': `import { definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+export class Db {}
+export interface Port { n: number }
+export const LIMIT = 'ten';
+export declare function num(n: number): void;
+export const part = definePartialConfig({
+  injections: [{
+    token: Db,
+    useFactory: true,
+    dependencies: [],
+    provider: () => {
+      num(LIMIT);
+      num(useInterface<Port>());
+      const count: number = 'one';
+      num(count);
+      return new Db();
+    },
+  }],
+});
+`,
+    'src/main.ts': `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+import { part } from './partial.js';
+export const container = defineBuilderConfig({ name: 'Extended', extends: [part], injections: [] });
+export const port: number = "3000";
+`,
+  },
+  'CRLF, non-ASCII and two containers': {
+    'src/main.ts': `${POSITION_HEAD}// é € 😀 before every error
+export const first = defineBuilderConfig({
+  name: 'First',
+  injections: [{ token: Db }],
+});
+export const text = 'é€😀'; export const between: number = text;
+export class Other {}
+export const second = defineBuilderConfig({
+  name: 'Second',
+  injections: [{ token: Other }],
+});
+export const last: number = 'é€😀';
+`.replaceAll('\n', '\r\n'),
+  },
+};
+
+/** `file:line:column: error TS1` of each error line, one per printed line. */
+const placesOf = (lines: string[]): string[] => lines.map((line) => /^.+?: error TS\d+/.exec(line)?.[0] ?? line).sort();
+
+function positionApplication(files: Record<string, string>, options: Record<string, unknown> = {}): string {
+  return application({ 'package.json': SCOPED_PACKAGE, 'tsconfig.json': tsconfig(options), ...files });
+}
+
+it('build prints source positions', { timeout: SLOW }, () => {
+  for (const [label, files] of Object.entries(POSITIONS)) {
+    const directory = positionApplication(files);
+    const expected = placesOf(sevenAlone(directory));
+    expect(expected.length, `${label}: the errors of the compiler alone`).toBeGreaterThan(1);
+    const built = build(directory);
+    expect(placesOf(placedErrors(built.stderr)), `${label}\n${built.stderr}`).toEqual(expected);
+    expect(built.status, label).toBe(1);
+  }
+});
+
+it('build places generated code', { timeout: SLOW }, () => {
+  const directory = positionApplication({
+    'src/main.ts': `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
+export interface Log { log(): void }
+export class Console implements Log { log(): void {} }
+export class Service { constructor(readonly log: Log) {} }
+export const used: unknown = [definePartialConfig];
+export default defineBuilderConfig({
+  injections: [{ token: useInterface<Log>(), provider: Console }, { token: Service }],
+});
+`,
+  }, { noUnusedLocals: true, noUnusedParameters: true });
+  expect(sevenAlone(directory)).toEqual([]);
+
+  const built = build(directory);
+  // The imports whose every use the build replaced are reported where they are written: they are no generated code.
+  const generated = placedErrors(built.stderr).filter((line) => !line.startsWith('src/main.ts:1:'));
+
+  expect(generated.length, built.stderr).toBeGreaterThan(0);
+  for (const line of generated) {
+    expect(line).toMatch(/^src\/main\.ts:6:16: error TS6133: /);
+    expect(line.split('comes from the code generated for container default and has no line in the source'), line).toHaveLength(2);
   }
 });
