@@ -102,7 +102,9 @@ function typeLabels(graph: DependencyGraph): Record<string, string> | undefined 
     ...(service.aliasTarget ? [service.aliasTarget] : []),
   ]);
   const labels = new Map<string, string>();
-  for (const { tokenId, typeLabel } of [...services, ...readings]) {
+  // The label of a union registration names one of its members: a message says it, a box does not.
+  const registrations = services.filter((service) => !service.unionTypeLabel);
+  for (const { tokenId, typeLabel } of [...registrations, ...readings]) {
     if (typeLabel !== undefined && !labels.has(tokenId)) labels.set(tokenId, typeLabel);
   }
   return labels.size > 0 ? Object.fromEntries(labels) : undefined;

@@ -183,6 +183,9 @@ export interface ServiceDefinition {
   /** `Repo<O>`: an interface token written with type arguments, which its id does not say. Read by {@link tokenLabel}. */
   typeLabel?: string;
 
+  /** `typeLabel` names one member of a union (`Repo<O> | Closable`): a message says it, a graph draws no label. */
+  unionTypeLabel?: true;
+
   /** True if the token is a value token for primitives. */
   isValueToken?: boolean;
 
