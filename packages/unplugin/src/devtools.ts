@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { buildStandaloneHtml } from '@djodjonx/neosyringe-ui';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import { canonicalPath } from './analysisCache';
@@ -174,17 +174,19 @@ function unwatched(root: string, folders: readonly SourceFolder[], wholeTrees: b
   const alone = new Set<string>();
   const trees: SourceFolder[] = [];
   for (const folder of folders) {
-    let path = folder.path;
+    // The compiler names a folder with `/` on Windows too: it is compared with the ones `join` gives for an event.
+    const named = resolve(folder.path);
+    let path = named;
     while (!existsSync(path) && dirname(path) !== path) path = dirname(path);
     if (isInside(root, path)) continue;
     alone.add(path);
-    if (folder.deep && path === folder.path) trees.push(folder);
+    if (folder.deep && path === named) trees.push({ ...folder, path });
   }
   if (!wholeTrees) for (const tree of trees) foldersOf(root, tree, alone);
   const whole = wholeTrees ? trees : [];
   // The watch of a tree follows no link: a folder reached through one is watched alone.
   const covered = (path: string): boolean => whole.some((tree) =>
-    takes(tree, path) && canonicalPath(path) === join(canonicalPath(tree.path), relative(tree.path, path)));
+    takes(tree, path) && resolve(canonicalPath(path)) === join(canonicalPath(tree.path), relative(tree.path, path)));
   const wanted = new Map<string, boolean>();
   for (const path of alone) if (!covered(path)) wanted.set(path, whole.some((tree) => tree.path === path));
   return {
