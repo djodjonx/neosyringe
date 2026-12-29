@@ -89,6 +89,15 @@ export type FilePlan =
 
 type Transform = Extract<FilePlan, { kind: 'transform' }>;
 
+/**
+ * An edit with what an error position in it is read with: the container its generated text is written for, and the source
+ * ranges inside its copies that the build writes itself.
+ */
+type MarkedEdit = PlannedEdit & {
+  container?: { name: string; at: number };
+  replaced?: { source: number; start: number; end: number; length?: number }[];
+};
+
 /** What one plan reads, held together: the input, the file in the view and its text. */
 interface Plan {
   view: ProgramView;
@@ -288,8 +297,28 @@ interface Rendered {
   copies: PlannedSource[];
 }
 
+const containerMark = (graph: DependencyGraph): { name: string; at: number } => ({
+  name: graph.containerName ?? graph.exportedVariableName ?? 'default',
+  at: graph.defineBuilderConfigStart!,
+});
+
+/** The token calls of the user expressions of a graph, and the free names of a factory written in another file. */
+function replacedRanges(graph: DependencyGraph, mapFiles: readonly string[]): NonNullable<MarkedEdit['replaced']> {
+  const nodes = [...graph.nodes.values(), ...[...(graph.multiNodes?.values() ?? [])].flat()];
+  return nodes.flatMap(({ service }) => {
+    const origin = service.factoryOrigin ?? service.valueOrigin;
+    const source = origin ? mapFiles.indexOf(origin.file) : -1;
+    if (source < 0) return [];
+    const rewrites = service.factoryRewrites ?? service.valueRewrites ?? [];
+    const rewritten = rewrites.map(({ start, end, text }) => ({ source, start, end, length: text.length }));
+    if (source === 0) return rewritten;
+    const bound = (service.factoryBindings ?? []).flatMap(({ ranges }) => ranges.map(({ start, end }) => ({ source, start, end })));
+    return [...rewritten, ...bound];
+  });
+}
+
 /** One container: its class, its variable declaration and the instantiation, as one edit of the file. */
-function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generator, mapFiles: string[]): PlannedEdit {
+function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generator, mapFiles: string[]): MarkedEdit {
   const rendered = generator.generateRendered();
   const containerClass = rendered.code;
   const start = graph.variableStatementStart!;
@@ -297,14 +326,15 @@ function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generato
   // The generator says where each user expression was copied from; the class text starts the edit text.
   const copies: PlannedCopy[] = copiesToSegments(rendered.copies, mapFiles);
   if (varDecl.length > 0) copies.push({ gen: containerClass.length + 1, orig: start, length: varDecl.length });
-  return { start, end: graph.defineBuilderConfigEnd!, text: `${containerClass}\n${varDecl}${generator.generateInstantiation()}`, copies };
+  const text = `${containerClass}\n${varDecl}${generator.generateInstantiation()}`;
+  return { start, end: graph.defineBuilderConfigEnd!, text, copies, container: containerMark(graph), replaced: replacedRanges(graph, mapFiles) };
 }
 
 /** The edits of the file: its containers, the shared helpers, and the use-site and PURE edits that sit outside them. */
 function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pure: SourceEdit[]; use: SourceEdit[] }): Rendered {
   const { view, source, key, options } = plan;
   const { state } = options;
-  const edits: PlannedEdit[] = [];
+  const edits: MarkedEdit[] = [];
   if (graphs.length > 0) {
     if (!state.collisions) state.collisions = new CollisionRegistry();
     state.collisions.bind(key);
@@ -342,7 +372,9 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
     // Before any statement that can run: a hoisted function that holds a container can be called by the first of them, and a
     // container in a nested scope reads the block too.
     const at = firstRuntimeStatementStart(view, source);
-    edits.push({ start: at, end: at, text: `${shared.render()}\n`, copies: [] });
+    // The helpers belong to no container alone: an error in them is said at the first one of the file.
+    const first = graphs.reduce((left, right) => (right.defineBuilderConfigStart! < left.defineBuilderConfigStart! ? right : left));
+    edits.push({ start: at, end: at, text: `${shared.render()}\n`, copies: [], container: containerMark(first) });
   }
   if (source) {
     const ranges = edits.map((edit) => ({ start: edit.start, end: edit.end }));

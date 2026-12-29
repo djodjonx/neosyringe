@@ -207,7 +207,7 @@ const STRICT_UNUSED = { noUnusedLocals: true, noUnusedParameters: true };
  * `noUnusedLocals` also reports the imports whose every use the build replaced. They are no error of generated code: they sit on
  * the import, where they already were before this line.
  */
-const ofAnImport = (problem: Problem): boolean => problem.code === 'TS6133' && /\(1,\d+\)$/.test(problem.at);
+const ofAnImport = (problem: Problem): boolean => problem.code === 'TS6133' && /\([12],\d+\)$/.test(problem.at);
 
 /** The errors of the generated code of `file`: all at the `defineBuilderConfig` of the line that holds `needle`, words once. */
 function expectGenerated(problems: Problem[], at: string, name: string): void {
