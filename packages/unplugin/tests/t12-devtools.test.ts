@@ -35,6 +35,7 @@ type ServedGraph = {
   exportedVariableName?: string;
   containerKey?: string;
   nodes: { tokenId: string }[];
+  diagnostics?: { code?: string; message: string }[];
 };
 
 type Hooks = {
@@ -49,6 +50,9 @@ type Hooks = {
 type Session = {
   id: string;
   installed: boolean;
+  /** Writes the file of the module, as a save does: the devtools read the disk. */
+  save: (code: string) => void;
+  /** Saves the file, then transforms it as the bundler does. */
   transform: (code: string) => unknown;
   serve: () => Promise<void>;
   read: () => ServedGraph[];
@@ -250,7 +254,11 @@ function start(options?: { devtools?: boolean; project?: string; bundler?: 'vite
   return {
     id,
     get installed() { return installed; },
+    save(code: string) {
+      writeFileSync(id, code);
+    },
     transform(code: string) {
+      writeFileSync(id, code);
       return plugin.transform(code, id);
     },
     serve,
@@ -259,6 +267,7 @@ function start(options?: { devtools?: boolean; project?: string; bundler?: 'vite
     },
     body,
     watchDelete() {
+      rmSync(id);
       plugin.watchChange?.(id, { event: 'delete' });
     },
     middleware() {
@@ -276,7 +285,8 @@ describe('T12 devtools', () => {
   it('T12-A01 devtools lists the container', async () => {
     const session = start({ devtools: true });
     await session.serve();
-    expect(session.read()).toEqual([]);
+    session.save(CACHE);
+    expect(session.read().map((graph) => graph.exportedVariableName)).toEqual(['appContainer']);
     session.transform(CACHE);
     const data = session.read();
     expect(data).toHaveLength(1);
@@ -314,7 +324,10 @@ describe('T12 devtools', () => {
 
     session.transform(BOTH);
     session.watchDelete();
-    expect(session.read()).toEqual([]);
+    const left = session.read();
+    expect(tokenIds(left)).toEqual([]);
+    expect(left.flatMap((graph) => graph.diagnostics ?? []).map((diagnostic) => diagnostic.message))
+      .toEqual([expect.stringContaining('includes no file')]);
   });
 
   it('T12-A03 a local marker name drops the file', async () => {
@@ -330,7 +343,9 @@ describe('T12 devtools', () => {
     await session.serve();
     session.transform(CACHE);
     expect(() => session.transform(BARE_RETURN)).toThrow(/must be assigned to a variable/);
-    expect(session.read()).toEqual([]);
+    const refused = session.read();
+    expect(tokenIds(refused)).toEqual([]);
+    expect(refused.flatMap((graph) => graph.diagnostics ?? []).map((diagnostic) => diagnostic.code)).toEqual(['NEO_CONFIG_UNSUPPORTED']);
   });
 
   it('T12-A04 two sessions stay isolated', async () => {
@@ -383,12 +398,12 @@ describe('T12 devtools', () => {
       process.env.NODE_ENV = 'production';
       produced.transform(CACHE);
       restore();
-      expect(produced.read()).toEqual([]);
+      expect(produced.read().map((graph) => graph.exportedVariableName)).toEqual(['appContainer']);
 
       const early = start({ devtools: true });
       early.transform(CACHE);
       await early.serve();
-      expect(early.read()).toEqual([]);
+      expect(early.read().map((graph) => graph.exportedVariableName)).toEqual(['appContainer']);
 
       process.env.NODE_ENV = 'production';
       const session = start({ devtools: true });
@@ -449,7 +464,7 @@ describe('T12 devtools', () => {
           : '';
       expect(code).toContain('class NeoContainer_');
       await session.serve();
-      expect(session.read()).toEqual([]);
+      expect(session.read().map((graph) => graph.exportedVariableName)).toEqual(['appContainer']);
     } finally {
       if (previous === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previous;

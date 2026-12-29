@@ -117,6 +117,8 @@ function rolldownHooks(host: PluginHost): NonNullable<UnpluginOptions['rolldown'
 }
 
 function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & VitestHook {
+  /** The open devtools of each dev server, by its client environment. */
+  const devtools = new Map<object, { close(): void }>();
   return {
     ...vitestHook(host),
     configResolved(config) {
@@ -129,6 +131,13 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & Vit
       restoreFolded(host, outputOptions, bundle);
     },
     closeBundle() {
+      // Vite 5 hands no environment: every server of this instance ends its streams.
+      const environment: unknown = 'environment' in this ? this.environment : undefined;
+      for (const [key, opened] of devtools) {
+        if (environment !== undefined && key !== environment) continue;
+        opened.close();
+        devtools.delete(key);
+      }
       if (host.flags.devServer) closeInstance(host, 'free');
       else if (!this.meta.watchMode) closeInstance(host, 'keep');
     },
@@ -143,10 +152,9 @@ function viteHooks(host: PluginHost): NonNullable<UnpluginOptions['vite']> & Vit
       if (host.options.devtools !== true) return;
       // Vite awaits this hook. A failed load rejects it with the load's own error, and the next call loads again.
       // `serving` turns on after the load: a failed load installs no middleware, so no graph may be kept for it.
-      const { createDevtoolsMiddleware } = await loadDevtools();
+      const { openDevtools } = await loadDevtools();
       host.flags.serving = true;
-      const middleware = createDevtoolsMiddleware(() => [...host.state.devtoolsGraphs.values()], server.config.root);
-      server.middlewares.use(middleware);
+      devtools.set(server.environments?.client ?? server, openDevtools(host, server));
       // eslint-disable-next-line no-console
       console.log('[NeoSyringe] Devtools available at /__neosyringe/');
     },
