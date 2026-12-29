@@ -26,6 +26,8 @@ pnpm add -D @djodjonx/neosyringe-plugin @djodjonx/neosyringe-cli typescript@~7.1
 
 :::
 
+Check the requirements on [Installation](/guide/installation).
+
 ## Configure
 
 <<< @/../examples/setup/tsc/tsconfig.json
@@ -59,15 +61,15 @@ The last command prints `[LOG] Creating user: John Doe`. Type errors show your s
 
 The imports the build adds to a file follow yours: `./logger.js` or `./logger`. With no relative import, they follow `moduleResolution`.
 
-The CLI, the bundler plugin, Vitest and the editor also work on the patched TypeScript.
+The CLI, bundler plugin, Vitest and editor also work on patched TypeScript.
 
 ## Common mistakes
 
 - On TypeScript 5.9 and 6, run `npm run build`, not a bare `tsc`. `neosyringe-tsc-guard` stops the build on a TypeScript outside the supported range.
 - On TypeScript 7, `tsc` is a native program that never loads the transformer, so a bare `tsc` still exits 0 and emits a program that throws `useInterface<T>() called at runtime`. Run `npm run build:ts7`.
-- Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so the output would move under `dist/src`.
+- Set `rootDir` in the tsconfig: TypeScript 7 no longer infers it, so output would move under `dist/src`.
 - A container error stops `tsc` with exit 1, and no file is written. Plugin 0.9.0 left stale files after the fix with `incremental`: delete the `.tsbuildinfo` once.
-- A container error stops `neosyringe-check build` with the report of `neosyringe-check`, and nothing is written.
+- A container error stops `neosyringe-check build` with the `neosyringe-check` report, and nothing is written.
 - A wrong scope value stops `tsc` and `neosyringe-check build`. See [the rules](/api/container#on-the-program-the-plugin-rewrites).
 
 ## Next
