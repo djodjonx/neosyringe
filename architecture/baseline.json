@@ -13,7 +13,6 @@
     "packages/core/src/analyzer/errors/NeoTokenError.ts",
     "packages/core/src/analyzer/errors/registrationErrors.ts",
     "packages/core/src/analyzer/graphAdapter.ts",
-    "packages/core/src/analyzer/ir.ts",
     "packages/core/src/analyzer/parsers/ConfigParser.ts",
     "packages/core/src/analyzer/parsers/InjectionParser.ts",
     "packages/core/src/analyzer/parsers/copiedBindings.ts",
@@ -46,7 +45,7 @@
   "globalCompilerReads": 0,
   "ambientRootReads": 0,
   "casts": {
-    "analyzer": 28,
+    "analyzer": 26,
     "analyzerHelpers": 168
   },
   "longFiles": [],

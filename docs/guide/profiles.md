@@ -48,7 +48,7 @@ Move to the new version first, still open, and check that results are the same. 
 - `resolve(token)` accepts simple roots only, and `resolveAll(token)` accepts `{ all: token }` roots only.
 - A call the build can see outside the roots is `NEO_ROOT_NOT_EXPORTED` at build time. A call it cannot see throws the same code at run time.
 - A dependency a root needs stays in the container, not public. Factories reach it through `dependencies`.
-- `override()` of a token that is not a root is accepted in a closed container, and so is `override()` of a pruned token. This is unlike the plan for the next major, which asked for a refusal.
+- `override()` of a token that is not a root is accepted in a closed container, and so is `override()` of a pruned token.
 
 ### Eager services and effects
 

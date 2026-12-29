@@ -5,10 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Analyzer } from '../../src/analyzer/index';
 import { stableCodeOf } from '../../src/analyzer/errors/stableDiagnostic';
-import { containerIROf } from '../../src/analyzer/ir';
 import type { AnalysisError } from '../../src/analyzer/types';
 import { analysisContext } from '../helpers/analysisContext';
-import { TSContext } from '../../src/TSContext';
 import { spanTextOf, tracked } from '../helpers/spanText';
 
 /**
@@ -282,27 +280,6 @@ describe('E18 scope inputs diagnostics', () => {
 
   it('E18-P13 a class of the builder that depends on an input token gets no NEO_MISSING_PROVIDER', () => {
     expect(everything(analyzer.extractForFile(CONSUMER).errors)).toEqual([]);
-  });
-
-  it('E18-P13 the IR lists the inputs as borrowed registrations, and a container without input has no inputs key', () => {
-    const graphs = analyzer.extractAll();
-    const ok = graphs.find((candidate) => candidate.containerName === 'Ok');
-    const child = graphs.find((candidate) => candidate.containerName === 'Child');
-    expect(ok && child, 'both graphs exist').toBeTruthy();
-    if (!ok || !child) return;
-    const ir = containerIROf(TSContext.syntax(), ok, ROOT);
-    const listed: unknown = Reflect.get(ir, 'inputs');
-    expect(Array.isArray(listed) ? listed.map((input: unknown) => Reflect.get(Object(input), 'slot')) : listed).toEqual([0, 1, 2]);
-    const inputs = ir.registrations.filter((registration) => {
-      const kind: unknown = Reflect.get(registration.provider, 'kind');
-      return kind === 'input';
-    });
-    expect(inputs.map((registration) => [registration.lifecycle, registration.ownership])).toEqual([
-      ['singleton', 'borrowed'],
-      ['singleton', 'borrowed'],
-      ['singleton', 'borrowed'],
-    ]);
-    expect('inputs' in containerIROf(TSContext.syntax(), child, ROOT), 'no inputs key without inputs').toBe(false);
   });
 
   it('E18-P13 a list that is a variable is reported at the variable', () => {

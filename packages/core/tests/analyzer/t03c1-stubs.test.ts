@@ -4,12 +4,6 @@ import { Analyzer } from '../../src/analyzer/index';
 import { ConfigCollector } from '../../src/analyzer/collectors/ConfigCollector';
 import { createCompilerTable } from '../../src/analyzer/compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, positionsOfCall } from '../../src/analyzer/graphAdapter';
-import {
-  assertLocalReferences,
-  containerIROf,
-  diagnosticIROf,
-  type ContainerIR,
-} from '../../src/analyzer/ir';
 import { normalizeDiagnostic } from '../../src/analyzer/errors/stableDiagnostic';
 import { snapshotFor } from '../../src/analyzer/index';
 import { listedCaptures, SnapshotAnalysis } from '../../src/analyzer/snapshot';
@@ -52,12 +46,6 @@ const context = () => analysisContext({ root: DUMP_ROOT });
 
 function program(): ts.Program {
   return memoryProgram(new Map([[FILE, SOURCE]]));
-}
-
-function appGraph(): DependencyGraph {
-  const graph = new Analyzer(program(), context()).extractAll().find((item) => item.containerName === 'StubApp');
-  if (!graph) throw new Error('missing graph');
-  return graph;
 }
 
 describe('T03 C1 the new exports do something observable', () => {
@@ -157,55 +145,6 @@ describe('T03 C1 the new exports do something observable', () => {
     expect(target.exportedVariableName).toBe('app');
     expect(target.variableExportModifier).toBe('export');
     expect(target.variableStatementStart).toBe(SOURCE.indexOf('export const app'));
-  });
-
-  it('P8 containerIROf lists registrations in graph order with local, all and parent references', () => {
-    const graph = appGraph();
-    const ir = containerIROf(TSContext.syntax(), graph, DUMP_ROOT);
-    expect(ir.schemaVersion).toBe(1);
-    expect(ir.mode).toBe('open');
-    expect(ir.profile).toBe('full');
-    expect(ir.registrations.map((item) => `${item.token.split('_')[0]}:${item.multi}`)).toEqual([
-      'Logger:false',
-      'Service:false',
-      'NeedsMissing:false',
-      'Plugin:true',
-      'Plugin:true',
-    ]);
-    expect(ir.registrations.map((item) => item.order)).toEqual([0, 1, 2, 3, 4]);
-    const service = ir.registrations[1];
-    expect(service?.provider).toEqual({ kind: 'class', expressionRef: 'Service' });
-    expect(service?.dependencies).toEqual([
-      { kind: 'local', registration: ir.registrations[0]?.id },
-      { kind: 'all', token: ir.registrations[3]?.token, registrations: [ir.registrations[3]?.id, ir.registrations[4]?.id] },
-    ]);
-    expect(service?.origin.file).toBe('stubs/app.ts');
-    expect(service?.origin.start).toBe(SOURCE.indexOf('{ token: Service }'));
-    expect(ir.registrations[0]?.lifecycle).toBe('singleton');
-    expect(ir.registrations[0]?.ownership).toBe('owned');
-    expect(() => assertLocalReferences(ir)).not.toThrow();
-  });
-
-  it('P8 diagnosticIROf carries code, severity, origin and chain', () => {
-    const error = new Analyzer(program(), context()).extractAllErrors().find((item) => item.code === 'NEO_MISSING_PROVIDER');
-    if (!error) throw new Error('missing error');
-    const diagnostic = diagnosticIROf(error, DUMP_ROOT);
-    expect(diagnostic.code).toBe('NEO_MISSING_PROVIDER');
-    expect(diagnostic.severity).toBe('error');
-    expect(diagnostic.message).toContain('Missing');
-    expect(diagnostic.origin.file).toBe('stubs/app.ts');
-    expect(diagnostic.origin.start).toBe(SOURCE.indexOf('token: NeedsMissing'));
-    expect(diagnostic.chain).toEqual(['NeedsMissing', 'Missing']);
-    expect(diagnostic.related).toEqual([]);
-  });
-
-  it('P8 assertLocalReferences refuses a duplicate id and a reference to nothing', () => {
-    const ir: ContainerIR = containerIROf(TSContext.syntax(), appGraph(), DUMP_ROOT);
-    const first = ir.registrations[0];
-    if (!first) throw new Error('missing registration');
-    expect(() => assertLocalReferences({ ...ir, registrations: [first, first] })).toThrow('duplicate registration id');
-    const dangling = { ...first, id: 'solo', dependencies: [{ kind: 'local' as const, registration: 'nowhere' }] };
-    expect(() => assertLocalReferences({ ...ir, registrations: [dangling] })).toThrow('invalid local reference');
   });
 
   it('P8 normalizeDiagnostic keeps code (or type), severity, file and start', () => {

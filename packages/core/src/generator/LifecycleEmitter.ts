@@ -90,33 +90,6 @@ export function asyncDisposalTypes(className: string): string {
 interface ${className} extends ${className}AsyncDisposal {}`;
 }
 
-/** Returns true if any node in the graph has an async factory. */
-export function hasAsyncFactories(graph: DependencyGraph): boolean {
-  for (const node of graph.nodes.values()) {
-    if (node.service.isAsync) return true;
-  }
-  if (graph.multiNodes) {
-    for (const nodes of graph.multiNodes.values()) {
-      if (nodes.some((node) => node.service.isAsync)) return true;
-    }
-  }
-  return false;
-}
-
-/** Returns true if any singleton in the graph has an async disposable implementation. */
-export function hasAsyncDisposables(graph: DependencyGraph, sorted: TokenId[]): boolean {
-  for (const tokenId of sorted) {
-    const node = graph.nodes.get(tokenId);
-    if (node?.service.isAsyncDisposable && node.service.lifecycle === 'singleton') return true;
-  }
-  if (graph.multiNodes) {
-    for (const nodes of graph.multiNodes.values()) {
-      if (nodes.some((node) => node.service.isAsyncDisposable && node.service.lifecycle === 'singleton')) return true;
-    }
-  }
-  return false;
-}
-
 /** Cleared at the start of every `_runInitialize`, so a retry does not keep the previous step. */
 const resetFailedAt = 'this._neoFailedAt = undefined;';
 
