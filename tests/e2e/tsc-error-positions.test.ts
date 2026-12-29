@@ -508,6 +508,23 @@ export const Anon = class { private x = 1; };
     expectRelatedThrough({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B, 'c.ts': types }, [['the first call added', { 'a.ts': CALL_ABOVE_A }]]);
   });
 
+  it('a related place cached beside another container', { timeout: 2 * MINUTE }, () => {
+    // The first build rewrites `c.ts` and not `a.ts`: the other way a place in `a.ts` is cached on its source text.
+    expectRelatedThrough({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B, 'c.ts': HELD_CONTAINER }, [['the first call added', { 'a.ts': CALL_ABOVE_A }]]);
+  });
+
+  it('a project with no container, its buildinfo read by plain tsc', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B }, options);
+      const once = (compiler: string): string => run(dir, compiler, ...args, '--pretty', 'false');
+      for (const [step, compiler] of [['tspc', TSPC], ['plain tsc', TSC], ['tspc again', TSPC]] as const) {
+        const report = once(compiler);
+        const errors = places(problemsOf(report)).filter((place) => place.startsWith('src/b.ts'));
+        expect(errors, `${label}: ${step}\n${report}`).toEqual(HELD_ERRORS);
+      }
+    }
+  });
+
   it('a related place under --watch, the call added and removed', { timeout: 2 * MINUTE }, async () => {
     const dir = project({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B, 'c.ts': SOUND_C }, { incremental: true, declaration: true });
     const next = watch(dir, 'true');
