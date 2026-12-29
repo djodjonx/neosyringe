@@ -76,6 +76,8 @@ export type FilePlan =
       /** The name of the transformed file: source 0 of the map. */
       file: string;
       edits: PlannedEdit[];
+      /** `edits`, those of generated code with their mark: what a host that reports errors applies. */
+      marked?: (PlannedEdit & Partial<EditMark>)[];
       /** The other files a copy comes from. */
       copies: PlannedSource[];
       /** The blocking errors of the file. When there are some, `edits` is empty. */
@@ -90,11 +92,11 @@ export type FilePlan =
 type Transform = Extract<FilePlan, { kind: 'transform' }>;
 
 /**
- * An edit with what an error position in it is read with: the container its generated text is written for, and the source
+ * What an error position in the text of an edit is read with: the container that text is generated for, and the source
  * ranges inside its copies that the build writes itself.
  */
-type MarkedEdit = PlannedEdit & {
-  container?: { name: string; at: number };
+type EditMark = {
+  container: { name: string; at: number };
   replaced?: { source: number; start: number; end: number; length?: number }[];
 };
 
@@ -294,16 +296,17 @@ function firstRuntimeStatementStart(view: ProgramView, file: SourceFileRef): num
 /** The result of the rendering of every container of the file. */
 interface Rendered {
   edits: PlannedEdit[];
+  marked: (PlannedEdit & Partial<EditMark>)[];
   copies: PlannedSource[];
 }
 
-const containerMark = (graph: DependencyGraph): { name: string; at: number } => ({
+const containerMark = (graph: DependencyGraph): EditMark['container'] => ({
   name: graph.containerName ?? graph.exportedVariableName ?? 'default',
   at: graph.defineBuilderConfigStart!,
 });
 
 /** The token calls of the user expressions of a graph, and the free names of a factory written in another file. */
-function replacedRanges(graph: DependencyGraph, mapFiles: readonly string[]): NonNullable<MarkedEdit['replaced']> {
+function replacedRanges(graph: DependencyGraph, mapFiles: readonly string[]): NonNullable<EditMark['replaced']> {
   const nodes = [...graph.nodes.values(), ...[...(graph.multiNodes?.values() ?? [])].flat()];
   return nodes.flatMap(({ service }) => {
     const origin = service.factoryOrigin ?? service.valueOrigin;
@@ -318,7 +321,7 @@ function replacedRanges(graph: DependencyGraph, mapFiles: readonly string[]): No
 }
 
 /** One container: its class, its variable declaration and the instantiation, as one edit of the file. */
-function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generator, mapFiles: string[]): MarkedEdit {
+function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generator, mapFiles: string[]): PlannedEdit {
   const rendered = generator.generateRendered();
   const containerClass = rendered.code;
   const start = graph.variableStatementStart!;
@@ -326,15 +329,15 @@ function renderContainer(plan: Plan, graph: DependencyGraph, generator: Generato
   // The generator says where each user expression was copied from; the class text starts the edit text.
   const copies: PlannedCopy[] = copiesToSegments(rendered.copies, mapFiles);
   if (varDecl.length > 0) copies.push({ gen: containerClass.length + 1, orig: start, length: varDecl.length });
-  const text = `${containerClass}\n${varDecl}${generator.generateInstantiation()}`;
-  return { start, end: graph.defineBuilderConfigEnd!, text, copies, container: containerMark(graph), replaced: replacedRanges(graph, mapFiles) };
+  return { start, end: graph.defineBuilderConfigEnd!, text: `${containerClass}\n${varDecl}${generator.generateInstantiation()}`, copies };
 }
 
 /** The edits of the file: its containers, the shared helpers, and the use-site and PURE edits that sit outside them. */
 function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pure: SourceEdit[]; use: SourceEdit[] }): Rendered {
   const { view, source, key, options } = plan;
   const { state } = options;
-  const edits: MarkedEdit[] = [];
+  const edits: PlannedEdit[] = [];
+  const marks = new Map<PlannedEdit, EditMark>();
   if (graphs.length > 0) {
     if (!state.collisions) state.collisions = new CollisionRegistry();
     state.collisions.bind(key);
@@ -364,7 +367,9 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
       provenance: { names, snapshot, shared },
       observation: options.observation === true,
     });
-    edits.push(renderContainer(plan, graph, generator, mapFiles));
+    const rendered = renderContainer(plan, graph, generator, mapFiles);
+    marks.set(rendered, { container: containerMark(graph), replaced: replacedRanges(graph, mapFiles) });
+    edits.push(rendered);
     if (graph.exportedVariableName) state.generatedContainerVars.add(graph.exportedVariableName);
   }
   assertNoOverlappingContainerEdits(edits, mapFiles[0]);
@@ -374,7 +379,9 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
     const at = firstRuntimeStatementStart(view, source);
     // The helpers belong to no container alone: an error in them is said at the first one of the file.
     const first = graphs.reduce((left, right) => (right.defineBuilderConfigStart! < left.defineBuilderConfigStart! ? right : left));
-    edits.push({ start: at, end: at, text: `${shared.render()}\n`, copies: [], container: containerMark(first) });
+    const helpers = { start: at, end: at, text: `${shared.render()}\n`, copies: [] };
+    marks.set(helpers, { container: containerMark(first) });
+    edits.push(helpers);
   }
   if (source) {
     const ranges = edits.map((edit) => ({ start: edit.start, end: edit.end }));
@@ -383,7 +390,8 @@ function renderEdits(plan: Plan, graphs: readonly DependencyGraph[], found: { pu
       if (outside(edit.start)) edits.push(edit);
     }
   }
-  return { edits, copies: mapFiles.slice(1).map((file) => ({ file, text: snapshot.files.get(file) ?? '' })) };
+  const marked = edits.map((edit) => ({ ...edit, ...marks.get(edit) }));
+  return { edits, marked, copies: mapFiles.slice(1).map((file) => ({ file, text: snapshot.files.get(file) ?? '' })) };
 }
 
 function blocked(plan: Plan, diagnostics: AnalysisError[], failureName?: string): Transform {
@@ -446,6 +454,7 @@ export function planFileTransform(input: PlanInput): FilePlan {
     kind: 'transform',
     file: source ? view.syntax.fileNameOf(source) : key,
     edits: rendered.edits,
+    marked: rendered.marked,
     copies: rendered.copies,
     diagnostics: [],
     dependencies: [...options.dependenciesOf(key)],
