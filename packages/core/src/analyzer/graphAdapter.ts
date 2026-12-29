@@ -637,6 +637,7 @@ export class GraphAdapter {
     symbols: 'none' | 'token' | 'both',
   ): void {
     const { table } = this.env;
+    if (collected.typeLabel !== undefined) definition.typeLabel = collected.typeLabel;
     table.record(definition, {
       registrationNode: registration,
       ...(symbols === 'both' ? { implementationSymbol: table.implementationSymbol(collected) } : {}),

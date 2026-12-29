@@ -49,6 +49,7 @@ NEO_CONFIG_UNSUPPORTED: initialization.concurrency must be a positive integer li
 **Fix** (reason `partial-scope-inputs`): Declare scopeInputs on the builder (defineBuilderConfig): a partial cannot declare it.
 **Fix** (reason `partial-initialization`): Declare initialization on the builder (defineBuilderConfig): a partial cannot declare it.
 **Fix** (reason `container-shape`): Assign the container to a const, then return the const.
+**Fix** (reason `undeclared-name`): Declare the name here, or import it from a module that exports it.
 
 **Example**
 
@@ -160,6 +161,7 @@ All registrations for a token must consistently use multi: true or not at all.
 **Fix** (reason `other-spelling`): Write every registration of this token the same way: the class, or useInterface\<T>().
 **Fix** (reason `mixed-multi`): Add multi: true to every registration of 'UserService' that lacks it.
 **Fix** (reason `mixed-multi-alias`): Replace the alias of 'UserService' (useExisting) by a provider with multi: true, or remove the alias.
+**Fix** (reason `container-name`): Rename the name of one of the two containers: each container of a file has its own.
 
 **Example**
 
@@ -397,6 +399,18 @@ NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>
 NEO_TOKEN_UNSUPPORTED: unresolved-import "<specifier>" at <file>:<line>:<column>. <reason of Deno>
 ```
 
+On a tsconfig.json project it is also reported for a `useInterface<T>()` or `useProperty(...)` call of any file, in a registration or not, over such an import or over a name its module does not export:
+
+```text
+NEO_TOKEN_UNSUPPORTED: unresolved-import "<name>" at <file>:<line>:<column>. <reason of the compiler>
+```
+
+The reason `undeclared-name` says the same of a registration whose `token` (or the `T` of its `useInterface<T>()`) is a name that nothing declares here, or one its module does not export. A `provider` that nothing declares says it as `NEO_CONFIG_UNSUPPORTED`. The error sits on the registration, the place in the message is the name:
+
+```text
+NEO_TOKEN_UNSUPPORTED: unresolved-import "<name>" at <file>:<line>:<column>. The name is not declared or imported here.
+```
+
 When the compiler reports nothing at the import (`@ts-ignore`), the reason is one sentence that names `module` and `moduleResolution` of the tsconfig.
 
 A constructor parameter, a factory dependency or a `useExisting` alias that takes a class of the parent container is refused when generated code cannot import that class: its module does not export it as a value.
@@ -414,6 +428,7 @@ NEO_TOKEN_UNSUPPORTED: type-only-class '<name>' is imported as a type only, so t
 An import that no registration needs is accepted. On a tsconfig.json project, so is one used only in a factory body or in a `useValue` expression. An `https:` module is not read, and is never reported as unresolved.
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
+**Fix** (reason `undeclared-name`): Declare the name here, or import it from a module that exports it.
 **Fix** (reason `type-only-class`): Import the class as a value, without type on the import. When a module exports it as a type only (export type), export it as a value there.
 **Fix** (reason `unnamed-type`): Declare an interface over the type, then use it in useInterface\<T>() and as the parameter type: interface Config extends z.infer\<typeof schema> {}. For a function: interface Handler { (event: string): void }.
 **Fix** (reason `declared-entry`): Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.

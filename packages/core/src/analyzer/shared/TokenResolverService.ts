@@ -112,6 +112,15 @@ export class TokenResolverService {
   }
 
   /**
+   * The file of the declaration of a class or an interface token `service` computed, from the root of the project.
+   * `undefined` for any other token. A static, so the public `ClassicTokenResolver` does not list it.
+   */
+  static declaredIn(service: TokenResolverService, id: string): string | undefined {
+    const found = /^v1\|named\|((?:\\.|[^|\\])*)\|/.exec(service.descriptors.get(id) ?? '');
+    return found?.[1]?.replace(/\\(.)/g, '$1');
+  }
+
+  /**
    * The same runtime key cannot belong to two packages, or to a package and a local declaration.
    * The same owner is a no-op. The producer's key text is unchanged.
    */

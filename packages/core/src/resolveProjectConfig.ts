@@ -25,14 +25,18 @@ function shown(base: string, target: string): string {
 
 /**
  * The first reference, in order, whose own file list contains `file`.
- * A reference that cannot be read does not list it.
+ * A reference that cannot be read does not list it. `filesOf` reads a reference with the compiler of the caller: the default
+ * is the classic one, which TypeScript 7.1 does not give.
  */
-export function referenceListing(references: readonly string[], file: string): string | undefined {
+export function referenceListing(
+  references: readonly string[],
+  file: string,
+  filesOf: (reference: string) => readonly string[] = (reference) => resolveProjectConfig(path.dirname(reference), reference).fileNames,
+): string | undefined {
   const wanted = slash(file);
   for (const reference of references) {
     try {
-      const resolved = resolveProjectConfig(path.dirname(reference), reference);
-      if (resolved.fileNames.some((name) => slash(name) === wanted)) return reference;
+      if (filesOf(reference).some((name) => slash(name) === wanted)) return reference;
     } catch {
       // A reference that fails to read counts as not listing the file.
     }

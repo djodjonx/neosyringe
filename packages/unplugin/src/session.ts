@@ -657,7 +657,8 @@ export function runCompilationSession(input: SessionInput): SessionOutput {
   const references = resolved.references;
   if ((resolved.fileNames ?? []).length === 0 && references.length > 0) {
     const file = programFileName(input.id);
-    const listing = referenceListing(references, file);
+    const listing = referenceListing(references, file, (reference) =>
+      bindingOf().resolveProject({ cwd: path.dirname(reference), project: reference }).fileNames);
     throw new Error(`${input.errorPrefix} ${projectReferencesMessage({
       configPath: resolved.configPath,
       references,

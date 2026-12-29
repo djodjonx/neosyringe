@@ -20,7 +20,8 @@
   "app": [
     "FilePlan", "NEO_MARKER_NAMES", "PlanInput", "PlanOptions", "PlannedCopy", "PlannedEdit", "PlannedSource", "SourceEdit",
     "TransformState", "UsedTokenEntry", "assertNoOverlappingContainerEdits", "blockingErrors", "cloneGraph", "copiesToSegments",
-    "ScopeTypeError", "ScopeTypes", "checkScopeTypes", "isResolutionUsageError", "planFileTransform"
+    "ScopeTypeError", "ScopeTypes", "checkScopeTypes", "isResolutionUsageError", "planFileTransform",
+    "tokenLabel"
   ],
   "testing": [
     "ConfigCollector", "HashUtils", "NormalizedDiagnostic", "analysisCounters", "memberKindOf", "normalizeDiagnostic"

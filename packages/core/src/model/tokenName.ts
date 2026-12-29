@@ -28,3 +28,8 @@ export function getSimpleName(tokenId: TokenId): string {
   }
   return tokenId;
 }
+
+/** What a message or a graph calls the token of a registration: `Repo<O>` for a generic interface, else its simple name. */
+export function tokenLabel({ tokenId, typeLabel }: { readonly tokenId: TokenId; readonly typeLabel?: string }): string {
+  return typeLabel ?? getSimpleName(tokenId);
+}

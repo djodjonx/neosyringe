@@ -9,3 +9,4 @@ export { assertNoOverlappingContainerEdits, copiesToSegments } from './copies';
 export { blockingErrors, isResolutionUsageError } from './blockingErrors';
 export { checkScopeTypes } from './scopeTypeErrors';
 export type { ScopeTypeError, ScopeTypes } from './scopeTypeErrors';
+export { tokenLabel } from '../model/tokenName';

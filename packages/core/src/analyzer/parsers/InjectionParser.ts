@@ -500,11 +500,15 @@ export class InjectionParser {
       const symbol = this.semantics.symbolAt(providerNode) ?? undefined;
       // A provider that names no symbol is not read: dropping it would leave the token unregistered.
       if (!symbol) {
-        return this.scalarError(
+        const unread = this.scalarError(
           providerNode,
           sourceFile,
           `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
         );
+        // A name that stands for nothing: the message that names it is written where the root of the project is known.
+        // A provider that is not written at all is an empty identifier.
+        const named = this.syntax.is(providerNode, 'Identifier') && this.syntax.textOf(providerNode) !== '';
+        return named ? { ...unread, context: { reason: 'undeclared-name' } } : unread;
       }
       return { symbol };
     }
