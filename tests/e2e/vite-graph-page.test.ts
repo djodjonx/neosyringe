@@ -235,9 +235,13 @@ function told(graphs: readonly Graph[]): { containers: string[]; errors: Diagnos
   };
 }
 
-/** A message of the terminal with the files of the root named from it, as the page names them. */
+/**
+ * A message of the terminal with the files of the root named from it, as the page names them. The terminal names a file in the
+ * spelling the disk gives it, which the root handed to Vite may not have: a Windows 8.3 name of the temp folder.
+ */
 function fromRoot(message: string, root: string): string {
-  return message.replace(/\\/g, '/').replaceAll(`${root.replace(/\\/g, '/')}/`, '');
+  const slashes = (file: string): string => file.replace(/\\/g, '/');
+  return slashes(message).replaceAll(`${slashes(realpathSync.native(root))}/`, '').replaceAll(`${slashes(root)}/`, '');
 }
 
 /** What a transform throws: the errors of the analysis, or the place of the container it cannot read. */
@@ -252,8 +256,10 @@ interface Thrown {
 /** The place of every error the terminal says of `files`, once each: `code file:line:column`. */
 async function terminalPlaces(server: Server, at: Project, files: readonly string[]): Promise<string[]> {
   const said = new Set<string>();
+  // Both sides in the spelling of the disk: see `fromRoot`.
+  const root = realpathSync.native(at.root);
   const place = (code: string, file: string, line: number, character: number): string =>
-    `${code} ${path.relative(at.root, path.resolve(at.root, file)).replace(/\\/g, '/')}:${line + 1}:${character + 1}`;
+    `${code} ${path.relative(root, realpathSync.native(path.resolve(at.root, file))).replace(/\\/g, '/')}:${line + 1}:${character + 1}`;
   for (const name of files) {
     const thrown = await server.vite.transformRequest(`/${name}`).then(() => undefined, (error: unknown) => error as Thrown);
     if (thrown === undefined) continue;
