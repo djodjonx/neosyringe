@@ -515,11 +515,12 @@ describe('B10 changelog and migration', () => {
     expect(missingChanges?.(neither, read(TABLE), CHANGES)).toEqual(CHANGE_IDS);
   });
 
-  it('a later break under a new Unreleased above 0.6 → 0.7 passes', async () => {
+  it('a later break in the section of 0.8, open or released, passes', async () => {
     const { renameUnreleased, missingChanges } = await upgradingScript();
     const released = renameUnreleased?.(read('docs/guide/upgrading.md')) ?? '';
-    // The page already has `## Unreleased` for MG-61 to MG-65: the later note joins it.
-    const later = released.replace('\n## Unreleased\n', '\n## Unreleased\n\n```text\n# A later break. Do the later action.\n```\n');
+    // The section of 0.8 is `## Unreleased` until its release pull request renames it: the later note joins it.
+    const heading = released.includes('\n## 0.7 → 0.8\n') ? '\n## 0.7 → 0.8\n' : '\n## Unreleased\n';
+    const later = released.replace(heading, `${heading}\n\`\`\`text\n# A later break. Do the later action.\n\`\`\`\n`);
     expect(later).not.toBe(released);
     const table = `${read(TABLE)}\n${LATER_ROW}\n`;
     const changes = [...CHANGES, { id: 'MG-67', release: '0.8', phrases: ['Do the later action'] }];

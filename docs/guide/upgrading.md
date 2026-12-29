@@ -4,7 +4,12 @@ What changes in your code in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
-## Unreleased
+## 0.7 → 0.8
+
+```sh
+# On Node 22.12+, leave out the packages you do not use. One by one, npm stops with ERESOLVE.
+npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djodjonx/neosyringe-cli@latest @djodjonx/neosyringe-lsp@latest
+```
 
 ```text
 # resolveAll and { all: T } of a token registered without multi: true fail the build:
@@ -83,7 +88,7 @@ On Node 22.12+, upgrade every package at once. One by one, npm stops with `ERESO
 npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djodjonx/neosyringe-cli@latest @djodjonx/neosyringe-lsp@latest
 ```
 
-The build now refuses:
+The build refuses:
 
 - A broken import a registration needs: `unresolved-import`. Fix the import, or `paths` in your tsconfig.
 - A service that takes a `declareContainerTokens` entry which is an interface, a generic instance (`Repo<User>`) or a class you do not export: `NEO_TOKEN_UNSUPPORTED`. Export the class, or use [a `useFactory` provider](./migrate-from-other-di.md#_3-bridge-and-extend).
