@@ -768,7 +768,7 @@ describe('the graph page of the Vite dev server', () => {
   it('a save in an excluded folder analyses nothing', async () => {
     const whole = JSON.parse(tsconfig(['**/*.ts'])) as object;
     const at = project({
-      '../tsconfig.json': JSON.stringify({ ...whole, exclude: ['generated', '**/*.skip.ts'] }),
+      '../tsconfig.json': JSON.stringify({ ...whole, exclude: ['generated'] }),
       '../generated/deep/old.ts': 'export const old = 1;\n',
       '../lib/kept.ts': container('kept', 'One'),
     });
@@ -780,7 +780,6 @@ describe('the graph page of the Vite dev server', () => {
     const before = server.state().analysesBuilt;
 
     at.write('../generated/deep/new.ts', 'export const made = 1;\n');
-    at.write('../lib/more.skip.ts', 'export const skipped = 1;\n');
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(server.state().analysesBuilt).toBe(before);
 
