@@ -32,8 +32,15 @@ const COMMENTED = [
   ...filesUnder('packages/core/tests/generator'),
 ];
 
+// A file is parsed once for each view. The comment view is keyed by the text too: planted sources share one name.
+const commentViews = new Map<string, string>();
+const declarations = new Map<string, ReadonlySet<string>>();
+
 /** The text of a source file with all but its comments blanked: offsets and line numbers stay. */
 function commentsOnly(file: string, text: string): string {
+  const key = `${file}\0${text}`;
+  const known = commentViews.get(key);
+  if (known !== undefined) return known;
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const kept = text.replace(/[^\n]/g, ' ').split('');
   const keep = (ranges: readonly ts.CommentRange[] | undefined): void => {
@@ -47,7 +54,9 @@ function commentsOnly(file: string, text: string): string {
     for (const child of node.getChildren(source)) visit(child);
   };
   visit(source);
-  return kept.join('');
+  const view = kept.join('');
+  commentViews.set(key, view);
+  return view;
 }
 
 // In order of preference: a named citation, a file path with the line glued to it, a line written alone.
@@ -76,7 +85,9 @@ function lineCitations(file: string, text: string): string[] {
 }
 
 /** The names a file declares, read from its syntax tree: an import, a call, a comment or a template text declares none. */
-function declaredNames(file: string): Set<string> {
+function declaredNames(file: string): ReadonlySet<string> {
+  const known = declarations.get(file);
+  if (known !== undefined) return known;
   const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
   const names = new Set<string>();
   const declares = (node: ts.Node): node is ts.NamedDeclaration =>
@@ -99,6 +110,7 @@ function declaredNames(file: string): Set<string> {
     node.forEachChild(visit);
   };
   visit(source);
+  declarations.set(file, names);
   return names;
 }
 
