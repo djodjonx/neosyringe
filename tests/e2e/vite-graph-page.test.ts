@@ -427,6 +427,24 @@ describe('the graph page of the Vite dev server', () => {
     expect(told((await data(server)).graphs).containers).toEqual(['first', 'second']);
   }, SLOW);
 
+  it('a generic interface is labelled with its type argument', async () => {
+    const at = project({
+      'first.ts': `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+export interface Order {}
+export interface Repo<T> { get(): T }
+export class Orders implements Repo<Order> { get(): Order { return {}; } }
+export const first = defineBuilderConfig({ injections: [{ token: useInterface<Repo<Order>>(), provider: Orders }] });
+`,
+    });
+    const server = await serve(at);
+
+    const page = await openPage(server);
+    const { graphs } = await data(server);
+
+    expect(page.boxes()).toEqual(['Repo<Order>']);
+    expect(graphs.flatMap((graph) => Object.values((graph as { typeLabels?: Record<string, string> }).typeLabels ?? {}))).toEqual(['Repo<Order>']);
+  }, SLOW);
+
   it('analyses only while asked', async () => {
     const at = project({ 'first.ts': container('first', 'One') });
     const server = await serve(at);

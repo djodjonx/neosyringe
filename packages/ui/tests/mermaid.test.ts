@@ -97,4 +97,19 @@ describe('graphToMermaid', () => {
     // The last box is a dependency this container does not hold: without a label, Mermaid prints its id.
     expect(labels).toEqual(['Api\\n[singleton]', 'HttpClient\\n[singleton]', 'Api.url\\n[singleton]', 'Missing']);
   });
+
+  it('a type label is escaped for Mermaid', () => {
+    // `typeLabels` is what `serializeGraph` writes: a `<`, `>` or `"` is HTML or the end of the text for Mermaid.
+    const labelled: SerializableGraph & { typeLabels: Record<string, string> } = {
+      ...graph([
+        { tokenId: 'Repo_00000001', deps: ['Repo_00000003'] },
+        { tokenId: 'Repo_00000002' },
+      ]),
+      typeLabels: { Repo_00000001: 'Repo<Order>', Repo_00000002: 'Repo<"a#1;">', Repo_00000003: "Repo<'a'>" },
+    };
+
+    const labels = [...graphToMermaid(labelled).matchAll(/\["([^"]*)"\]/g)].map((match) => match[1]);
+
+    expect(labels).toEqual(['Repo#lt;Order#gt;\\n[singleton]', 'Repo#lt;#quot;a#35;1;#quot;#gt;\\n[singleton]', "Repo#lt;'a'#gt;"]);
+  });
 });

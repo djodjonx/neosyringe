@@ -135,3 +135,43 @@ describe('neosyringe-check --mermaid with multi registrations', () => {
     });
   });
 });
+
+const GENERIC = `import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';
+export interface Order {}
+export interface Repo<T> { get(): T }
+export class Orders implements Repo<Order> { get(): Order { return {}; } }
+export class Single implements Repo<'a'> { get(): 'a' { return 'a'; } }
+export class Double implements Repo<"b"> { get(): "b" { return "b"; } }
+export class Shop { constructor(readonly absent?: Repo<"c">) {} }
+export const appContainer = defineBuilderConfig({
+  name: 'App',
+  injections: [
+    { token: useInterface<Repo<Order>>(), provider: Orders },
+    { token: useInterface<Repo<'a'>>(), provider: Single },
+    { token: useInterface<Repo<"b">>(), provider: Double },
+    { token: Shop },
+  ],
+});
+`;
+
+/** The text of a label as mermaid draws it: the parser holds each entity code under placeholders until then. */
+const decoded = (held: string): string => held
+  .replace(/ﬂ°°(\d+)¶ß/g, (_, code: string) => String.fromCharCode(Number(code)))
+  .replace(/ﬂ°(lt|gt|quot)¶ß/g, (_, name: 'lt' | 'gt' | 'quot') => ({ lt: '<', gt: '>', quot: '"' })[name]);
+
+describe('neosyringe-check --mermaid with type arguments', () => {
+  let markdown = '';
+
+  beforeAll(() => {
+    markdown = followPage(GENERIC);
+  });
+
+  it('the mermaid package draws a type argument whole', async () => {
+    const [, diagram = ''] = /^```mermaid\n([\s\S]*?)^```$/m.exec(markdown) ?? [];
+    const { boxes } = await readDiagram(diagram);
+
+    // A raw `<` or `>` is a lost HTML tag in the drawn page, and a raw `"` ends the text.
+    expect(boxes.filter((box) => /[<>"]/.test(box))).toEqual([]);
+    expect(boxes.map(decoded).sort()).toEqual(['Repo<"b">', 'Repo<"c">', "Repo<'a'>", 'Repo<Order>', 'Shop']);
+  });
+});
