@@ -24,6 +24,8 @@ import { closeSession, moduleExtension, openProjectSession, plainJavaScriptExten
 export interface SourceFolder {
   path: string;
   deep: boolean;
+  /** Whether the configuration excludes a path of a deep folder. */
+  excluded?: (file: string) => boolean;
 }
 
 export interface ProjectReading {
@@ -254,7 +256,7 @@ function basesOf(file: string, config: Record<string, unknown> | undefined): str
 function declared(
   configs: ReadonlyMap<string, Record<string, unknown> | undefined>,
   file: string,
-  key: 'include' | 'files',
+  key: 'include' | 'exclude' | 'files',
   seen = new Set<string>(),
 ): { folder: string; value: unknown[] } | undefined {
   if (seen.has(file)) return undefined;
@@ -277,6 +279,17 @@ function folderOfPattern(pattern: string): SourceFolder {
   return path.extname(pattern) === '' ? { path: pattern, deep: true } : { path: path.dirname(pattern), deep: false };
 }
 
+/** Whether an `exclude` pattern takes a path, read as TypeScript reads one: a folder goes with all it holds. */
+function excluderOf(patterns: readonly string[]): (file: string) => boolean {
+  const matchers = patterns.map((pattern) => {
+    const source = slashes(pattern).replace(/\/$/, '')
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*\/|\*\*|\*|\?/g, (wild) => (wild === '**/' ? '(?:[^/]+/)*' : wild === '**' ? '.*' : wild === '*' ? '[^/]*' : '[^/]'));
+    return new RegExp(`^${source}(?:/|$)`);
+  });
+  return (file) => matchers.some((matcher) => matcher.test(slashes(file)));
+}
+
 /**
  * The folders of the configuration: of each file it reads, a base that is missing included, and of its `include`. A
  * `deno.json` takes every file of its folder.
@@ -288,14 +301,19 @@ function configFolders(configPath: string): SourceFolder[] {
   const files = [root, ...configs.keys(), ...[...configs].flatMap(([file, config]) => basesOf(file, config))];
   const folders = files.map((file) => ({ path: path.dirname(file), deep: false }));
   if (/^deno\.jsonc?$/.test(path.basename(root))) return [...folders, { path: path.dirname(root), deep: true }];
-  const include = declared(configs, root, 'include');
+  const written = (key: 'include' | 'exclude'): string[] | undefined => {
+    const found = declared(configs, root, key);
+    // `${configDir}` is the folder of the configuration that is read, not of the one that writes it.
+    return found?.value
+      .filter((pattern): pattern is string => typeof pattern === 'string')
+      .map((pattern) => path.resolve(found.folder, pattern.replace('${configDir}', path.dirname(root))));
+  };
+  const excluded = excluderOf(written('exclude') ?? []);
+  const include = written('include');
   if (include === undefined) {
-    return declared(configs, root, 'files') === undefined ? [...folders, { path: path.dirname(root), deep: true }] : folders;
+    return declared(configs, root, 'files') === undefined ? [...folders, { path: path.dirname(root), deep: true, excluded }] : folders;
   }
-  const patterns = include.value.filter((pattern): pattern is string => typeof pattern === 'string');
-  // `${configDir}` is the folder of the configuration that is read, not of the one that writes it.
-  return [...folders, ...patterns.map((pattern) =>
-    folderOfPattern(path.resolve(include.folder, pattern.replace('${configDir}', path.dirname(root)))))];
+  return [...folders, ...include.map((pattern) => ({ ...folderOfPattern(pattern), excluded }))];
 }
 
 /** The folders of the files of the program and of those a broken import could be. */
