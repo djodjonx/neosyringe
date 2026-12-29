@@ -613,7 +613,8 @@ describe('the graph page of the Vite dev server', () => {
   }, SLOW);
 
   it('a file added in a new folder above the root', async () => {
-    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
+    // `lib` holds no source yet: no file of the program names it.
+    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/notes.txt': '' });
     const server = await serve(at);
     const page = await openPage(server);
     await followed(server);
@@ -623,6 +624,12 @@ describe('the graph page of the Vite dev server', () => {
 
     at.write('../lib/deeper/y.ts', container('y', 'Three'));
     await showsTabs(page, ['first', 'x', 'y']);
+
+    // A folder that comes empty, then takes its first source.
+    at.write('../later/notes.txt', '');
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    at.write('../later/z.ts', container('z', 'Four'));
+    await showsTabs(page, ['first', 'x', 'y', 'z']);
   }, SLOW);
 
   it('a first file in an include folder that did not exist', async () => {
@@ -652,7 +659,7 @@ describe('the graph page of the Vite dev server', () => {
     await repaired();
 
     at.write('../base.json', '{ "compilerOptions": ');
-    await vi.waitFor(() => expect(page.errors()).toContain('base.json'), WAIT);
+    await vi.waitFor(() => expect(page.errors()).toContain("'}' expected"), WAIT);
     at.write('../base.json', base);
     await repaired();
   }, SLOW);
