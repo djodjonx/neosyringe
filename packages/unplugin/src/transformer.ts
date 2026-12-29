@@ -191,25 +191,31 @@ export default function neoSyringeTransformer(
 
   if (canReachNeoSyringe) addScopeTypes(scopeTypes(), diagnostics, transformedSources);
 
-  return compiledProgram({ program, compilerOptions, host }, tsInstance, { diagnostics, transformedSources, sessionMaps });
+  return compiledProgram({ program, compilerOptions, host }, tsInstance, { canReachNeoSyringe, diagnostics, transformedSources, sessionMaps });
 }
 
 /**
  * The program the compiler is given: the one that reports the errors of NeoSyringe, the one it came with when no file is
- * rewritten, else the one that reads the transformed texts. Its errors are those of the source. A program that reads no
- * rewritten file is given that too: a builder program can hold, from an earlier build, errors that were kept out of its cache.
+ * rewritten, else the one that reads the transformed texts. Its errors are those of the source. A program that reaches
+ * NeoSyringe and reads no rewritten file is given that too: a builder program can hold, from an earlier build, errors that
+ * were kept out of its cache. One that reaches it in no file is returned untouched.
  */
 function compiledProgram(
   given: { program: ts.Program; compilerOptions: ts.CompilerOptions; host: ts.CompilerHost | undefined },
   tsInstance: typeof ts,
-  made: { diagnostics: readonly ts.Diagnostic[]; transformedSources: ReadonlyMap<string, string>; sessionMaps: ReadonlyMap<string, SessionFileMap> },
+  made: {
+    canReachNeoSyringe: boolean;
+    diagnostics: readonly ts.Diagnostic[];
+    transformedSources: ReadonlyMap<string, string>;
+    sessionMaps: ReadonlyMap<string, SessionFileMap>;
+  },
 ): ts.Program {
-  const { diagnostics, transformedSources, sessionMaps } = made;
+  const { canReachNeoSyringe, diagnostics, transformedSources, sessionMaps } = made;
   if (diagnostics.length > 0) {
     return withSourcePositions(withNeoDiagnostics(given.program, given.compilerOptions, diagnostics), new Map(), tsInstance);
   }
   if (transformedSources.size === 0) {
-    return withSourcePositions(given.program, new Map(), tsInstance);
+    return canReachNeoSyringe ? withSourcePositions(given.program, new Map(), tsInstance) : given.program;
   }
   const rewritten = programWithTransformedTexts(given, tsInstance, transformedSources, sessionMaps);
   return withSourcePositions(rewritten, sessionMaps, tsInstance);
