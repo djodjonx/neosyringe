@@ -2,16 +2,22 @@ import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import * as app from '../../src/app';
+import {
+  duplicateContainer,
+  otherInstantiation,
+  sameNameOtherFile,
+  undeclared,
+  unexportedName,
+} from '../helpers/commonMistakes';
 import { containerFile, removeProjects, writeProject } from '../helpers/unresolvedProject';
 
-// Acceptance line A8 of #588: one function gives the label of a generic interface.
+// Acceptance lines of #588 in core: the messages of the analyzer, and (A8) the one function that labels a generic interface.
 
 afterEach(removeProjects);
 
 type Labelled = { tokenId: string; typeLabel?: string };
 
-/** The services of the containers of `src/container.ts`, in the order of their registrations. */
-function servicesOf(root: string): Labelled[] {
+function analyzerOf(root: string): Analyzer {
   const parsed = ts.getParsedCommandLineOfConfigFile(`${root}/tsconfig.json`, {}, {
     ...ts.sys,
     onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
@@ -19,10 +25,11 @@ function servicesOf(root: string): Labelled[] {
     },
   });
   if (parsed === undefined) throw new Error('the tsconfig did not parse');
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
-  const graph = new Analyzer(program, { root, validation: 'strict' }).extract();
-  return [...graph.nodes.values()].map((node) => node.service);
+  return new Analyzer(ts.createProgram(parsed.fileNames, parsed.options), { root, validation: 'strict' });
 }
+
+/** The services of the containers of `src/container.ts`, in the order of their registrations. */
+const servicesOf = (root: string): Labelled[] => [...analyzerOf(root).extract().nodes.values()].map((node) => node.service);
 
 describe('the label of a generic interface', () => {
   it('A8 tokenLabel', () => {
@@ -48,5 +55,21 @@ describe('the label of a generic interface', () => {
       ['Plain', undefined],
       ['Impl', undefined],
     ]);
+  }, 60_000);
+});
+
+describe('the common mistakes in the analyzer', () => {
+  it.each([
+    ['A1', undeclared],
+    ['A2', unexportedName],
+    ['A3', otherInstantiation],
+    ['A4', sameNameOtherFile],
+    ['A5', duplicateContainer],
+  ])('%s messages', (_line, mistake) => {
+    const { files, errors } = mistake();
+
+    const found = analyzerOf(writeProject(files)).extractAllErrors().map((error) => error.message).sort();
+
+    expect(found).toEqual(errors.map((error) => error.message).sort());
   }, 60_000);
 });

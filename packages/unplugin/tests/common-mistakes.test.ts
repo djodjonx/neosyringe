@@ -46,6 +46,15 @@ function buildFailures(root: string, files: readonly string[]): { text: string; 
         text += (error as Error).message;
       }
     }
+    // A call of the container is checked once every file is known.
+    try {
+      hook('buildEnd', []);
+    } catch (error) {
+      const found = (error as { analysisErrors?: Found[] }).analysisErrors;
+      if (found === undefined) throw error;
+      errors.push(...found);
+      text += (error as Error).message;
+    }
   } finally {
     hook('closeWatcher', []);
   }
@@ -74,8 +83,8 @@ describe('the common mistakes in a build', () => {
     const project = new VueProject();
     try {
       const vite = await project.vite('serve');
-      const declaration = containerFile([], ['{ token: Nope }', '{ token: useInterface<INope>(), provider: Missing }']);
-      const source = ['<script setup lang="ts">', IMPORT_MARKER, declaration.slice(declaration.indexOf('export const')), '</script>', ''].join('\n');
+      const declaration = containerFile([], ['{ token: Nope }', '{ token: Known, provider: Missing }']);
+      const source = ['<script setup lang="ts">', IMPORT_MARKER, 'class Known {}', declaration.slice(declaration.indexOf('export const')), '</script>', ''].join('\n');
 
       expect(project.transform(vite, source)?.code ?? source).toBe(source);
     } finally {
