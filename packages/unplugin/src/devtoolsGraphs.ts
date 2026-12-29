@@ -85,9 +85,9 @@ function sourcesOf(view: ProgramView): string[] {
 
 /** The check a build makes of the `resolve` calls once every file is known, here of `texts` on `view`. */
 function usageErrors(host: PluginHost, root: string, view: ProgramView, texts: Map<string, string>): AnalysisError[] {
-  // The check reads the session a state holds: this one answers with the view.
-  const session = { view: () => view, addRoot: () => {} } as unknown as CompilerSession;
-  const state: SessionState = { ...host.state, projects: undefined, project: session, resolved: { root } as SessionState['resolved'] };
+  // The check reads the session a state holds: this one has what the check asks of it, and answers with the view.
+  const session: Partial<CompilerSession> = { closed: false, view: () => view, addRoot: () => {} };
+  const state: SessionState = { ...host.state, projects: undefined, project: session as CompilerSession, resolved: { root } as SessionState['resolved'] };
   return usageErrorsAtBuildEnd(texts, state, host.options.validation ?? 'strict').analysisErrors;
 }
 
