@@ -272,6 +272,17 @@ export const container = defineBuilderConfig({ injections: [{ token: Db }] });
 export interface Shape { a: number }
 `;
 
+/** A container with a missing provider: a NeoSyringe error, which stops the rewrite of every file. */
+const BROKEN_C = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Missing {}
+export class Service { constructor(readonly missing: Missing) {} }
+export const broken = defineBuilderConfig({ injections: [{ token: Service }] });
+`;
+const SOUND_C = 'export const c = 1;\n';
+
+/** The report with its code frames, which is where a related place is shown, without the colors. */
+const framed = (dir: string, args: string[]): string => run(dir, TSPC, ...args, '--pretty', 'true').replace(/\x1b\[[0-9;]*m/g, '');
+
 /** The error of `b.ts`, once, and no marker of the cache shown as a message. */
 function expectHeld(report: string, label: string): void {
   expect(places(problemsOf(report)), `${label}\n${report}`).toEqual(HELD_ERRORS);
@@ -426,9 +437,33 @@ export const Anon = class { private x = 1; };
     for (const { label, options, args } of HELD_MODES) {
       const dir = project({ 'a.ts': UNDER_A, 'b.ts': HELD_B }, options);
       for (const build of ['first build', 'second build']) {
-        const report = run(dir, TSPC, ...args, '--pretty', 'true').replace(/\x1b\[[0-9;]*m/g, '');
-        expect(report, `${label}: ${build}`).toContain('src/a.ts:4:26');
+        expect(framed(dir, args), `${label}: ${build}`).toContain('src/a.ts:4:26');
       }
+    }
+  });
+
+  it('a related place through a build with a NeoSyringe error', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B, 'c.ts': SOUND_C }, options);
+      const shown = (step: string): void => expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:2:26');
+      shown('first build');
+      write(dir, 'c.ts', BROKEN_C);
+      shown('a NeoSyringe error in a third file');
+      write(dir, 'c.ts', SOUND_C);
+      shown('the NeoSyringe error fixed');
+    }
+  });
+
+  it('a related place after the last call is removed', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
+      const shown = (step: string): void => expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:2:26');
+      shown('first build');
+      write(dir, 'a.ts', PLAIN_A);
+      shown('the call removed');
+      shown('the build after');
+      write(dir, 'a.ts', HELD_A);
+      shown('the call back');
     }
   });
 
