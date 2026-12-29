@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The devtools module imports @djodjonx/neosyringe-ui from dist. Follow src so the page needs no fresh UI build.
 vi.mock('@djodjonx/neosyringe-ui', () => import('../../ui/src/index'));
+import { createDevtoolsMiddleware } from '../src/devtools';
 import { neoSyringePlugin } from '../src/index';
 
 /** `deno` is the one command faked: only `spawnSync` is replaced, it answers with the modules of the test. */
@@ -158,6 +159,38 @@ describe('the devtools of a live dev server', () => {
     await vi.waitFor(() => expect(ended).toBe(true), { timeout: 10_000 });
     expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
   }, 30_000);
+
+  it('a message names a path from the root only at a folder boundary', () => {
+    const root = '/work/my projects/app';
+    const message = [
+      `'${root}-shared/tsconfig.json'`,
+      `${root}/a.ts`,
+      "'/work/my projects/base.json'",
+      "'/opt/lib/x.json'",
+      `in ${root}.`,
+      'see https://example.com/a/b',
+    ].join('\n');
+    const diagnostics = [{ severity: 'error' as const, message, file: `${root}/a.ts`, line: 1, column: 1, type: 'unsupported' as const }];
+    let body = '';
+    const answer = { setHeader: () => {}, end: (text: string) => {
+      body = text;
+    } };
+
+    createDevtoolsMiddleware(() => [{ containerId: 'diagnostics', nodes: [], roots: [], diagnostics }], root)(
+      { url: '/__neosyringe/data.json' } as http.IncomingMessage,
+      answer as unknown as http.ServerResponse,
+      () => {},
+    );
+
+    expect((JSON.parse(body) as { diagnostics: { message: string }[] }[])[0]?.diagnostics[0]?.message.split('\n')).toEqual([
+      "'../app-shared/tsconfig.json'",
+      'a.ts',
+      "'../base.json'",
+      "'../../../opt/lib/x.json'",
+      'in ..',
+      'see https://example.com/a/b',
+    ]);
+  });
 
   it('every container, deno.json', async () => {
     const { root, write } = folder({ 'deno.json': '{}' });

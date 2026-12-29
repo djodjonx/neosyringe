@@ -338,6 +338,25 @@ async function showsTabs(page: Page, names: readonly string[]): Promise<void> {
   await vi.waitFor(() => expect(page.tabs().sort()).toEqual([...names].sort()), WAIT);
 }
 
+/**
+ * Waits for the page to be followed, then for the read the connection makes 250 ms later: a save made after this is one only
+ * the watcher of its folder can report.
+ */
+async function followed(server: Server): Promise<void> {
+  await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+
+/** A project whose `tsconfig.json` is in the folder above the Vite root. */
+function above(include: readonly string[], files: Readonly<Record<string, string>>): Project {
+  const at = project({ '../tsconfig.json': tsconfig(include), ...files });
+  at.remove('tsconfig.json');
+  return at;
+}
+
+/** The folders and files the process watches by itself. */
+const watches = (): number => process.getActiveResourcesInfo().filter((resource) => resource === 'FSEventWrap').length;
+
 // ---------------------------------------------------------------------------
 // The tests
 // ---------------------------------------------------------------------------
@@ -577,6 +596,148 @@ describe('the graph page of the Vite dev server', () => {
     expect(server.state().openSessions ?? 0).toBe(0);
     const late = await fetch(`${server.origin}/__neosyringe/events`);
     expect(late.status, 'a page that asks again is told to stop').toBe(204);
+  }, SLOW);
+
+  it('a file added beside the configuration, above the root', async () => {
+    const at = above(['*.ts', 'app/*.ts'], { 'first.ts': container('first', 'One') });
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.tabs()).toEqual(['first']);
+    await followed(server);
+
+    at.write('../extra.ts', container('extra', 'Two'));
+    await showsTabs(page, ['extra', 'first']);
+
+    at.remove('../extra.ts');
+    await showsTabs(page, ['first']);
+  }, SLOW);
+
+  it('a file added in a new folder above the root', async () => {
+    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
+    const server = await serve(at);
+    const page = await openPage(server);
+    await followed(server);
+
+    at.write('../lib/x.ts', container('x', 'Two'));
+    await showsTabs(page, ['first', 'x']);
+
+    at.write('../lib/deeper/y.ts', container('y', 'Three'));
+    await showsTabs(page, ['first', 'x', 'y']);
+  }, SLOW);
+
+  it('a first file in an include folder that did not exist', async () => {
+    const at = project({ 'first.ts': container('first', 'One') }, ['*.ts', '../shared/*.ts']);
+    const server = await serve(at);
+    const page = await openPage(server);
+    await followed(server);
+
+    at.write('../shared/kept.ts', container('kept', 'Two'));
+
+    await showsTabs(page, ['first', 'kept']);
+  }, SLOW);
+
+  it('an extended configuration repaired, outside the root', async () => {
+    const whole = JSON.parse(tsconfig(['*.ts'])) as { compilerOptions: object; include: string[] };
+    const base = JSON.stringify({ compilerOptions: whole.compilerOptions });
+    const at = project({ 'tsconfig.json': JSON.stringify({ extends: '../base', include: whole.include }), 'good.ts': container('good', 'One') });
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.errors()).toContain('base');
+    await followed(server);
+    const repaired = async (): Promise<void> => {
+      await vi.waitFor(() => expect({ tabs: page.tabs(), errors: page.errors().trim() }).toEqual({ tabs: ['good'], errors: '' }), WAIT);
+    };
+
+    at.write('../base.json', base);
+    await repaired();
+
+    at.write('../base.json', '{ "compilerOptions": ');
+    await vi.waitFor(() => expect(page.errors()).toContain('base.json'), WAIT);
+    at.write('../base.json', base);
+    await repaired();
+  }, SLOW);
+
+  it('a token call the terminal refuses', async () => {
+    const call = "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface<{ a: string }>();\n";
+    const at = project({ 'bad.ts': `${call}${container('bad', 'One')}`, 'other.ts': call });
+    const server = await serve(at);
+    const refused: { file: string; line: number; code: string }[] = [];
+    for (const file of ['bad.ts', 'other.ts']) {
+      const terminal = await server.vite.transformRequest(`/${file}`).then(() => '', (error: unknown) => String(error));
+      const [, line, code] = new RegExp(`${file.replace('.', '\\.')}:(\\d+):\\d+ error (NEO_\\w+)`).exec(terminal) ?? [];
+      expect(code, terminal).toBe('NEO_TOKEN_UNSUPPORTED');
+      refused.push({ file, line: Number(line), code: code ?? '' });
+    }
+
+    const page = await openPage(server);
+
+    const { errors } = told((await data(server)).graphs);
+    expect(errors.map((error) => ({ file: error.file, line: error.line, code: error.code }))).toEqual(refused);
+    for (const { file, line, code } of refused) expect(page.errors()).toContain(`${file}:${line}`);
+    expect(page.errors()).toContain('NEO_TOKEN_UNSUPPORTED');
+    expect(page.tabs()).toEqual(['bad']);
+  }, SLOW);
+
+  it('a script the terminal does not read', async () => {
+    const at = project({ 'good.ts': container('good', 'One'), 'other.mts': container('other', 'Two') }, ['*.ts', '*.mts']);
+    const server = await serve(at);
+    const terminal = await server.vite.transformRequest('/other.mts').then(() => '', (error: unknown) => String(error));
+    expect(terminal).toContain('.mts is not supported');
+
+    const page = await openPage(server);
+
+    const { errors } = told((await data(server)).graphs);
+    expect(errors.map((error) => error.file)).toEqual(['other.mts']);
+    expect(terminal).toContain(errors[0]?.message);
+    expect(page.errors()).toContain(errors[0]?.message);
+  }, SLOW);
+
+  it('a saved JavaScript dependency', async () => {
+    const whole = JSON.parse(tsconfig(['*.ts'])) as { compilerOptions: object };
+    const service = (parameter: string): string => `export class Dependency {}\nexport class Service {\n  ${parameter}\n}\n`;
+    const at = project({
+      'tsconfig.json': JSON.stringify({ ...whole, compilerOptions: { ...whole.compilerOptions, allowJs: true } }),
+      's.js': service('constructor() {}'),
+      'app.ts': `${IMPORT}import { Service } from './s.js';\nexport const app = defineBuilderConfig({ injections: [{ token: Service }] });\n`,
+    });
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.errors().trim()).toBe('');
+    await followed(server);
+
+    at.write('s.js', service('/** @param {Dependency} dependency */\n  constructor(dependency) {}'));
+
+    await vi.waitFor(() => expect(page.errors()).toContain('NEO_'), WAIT);
+  }, SLOW);
+
+  it('messages name what is outside the root from the root', async () => {
+    for (const extended of ['../app-shared/tsconfig.json', '../tsconfig.base.json']) {
+      const at = project({ 'tsconfig.json': JSON.stringify({ extends: extended, include: ['*.ts'] }), 'good.ts': container('good', 'One') });
+      const server = await serve(at);
+
+      const answer = await data(server);
+
+      const messages = told(answer.graphs).errors.map((error) => error.message).join('\n');
+      expect(messages).toContain(`'${extended}'`);
+      expect(answer.text).not.toContain(at.base);
+    }
+  }, SLOW);
+
+  it('no folder stays watched once no page is open', async () => {
+    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/x.ts': container('x', 'Two') });
+    const server = await serve(at);
+    const idle = watches();
+
+    const page = await openPage(server);
+    await followed(server);
+    expect(watches(), 'an open page follows folders').toBeGreaterThan(idle);
+    page.close();
+    await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
+
+    await openPage(server);
+    await followed(server);
+    await server.closeVite();
+    await vi.waitFor(() => expect(watches()).toBeLessThanOrEqual(idle), WAIT);
   }, SLOW);
 
   it('the docs match', () => {
