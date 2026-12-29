@@ -101,7 +101,7 @@ function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaite
     }
     if (plan.edits.length === 0) continue;
     const extras: MapSource[] = plan.copies.map((copy) => ({ name: siblingSourceName(file, plan.file, copy.file), text: copy.text }));
-    const edited = applyMappedEdits(ignored.get(file) ?? text, plan.edits, file, extras);
+    const edited = applyMappedEdits(ignored.get(file) ?? text, plan.marked ?? plan.edits, file, extras);
     planned.overlays.set(file, edited.code);
     planned.maps.set(file, { map: edited.map, originalText: text, code: edited.code, layout: edited.layout, copied: plan.copies });
   }

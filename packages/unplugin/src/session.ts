@@ -582,7 +582,7 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
     name: siblingSourceName(input.id, plan.file, copy.file),
     text: copy.text,
   }));
-  let edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : plan.edits;
+  let edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : (plan.marked ?? plan.edits);
   if (input.direct !== undefined) edits = directEdits(edits, input.id, input.direct);
   const edited = applyMappedEdits(input.code, edits, input.id, extras, { fold: input.foldSources });
   return { code: edited.code, map: edited.map, folded: edited.folded, layout: edited.layout, copied: plan.copies };
