@@ -760,6 +760,8 @@ export class GraphAdapter {
     if (isIn(this.syntax, resolvedTokenNode, 'Expression') && tokens.isUseInterfaceCall(resolvedTokenNode)) {
       const typeArgs = children<ts.TypeNode>(this.syntax, resolvedTokenNode, 'typeArguments');
       if (typeArgs.length > 0) tokenType = semantics.typeFromTypeNode(typeArgs[0]);
+    } else if (isIn(this.syntax, tokenNode, 'Expression')) {
+      tokenType = tokens.publishedInterfaceToken(tokenNode)?.type;
     }
     if (!tokenType) return;
 

@@ -37,6 +37,7 @@ NEO_CONFIG_UNSUPPORTED: initialization.concurrency must be a positive integer li
 - Also an unknown registration key: a registration written with an identifier key that is not one of `token`, `useExisting`, `scoped`, `provider`, `useFactory`, `useValue`, `lifecycle`, `ownership`, `multi` or `dependencies` (`{ token: A, lifecyle: 'transient' }`). One error per unknown key, reported at the key. The message names the key and, when a known key is close, says `Did you mean 'lifecycle'?`. The key used to be ignored: the registration built without it.
 - Also a `provider` that is not a class name or a namespace member, and not a factory: a conditional (`prod ? A : B`), a parenthesised name, an `as` cast, a non-null assertion, a call. It is reported at the provider. Use a factory (`useFactory: true`) to choose a class from a flag.
 - Also a `provider` that names a value whose constructor the build cannot read: the result of a call (`const Mixed = WithLog(Base)`), an alias of a class (`const Alias = FooDecl`), a constructor type declared with parameters (`declare const Ext: new (bar: Bar) => Foo`). The build reads the constructor of a class declaration and of a class expression held by a const (`const FooImpl = class { constructor(bar: Bar) {} }`); it cannot read any other form. It is reported at the provider, and the message says its constructor cannot be read. Write a class declaration, or use a factory (`useFactory: true`) that builds the value. A declared constructor type with no parameter (`declare const Ext: new () => Foo`) has nothing to inject and is accepted.
+- An `extends` element declared in a `.d.ts` of another package, installed or linked: built packages share no partial. Register its classes in the application, or export TypeScript source in a workspace.
 - An `extends` element that is not a partial is too, and so is a `definePartialConfig(...)` call inside `extends`, reported at the call: declare the partial in a const and list that const.
 - A `defineBuilderConfig` call that is neither assigned to a variable nor `export default`, reported at the call. The CLI and the editor report it at that call. The build still fails with the same message.
 
@@ -459,6 +460,8 @@ NEO_TOKEN_BOUNDARY_UNSUPPORTED: <reason>
 **Cause**: An external token not described by the token manifest. The reason follows the code, as for `NEO_TOKEN_UNSUPPORTED`. A manifest lists `useInterface` consts, never classes. In a workspace, a linked package whose `exports` point to TypeScript source is read as source of the project and needs no manifest ([monorepos](/guide/monorepos)).
 
 **Fix**: Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.
+**Fix** (reason `workspace-link`): Install the package from its archive, or, when it is a link, set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig.
+**Fix** (reason `contract-version`): Keep one installed version of the package: deduplicate it, or pin it with an "overrides" or "resolutions" entry.
 
 **Example**
 
@@ -694,9 +697,11 @@ NEO_SCOPE_PARENT_DESTROYED: [<name>] parent is destroyed: <parent>
 
 **Example**
 
+`parent` registers `Logger`, and `child` declares `useContainer: parent` without `scopeInputs`.
+
 ```ts
 await parent.destroy();
-child.createScope(); // ❌ NEO_SCOPE_PARENT_DESTROYED
+child.resolve(Logger); // ❌ NEO_SCOPE_PARENT_DESTROYED
 ```
 
 ## NEO_SCOPE_INPUT_UNKNOWN

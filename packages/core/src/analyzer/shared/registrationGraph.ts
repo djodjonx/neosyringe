@@ -486,6 +486,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
         code: 'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
         message: error.message,
         paramName: name,
+        ...(error.boundaryReason === undefined ? {} : { reason: error.boundaryReason }),
       });
       return;
     }

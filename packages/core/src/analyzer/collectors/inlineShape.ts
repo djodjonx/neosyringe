@@ -27,6 +27,19 @@ export function inlineShapeError(
   };
 }
 
+/** An `extends` element that is a partial of another package's declarations: a `.d.ts` holds no registration to read. */
+export function builtPartialError(node: ts.Node, sourceFile: SourceFileRef, marker: ConfigMarker): LocatedError {
+  return {
+    type: 'unsupported',
+    code: 'NEO_CONFIG_UNSUPPORTED',
+    message:
+      `NEO_CONFIG_UNSUPPORTED: an extends element of ${marker} comes from the declarations of another package, and built packages share no partial: register its classes in the application, or export TypeScript source in a workspace.`,
+    node,
+    sourceFile,
+    context: { reason: 'inline-shape' },
+  };
+}
+
 export function markerOf(type: ConfigType): ConfigMarker {
   return type === 'partial' ? 'definePartialConfig' : 'defineBuilderConfig';
 }

@@ -119,8 +119,11 @@ export class TypeValidator implements IValidator {
     const written = child<ts.Expression>(this.syntax, tokenProp, 'initializer');
     if (written === undefined) return null;
     const followed = this.syntax.is(written, 'CallExpression') ? undefined : this.tokens?.resolveToInitializer(written);
+    const isInterfaceCall = this.tokens?.isUseInterfaceCall(followed) ?? false;
+    const published = isInterfaceCall ? undefined : this.tokens?.publishedInterfaceToken(written);
+    if (published) return published.type ?? null;
     // The parser checks a followed `useProperty<T>()` itself.
-    const call = this.tokens?.isUseInterfaceCall(followed) ? followed : written;
+    const call = isInterfaceCall ? followed! : written;
     if (!this.syntax.is(call, 'CallExpression')) return null;
     const typeArguments = children<ts.TypeNode>(this.syntax, call, 'typeArguments');
     if (typeArguments.length === 0) return null;

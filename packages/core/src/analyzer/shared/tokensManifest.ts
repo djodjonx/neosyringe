@@ -62,12 +62,16 @@ export const WORKSPACE_LINK_REMEDY =
 export const PACKAGE_VERSION_REMEDY =
   'install one version of the package (deduplicate it, or pin it with an "overrides" or "resolutions" entry), or declare an interface in the project and use it as the token in place of the package type';
 
+/** Remedy of `contract-version`: two installed copies of one package publish two contracts. */
+export const CONTRACT_VERSION_REMEDY =
+  'keep one installed version of the package (deduplicate it, or pin it with an "overrides" or "resolutions" entry)';
+
 const BOUNDARY_REMEDY: Record<BoundaryReason, string> = {
   'manifest-absent': TOKEN_MANIFEST_REMEDY,
   'schema-version': TOKEN_MANIFEST_REMEDY,
   'runtime-key': TOKEN_MANIFEST_REMEDY,
   'token-not-listed': TOKEN_MANIFEST_REMEDY,
-  'contract-version': TOKEN_MANIFEST_REMEDY,
+  'contract-version': CONTRACT_VERSION_REMEDY,
   'workspace-link': WORKSPACE_LINK_REMEDY,
   'package-version': PACKAGE_VERSION_REMEDY,
 };
@@ -84,7 +88,9 @@ export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDet
   const tail = where === '' ? '' : ` ${where}`;
   const unlisted = reason === 'manifest-absent' || reason === 'token-not-listed';
   const remedy = detail?.ofClass === true && unlisted ? CLASS_TOKEN_REMEDY : BOUNDARY_REMEDY[reason];
-  throw new NeoTokenError('NEO_TOKEN_BOUNDARY_UNSUPPORTED', `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${remedy}`);
+  const error = new NeoTokenError('NEO_TOKEN_BOUNDARY_UNSUPPORTED', `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${remedy}`);
+  if (reason === 'workspace-link' || reason === 'contract-version') error.boundaryReason = reason;
+  throw error;
 }
 
 function failField(kind: 'unknown' | 'missing', label: string): never {
@@ -288,6 +294,17 @@ function namesPackage(packageJsonPath: string): boolean {
   }
 }
 
+/**
+ * True when `fileName` belongs to another package than the project at `root`, installed or linked. The package of a file
+ * is the nearest `package.json` above it that names one.
+ */
+export function isOfAnotherPackage(fileName: string, root: string): boolean {
+  const owner = nearestPackageJson(path.dirname(fileName));
+  if (owner === undefined) return false;
+  const own = nearestPackageJson(root);
+  return own === undefined || canonicalPath(own) !== canonicalPath(owner);
+}
+
 /** True when a `node_modules` at or above `root` holds a link named `packageName` to the folder of `packageJsonPath`. */
 function isLinkedFrom(root: string, packageName: string, packageJsonPath: string): boolean {
   const packageRoot = canonicalPath(path.dirname(packageJsonPath));
@@ -317,11 +334,8 @@ interface JudgedDeclaration {
  * import or a tsconfig `paths` entry reaches.
  */
 function refuseWorkspaceLink(fileName: string, judged: JudgedDeclaration, root: string): void {
-  if (!/\.d\.[cm]?ts$/.test(fileName.replace(/\\/g, '/'))) return;
-  const owner = nearestPackageJson(path.dirname(fileName));
-  if (owner === undefined) return;
-  const own = nearestPackageJson(root);
-  if (own !== undefined && canonicalPath(own) === canonicalPath(owner)) return;
+  if (!/\.d\.[cm]?ts$/.test(fileName.replace(/\\/g, '/')) || !isOfAnotherPackage(fileName, root)) return;
+  const owner = nearestPackageJson(path.dirname(fileName))!;
   let parsed: unknown;
   try {
     parsed = JSON.parse(readText(owner));

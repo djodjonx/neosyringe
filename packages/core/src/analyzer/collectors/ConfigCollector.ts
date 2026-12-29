@@ -19,7 +19,8 @@ import { propertyTokenMisfit } from '../parsers/propertyTokenFit';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 import type { ProgramView, Semantics } from '../../compiler';
-import { inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
+import { builtPartialError, inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
+import { isOfAnotherPackage } from '../shared/tokensManifest';
 import { placeInjection, refuseInjection, type CollectedInjections, type ConfigWalk, type InjectionSite, type OpaqueNames } from './collectionState';
 import { arrayElements, configObjectOf, extractDeclaredTokens, initializerCallOf, namedValue, propertyInitializer } from './objectReaders';
 import { generateContainerId, getContainerName } from './containerIdentity';
@@ -510,7 +511,8 @@ export class ConfigCollector implements IConfigCollector {
       if (error instanceof NeoTokenError) {
         // The refusal of an unfollowable interface token sits at the token. Every other reason sits at the registration.
         if (error.reason !== undefined) return unfollowedTokenError(error, obj, sourceFile);
-        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile, causedAt: error.causedAt };
+        const context = error.boundaryReason === undefined ? {} : { context: { reason: error.boundaryReason } };
+        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile, causedAt: error.causedAt, ...context };
       }
       throw error;
     }
@@ -642,14 +644,27 @@ export class ConfigCollector implements IConfigCollector {
     return index >= 0 ? index : undefined;
   }
 
-  private partialCallFor(element: ts.Expression): ts.CallExpression | undefined {
+  /** The declaration an `extends` element names, through imports. */
+  private declarationOfElement(element: ts.Expression): ts.Declaration | undefined {
     if (!this.syntax.is(element, 'Identifier') && !this.syntax.is(element, 'PropertyAccessExpression')) return undefined;
     const located = this.syntax.is(element, 'PropertyAccessExpression') ? child<ts.Node>(this.syntax, element, 'name') : element;
     if (located === undefined) return undefined;
     const symbol = this.semantics.symbolAt(located);
     if (!symbol) return undefined;
     const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = initializerCallOf(this.syntax, valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
+    return valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0];
+  }
+
+  /** True when the element is declared in a `.d.ts` of another package, installed or linked. */
+  private isBuiltElsewhere(element: ts.Expression): boolean {
+    const declaration = this.declarationOfElement(element);
+    if (!declaration) return false;
+    const file = this.syntax.sourceFileOf(declaration);
+    return this.syntax.hasFact(file, 'isDeclarationFile') && isOfAnotherPackage(this.syntax.fileNameOf(file), this.context.root);
+  }
+
+  private partialCallFor(element: ts.Expression): ts.CallExpression | undefined {
+    const call = initializerCallOf(this.syntax, this.declarationOfElement(element));
     if (!call) return undefined;
     return resolveNeoMarkerOf(this.syntax, this.semantics, call) === 'definePartialConfig' ? call : undefined;
   }
@@ -740,7 +755,9 @@ export class ConfigCollector implements IConfigCollector {
       }
       // pick() and a conditional name no partial, so they are refused here.
       if (!binding || !call) {
-        errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
+        errors.push(binding && this.isBuiltElsewhere(element)
+          ? builtPartialError(element, sourceFile, marker)
+          : inlineShapeError(element, sourceFile, 'an extends element', marker));
         continue;
       }
       links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding, index });

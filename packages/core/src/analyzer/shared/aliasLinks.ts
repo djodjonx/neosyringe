@@ -35,6 +35,8 @@ export function valueTypeOfToken(
     const argument = children<ts.TypeNode>(syntax, resolved, 'typeArguments')[0];
     return argument === undefined ? undefined : semantics.typeFromTypeNode(argument);
   }
+  const published = tokens.publishedInterfaceToken(expression);
+  if (published) return published.type;
   const constructor = semantics.typeAt(expression);
   const signature = semantics.signaturesOf(constructor, 'construct')[0];
   return signature === undefined ? undefined : semantics.returnTypeOf(signature);

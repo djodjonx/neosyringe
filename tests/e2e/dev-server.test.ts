@@ -19,7 +19,9 @@ const COMPILERS: readonly Compiler[] = ['native', 'classic'];
 const BINDINGS: Record<Compiler, string> = { native: 'typescript-native', classic: 'typescript-classic' };
 /** The package as Vite pre-bundles it: a `.js` file that names the package, so the plugin reads it. */
 const DEPENDENCY = '/node_modules/.vite/deps/@djodjonx_neosyringe.js';
-const REFUSAL = '[NeoSyringe] .js is not supported. Supported extensions: .ts, .tsx.';
+/** The refusal of the script `name` of the project. */
+const refusalOf = (name: string): unknown =>
+  expect.stringMatching(new RegExp(`^\\[NeoSyringe\\] \\.js is not supported: \\S*/${name}\\. Supported extensions: \\.ts, \\.tsx\\.$`));
 
 /**
  * The flags of the Vite TypeScript template. `verbatimModuleSyntax` keeps the import of the package in the served container: without
@@ -178,7 +180,7 @@ describe.each(COMPILERS)('a Vite dev server on the %s compiler', (compiler) => {
     const served = serve(compiler, directory, '/own.js');
 
     expect({ binding: served.binding, answers: served.answers.map(({ status, message }) => ({ status, message })) })
-      .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: REFUSAL }] });
+      .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: refusalOf('own\\.js') }] });
   }, SLOW);
 
   it('refuses a builder imported through a local JavaScript barrel', () => {
@@ -193,6 +195,6 @@ describe.each(COMPILERS)('a Vite dev server on the %s compiler', (compiler) => {
     const served = serve(compiler, directory, '/caller.js');
 
     expect({ binding: served.binding, answers: served.answers.map(({ status, message }) => ({ status, message })).slice(0, 1) })
-      .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: REFUSAL }] });
+      .toEqual({ binding: BINDINGS[compiler], answers: [{ status: 500, message: refusalOf('caller\\.js') }] });
   }, SLOW);
 });
