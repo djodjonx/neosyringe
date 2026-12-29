@@ -179,10 +179,24 @@ function mapper(records: ReadonlyMap<string, SessionFileMap>, fileOf: (name: str
 }
 
 /**
+ * What the version of a rewritten file holds beside its transformed text. A builder program that emits declarations keeps the
+ * errors of an emit at their place in the source, so there a file whose source moved is another version, and is emitted again.
+ * `options` are the compiler options, read by name as every option this module reads.
+ */
+export function versionedSources(options: object, record: SessionFileMap | undefined): string {
+  const { declaration, composite } = options as Record<string, unknown>;
+  if (record === undefined || (declaration !== true && composite !== true)) return '';
+  return ['', record.originalText, ...(record.copied ?? []).map((copy) => copy.text)].join('\0');
+}
+
+/**
  * A builder program keeps what `getBindAndCheckDiagnostics` answers and writes it in the buildinfo as offsets, which it reads
- * back on the rewritten file without asking again. So the errors of a file that touch a rewritten one are never given to it:
- * it keeps one hidden marker, and reads them from `getProgramDiagnostics`, which it asks at every build and keeps nowhere.
- * The marker names its file, so that a build that reads it from the buildinfo checks that file again.
+ * back on the file without asking again. An offset of a rewritten file is one of the transformed text, so its errors are not
+ * given to it to report: it keeps one hidden marker, and reads them from `getProgramDiagnostics`, which it asks at every build
+ * and keeps nowhere. A build that does not rewrite the file sees another version of it, checks it, and drops the marker.
+ *
+ * A file that is not rewritten keeps its errors in the cache: a program this module did not wrap, such as the one of plain
+ * `tsc`, does not check that file again and reads them there. A place they name in a rewritten file is moved to the source.
  */
 function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, SessionFileMap>, moved: (diagnostic: DiagnosticShape) => DiagnosticShape): void {
   const bind = program.getBindAndCheckDiagnostics.bind(program);
@@ -190,18 +204,15 @@ function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, Sess
   const byPath = program.getSourceFileByPath.bind(program);
   const options = program.getCompilerOptions();
   options[HIDDEN] = true;
-  const touches = (diagnostic: DiagnosticShape): boolean =>
-    records.has(diagnostic.file?.fileName ?? '') || (diagnostic.relatedInformation?.some(touches) ?? false);
-  const marker = (file: FileShape): DiagnosticShape => {
-    const own = { fileName: file.fileName, path: file.path, resolvedPath: `${file.resolvedPath}${HELD}` };
-    // Category 3 is a message. It is never reported.
-    return { file: own, start: 0, length: 0, messageText: '', category: 3, code: 0, skippedOn: HIDDEN };
-  };
+  // The marker names its file through this one, which a build reads back and writes again as it is.
+  const heldAs = (file: FileShape): FileShape => ({ fileName: file.fileName, path: file.path, resolvedPath: `${file.resolvedPath}${HELD}` });
+  // Category 3 is a message. It is never reported.
+  const marker = (file: FileShape): DiagnosticShape => ({ file: heldAs(file), start: 0, length: 0, messageText: '', category: 3, code: 0, skippedOn: HIDDEN });
   Object.assign(program, {
     getBindAndCheckDiagnostics: (file: FileShape, token?: unknown) => {
       const found = bind(file, token);
       // A path stays held: another project of this process can read the same file and find nothing to hold.
-      if (!found.some(touches)) return found;
+      if (!records.has(file.fileName) || found.length === 0) return found.map(moved);
       heldFiles.add(file.resolvedPath ?? '');
       return [marker(file)];
     },
@@ -212,8 +223,9 @@ function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, Sess
     getSourceFileByPath: (path: string) => {
       if (!path.endsWith(HELD)) return byPath(path);
       const file = byPath(path.slice(0, -HELD.length));
-      if (file) heldFiles.add(file.resolvedPath ?? '');
-      return file;
+      if (file === undefined) return undefined;
+      heldFiles.add(file.resolvedPath ?? '');
+      return heldAs(file);
     },
   });
 }

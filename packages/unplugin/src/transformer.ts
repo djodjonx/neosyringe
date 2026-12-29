@@ -13,24 +13,25 @@ import { selectBinding, TSContext } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
-import { composeSourceDiagnostics, type CreateSource } from './sourceDiagnostics';
+import { composeSourceDiagnostics, versionedSources, type CreateSource } from './sourceDiagnostics';
 import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, sessionRoot, type SessionFileMap, type SessionState } from './session';
 
 /**
  * Sets `version` on a source file the transformer made, as TypeScript's own incremental host does
- * (`setGetSourceFileAsHashVersioned`): the hash of the text, from `host.createHash`, else the djb2 hash.
+ * (`setGetSourceFileAsHashVersioned`): the hash of the text, and of `also`, from `host.createHash`, else the djb2 hash.
  * A builder program refuses a source file with no `version`, and keeps a file out of its emit while the version stays.
  */
 function withVersion(
   sourceFile: ts.SourceFile,
   host: Pick<ts.CompilerHost, 'createHash'>,
   tsInstance: typeof ts,
+  also = '',
 ): ts.SourceFile {
   const djb2 = (tsInstance as { generateDjb2Hash?: (data: string) => string }).generateDjb2Hash;
   const computeHash = host.createHash?.bind(host) ?? djb2;
   if (computeHash === undefined) throw new Error('[neosyringe-transformer] TypeScript offers no hash for a source file version');
   // The incremental host sets `version` on the same object; the public typings of SourceFile do not declare it.
-  (sourceFile as ts.SourceFile & { version: string }).version = computeHash(sourceFile.text);
+  (sourceFile as ts.SourceFile & { version: string }).version = computeHash(sourceFile.text + also);
   return sourceFile;
 }
 
@@ -191,32 +192,25 @@ export default function neoSyringeTransformer(
 
   if (canReachNeoSyringe) addScopeTypes(scopeTypes(), diagnostics, transformedSources);
 
-  return compiledProgram({ program, compilerOptions, host }, tsInstance, { canReachNeoSyringe, diagnostics, transformedSources, sessionMaps });
+  return compiledProgram({ program, compilerOptions, host }, tsInstance, { diagnostics, transformedSources, sessionMaps });
 }
 
 /**
  * The program the compiler is given: the one that reports the errors of NeoSyringe, the one it came with when no file is
- * rewritten, else the one that reads the transformed texts. Its errors are those of the source. A program that reaches
- * NeoSyringe and reads no rewritten file is given that too: a builder program can hold, from an earlier build, errors that
- * were kept out of its cache. One that reaches it in no file is returned untouched.
+ * rewritten, else the one that reads the transformed texts, whose errors are those of the source.
  */
 function compiledProgram(
   given: { program: ts.Program; compilerOptions: ts.CompilerOptions; host: ts.CompilerHost | undefined },
   tsInstance: typeof ts,
   made: {
-    canReachNeoSyringe: boolean;
     diagnostics: readonly ts.Diagnostic[];
     transformedSources: ReadonlyMap<string, string>;
     sessionMaps: ReadonlyMap<string, SessionFileMap>;
   },
 ): ts.Program {
-  const { canReachNeoSyringe, diagnostics, transformedSources, sessionMaps } = made;
-  if (diagnostics.length > 0) {
-    return withSourcePositions(withNeoDiagnostics(given.program, given.compilerOptions, diagnostics), new Map(), tsInstance);
-  }
-  if (transformedSources.size === 0) {
-    return canReachNeoSyringe ? withSourcePositions(given.program, new Map(), tsInstance) : given.program;
-  }
+  const { diagnostics, transformedSources, sessionMaps } = made;
+  if (diagnostics.length > 0) return withNeoDiagnostics(given.program, given.compilerOptions, diagnostics);
+  if (transformedSources.size === 0) return given.program;
   const rewritten = programWithTransformedTexts(given, tsInstance, transformedSources, sessionMaps);
   return withSourcePositions(rewritten, sessionMaps, tsInstance);
 }
@@ -252,7 +246,7 @@ function addScopeTypes(scopes: ScopeTypes, diagnostics: ts.Diagnostic[], transfo
  * The program whose files named in `transformedSources` carry the transformed text, with an emit that composes the session maps.
  * The base host (which may be an incremental host) serves the files that are not transformed: they keep its versions.
  * The files this function serves carry the version of their transformed text, so a builder program that reuses the previous
- * program sees which of them changed.
+ * program sees which of them changed: `versionedSources` says when the source texts are part of it.
  * The root files of the new program are those of `program`, and its options are `compilerOptions`, the ones the caller already holds:
  * the program is not asked for them again: the transformer reads them once, from the program it was given.
  * Its host is the custom host built here, over `host` when there is one.
@@ -271,9 +265,10 @@ function programWithTransformedTexts(
     getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) {
       const transformedText = transformedSources.get(fileName);
       if (transformedText !== undefined) {
-        // The version is the hash of the transformed text: the base host's own wrapper only sets it on the
-        // files it read, and a builder program refuses a source file with none.
-        return withVersion(tsInstance.createSourceFile(fileName, transformedText, languageVersion, true), baseHost, tsInstance);
+        // The version is set here: the base host's own wrapper only sets it on the files it read, and a
+        // builder program refuses a source file with none.
+        const made = tsInstance.createSourceFile(fileName, transformedText, languageVersion, true);
+        return withVersion(made, baseHost, tsInstance, versionedSources(compilerOptions, sessionMaps.get(fileName)));
       }
       return originalGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
     },
