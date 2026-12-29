@@ -230,7 +230,7 @@ console.log(<p>hi</p>);
 
       const ran = bunIn(sandbox(), directory, ['run', 'main.mts']);
 
-      expect(ran.stderr).toContain('[NeoSyringe] .mts is not supported. Supported extensions: .ts, .tsx.');
+      expect(ran.stderr).toMatch(/\[NeoSyringe\] \.mts is not supported: \S*main\.mts\. Supported extensions: \.ts, \.tsx\./);
       expect(ran.status).not.toBe(0);
       expect(ran.stdout).toBe('');
     }, TIMEOUT);

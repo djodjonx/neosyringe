@@ -3,7 +3,7 @@ import { declarationNodes, valueDeclarationNode } from './plainFacts';
 import type { Syntax } from '../../compiler';
 import { child, children, parent } from './syntaxReads';
 import { isOptional } from './genericProvider';
-import type { TokenResolverService } from './TokenResolverService';
+import { TokenResolverService } from './TokenResolverService';
 import type { Semantics, SymbolRef, TypeRef } from '../../compiler';
 
 export {
@@ -35,6 +35,8 @@ export function valueTypeOfToken(
     const argument = children<ts.TypeNode>(syntax, resolved, 'typeArguments')[0];
     return argument === undefined ? undefined : semantics.typeFromTypeNode(argument);
   }
+  const published = TokenResolverService.publishedInterfaceToken(tokens, expression);
+  if (published) return published.type;
   const constructor = semantics.typeAt(expression);
   const signature = semantics.signaturesOf(constructor, 'construct')[0];
   return signature === undefined ? undefined : semantics.returnTypeOf(signature);

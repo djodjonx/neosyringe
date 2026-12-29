@@ -19,7 +19,7 @@ import { propertyTokenMisfit } from '../parsers/propertyTokenFit';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 import type { ProgramView, Semantics } from '../../compiler';
-import { inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
+import { declarationOfElement, extendsElementError, inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
 import { placeInjection, refuseInjection, type CollectedInjections, type ConfigWalk, type InjectionSite, type OpaqueNames } from './collectionState';
 import { arrayElements, configObjectOf, extractDeclaredTokens, initializerCallOf, namedValue, propertyInitializer } from './objectReaders';
 import { generateContainerId, getContainerName } from './containerIdentity';
@@ -510,7 +510,8 @@ export class ConfigCollector implements IConfigCollector {
       if (error instanceof NeoTokenError) {
         // The refusal of an unfollowable interface token sits at the token. Every other reason sits at the registration.
         if (error.reason !== undefined) return unfollowedTokenError(error, obj, sourceFile);
-        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile, causedAt: error.causedAt };
+        const context = error.boundaryReason === undefined ? {} : { context: { reason: error.boundaryReason } };
+        return { type: 'unsupported', code: error.code, message: error.message, node: obj, sourceFile, causedAt: error.causedAt, ...context };
       }
       throw error;
     }
@@ -643,13 +644,7 @@ export class ConfigCollector implements IConfigCollector {
   }
 
   private partialCallFor(element: ts.Expression): ts.CallExpression | undefined {
-    if (!this.syntax.is(element, 'Identifier') && !this.syntax.is(element, 'PropertyAccessExpression')) return undefined;
-    const located = this.syntax.is(element, 'PropertyAccessExpression') ? child<ts.Node>(this.syntax, element, 'name') : element;
-    if (located === undefined) return undefined;
-    const symbol = this.semantics.symbolAt(located);
-    if (!symbol) return undefined;
-    const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    const call = initializerCallOf(this.syntax, valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0]);
+    const call = initializerCallOf(this.syntax, declarationOfElement(this.view, this.tokenResolverService, element));
     if (!call) return undefined;
     return resolveNeoMarkerOf(this.syntax, this.semantics, call) === 'definePartialConfig' ? call : undefined;
   }
@@ -740,7 +735,8 @@ export class ConfigCollector implements IConfigCollector {
       }
       // pick() and a conditional name no partial, so they are refused here.
       if (!binding || !call) {
-        errors.push(inlineShapeError(element, sourceFile, 'an extends element', marker));
+        const declaration = binding ? declarationOfElement(this.view, this.tokenResolverService, element) : undefined;
+        errors.push(extendsElementError(this.view, { element, declaration, sourceFile, marker, root: this.context.root }));
         continue;
       }
       links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding, index });

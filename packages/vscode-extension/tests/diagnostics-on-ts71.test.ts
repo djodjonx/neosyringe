@@ -19,6 +19,11 @@ beforeAll(prepareExtension);
 afterEach(endTest);
 afterAll(cleanUp);
 
+/** Waits for the compiler child to end: `close()` only asks it to, so it can outlive the answer for a moment. */
+async function compilerEnded(message: string): Promise<void> {
+  await vi.waitFor(() => expect(descendantsRunning(NATIVE), message).toEqual([]), { timeout: 10_000, interval: 50 });
+}
+
 function shown(workspace: string, published: PublishedDiagnostic[]) {
   return byPosition(published.map((entry) => ({
     code: entry.code,
@@ -71,15 +76,14 @@ it.skipIf(process.platform === 'win32')('no compiler child after deactivate or f
   } finally {
     api.close();
   }
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  expect(descendantsRunning(NATIVE), 'a closed child is not seen').toEqual([]);
+  await compilerEnded('a closed child is not seen');
 
   const workspace = track(makeWorkspace('seven-one', containerWithMissing(1)));
   const first = loadExtension(workspace, true);
   await first.show();
   const opened = first.diagnostics();
   expect(opened).toHaveLength(1);
-  expect(descendantsRunning(NATIVE), 'the analysis ended').toEqual([]);
+  await compilerEnded('the analysis ended');
   first.deactivate();
   await endTest();
 

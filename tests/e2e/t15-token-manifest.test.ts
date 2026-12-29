@@ -343,7 +343,9 @@ describe('T15 token manifest', () => {
     expect(leftKey).toBe(producerUserKey);
     expect(rightKey).toBe(leftKey);
     const error = boundary(() => service.getTypeId(variableType(program, file, 'otherProbe')));
-    expectBoundary(error, 'contract-version', '@acme/tokens');
+    expect(error.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
+    expect(error.message).toContain('NEO_TOKEN_BOUNDARY_UNSUPPORTED: contract-version @acme/tokens');
+    expect(error.message).toContain('keep one installed version of the package');
   });
 
   it('public analysis reports an unlisted external token and an unknown schemaVersion', () => {

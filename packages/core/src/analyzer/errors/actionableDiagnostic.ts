@@ -187,8 +187,16 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     'Use the factory context only while the factory runs: resolve what you need before it returns.',
   NEO_FACTORY_RETURNED_PROMISE: () =>
     'Write the provider async, or declare its return type Promise<T>: the build awaits only a factory it can see is async.',
-  NEO_TOKEN_BOUNDARY_UNSUPPORTED: () =>
-    'Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.',
+  NEO_TOKEN_BOUNDARY_UNSUPPORTED: ({ reason }) => {
+    switch (reason) {
+      case 'workspace-link':
+        return 'Install the package from its archive, or, when it is a link, set "preserveSymlinks": true in the compilerOptions of the consumer tsconfig.';
+      case 'contract-version':
+        return 'Keep one installed version of the package: deduplicate it, or pin it with an "overrides" or "resolutions" entry.';
+      default:
+        return 'Publish an interface token in the token manifest of the package that owns it. For a class, or without a manifest, declare a class or an interface of this project over the type and use it as the token.';
+    }
+  },
   NEO_TOKEN_UNSUPPORTED: (input) => {
     if (input.reason === 'unnamed-type') {
       return 'Declare an interface over the type, then use it in useInterface<T>() and as the parameter type: interface Config extends z.infer<typeof schema> {}. For a function: interface Handler { (event: string): void }.';

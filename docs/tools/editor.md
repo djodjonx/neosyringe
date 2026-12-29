@@ -63,7 +63,7 @@ The plugin checks the constructor dependencies of each class, across files:
 - `defineBuilderConfig`: the local injections, the parent container (`useContainer`) and the extended partials (`extends`). A local injection with `scoped: true` overrides the rest.
 - `definePartialConfig`: the local injections only.
 
-The editor runs one analysis per TypeScript project, under its root. See [Monorepos](/guide/monorepos).
+The editor runs one analysis per TypeScript project, under its root.
 
 ## Logs
 

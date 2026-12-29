@@ -311,10 +311,16 @@ export class InjectionParser {
     } else {
       const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
       if (refused) return refused;
-      const tokenType = this.semantics.typeAt(tokenNode);
-      tokenId = readingAt(tokenNode, () => this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode));
-      if (isNamedToken(this.syntax, tokenNode)) {
-        tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
+      const published = readingAt(tokenNode, () => TokenResolverService.publishedInterfaceToken(this.tokenResolverService, tokenNode));
+      if (published) {
+        tokenId = published.tokenId;
+        isInterfaceToken = true;
+      } else {
+        const tokenType = this.semantics.typeAt(tokenNode);
+        tokenId = readingAt(tokenNode, () => this.tokenResolverService.getTypeIdFromConstructor(tokenType, tokenNode));
+        if (isNamedToken(this.syntax, tokenNode)) {
+          tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
+        }
       }
     }
 
@@ -546,8 +552,14 @@ export class InjectionParser {
     } else {
       const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
       if (refused) return refused;
-      tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeAt(tokenNode), tokenNode));
-      if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
+      const published = TokenResolverService.publishedInterfaceToken(this.tokenResolverService, tokenNode);
+      if (published) {
+        tokenId = published.tokenId;
+        isInterfaceToken = true;
+      } else {
+        tokenId = namedToken(() => this.tokenResolverService.getTypeIdFromConstructor(this.semantics.typeAt(tokenNode), tokenNode));
+        if (isNamedToken(this.syntax, tokenNode)) tokenSymbol = this.semantics.symbolAt(tokenNode) ?? undefined;
+      }
     }
     const targetId = namedToken(() => this.tokenResolverService.resolveTokenId(aliasNode));
     if (!tokenId || !targetId) {
@@ -579,7 +591,9 @@ export class InjectionParser {
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       aliasTarget: {
         tokenId: targetId,
-        ...(this.tokenResolverService.isUseInterfaceCall(resolvedTarget) ? { isInterfaceToken: true } : {}),
+        ...(this.tokenResolverService.isUseInterfaceCall(resolvedTarget) || TokenResolverService.publishedInterfaceToken(this.tokenResolverService, aliasNode)
+          ? { isInterfaceToken: true }
+          : {}),
       },
     };
   }

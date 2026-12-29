@@ -585,20 +585,43 @@ export class TokenResolverService {
    * followed from is refused, at the token expression `at`.
    */
   private refuseInterfaceToken(type: TypeRef, at?: ts.Node): void {
-    // A plain class that writes no `__brand` has none: its type is not asked for it.
-    const plain = plainClassOf(this.syntax, this.semantics, type);
-    if (plain && !mayDeclare(this.syntax, plain.declaration, '__brand')) return;
-    const brand = this.semantics.propertyOf(type, '__brand');
-    const site = (brand === undefined ? undefined : valueDeclarationNode(this.semantics, brand)) ?? at;
-    if (!brand || !site) return;
-    const brandType = this.semantics.typeOfSymbol(brand, site);
-    if (!this.semantics.typeIs(brandType, 'stringLiteral') || this.semantics.literalValueOf(brandType) !== 'InterfaceToken') return;
+    if (!this.isInterfaceTokenType(type, at)) return;
     const text = at === undefined ? undefined : this.syntax.textOf(at);
     throw new NeoTokenError(
       'NEO_TOKEN_UNSUPPORTED',
       `NEO_TOKEN_UNSUPPORTED: ${INTERFACE_TOKEN_UNFOLLOWED}${text === undefined ? '' : ` '${text}'`}: the build cannot follow it to its useInterface<T>() call`,
       { reason: INTERFACE_TOKEN_UNFOLLOWED, node: at },
     );
+  }
+
+  /** True when `type` is an `InterfaceToken`: its `__brand` says so. */
+  private isInterfaceTokenType(type: TypeRef, at?: ts.Node): boolean {
+    // A plain class that writes no `__brand` has none: its type is not asked for it.
+    const plain = plainClassOf(this.syntax, this.semantics, type);
+    if (plain && !mayDeclare(this.syntax, plain.declaration, '__brand')) return false;
+    const brand = this.semantics.propertyOf(type, '__brand');
+    const site = (brand === undefined ? undefined : valueDeclarationNode(this.semantics, brand)) ?? at;
+    if (!brand || !site) return false;
+    const brandType = this.semantics.typeOfSymbol(brand, site);
+    return this.semantics.typeIs(brandType, 'stringLiteral') && this.semantics.literalValueOf(brandType) === 'InterfaceToken';
+  }
+
+  /**
+   * A token constant a package publishes in its tokens manifest: its key, read as `resolve()` reads it, and the `T` of its
+   * `InterfaceToken<T>`. `undefined` for any other expression. A constant the manifest does not give is refused. A static,
+   * so the public `ClassicTokenResolver` does not list it.
+   */
+  static publishedInterfaceToken(service: TokenResolverService, node: ts.Expression): { tokenId: TokenId; type: TypeRef | undefined } | undefined {
+    if (!service.syntax.is(node, 'Identifier')) return undefined;
+    const type = service.semantics.typeAt(node);
+    if (!service.isInterfaceTokenType(type, node)) return undefined;
+    const published = publishedValueToken(service.syntax, service.semantics, node, service.root, service.manifestCache);
+    if (!published) return undefined;
+    const carried = service.semantics.propertyOf(type, '__type');
+    return {
+      tokenId: service.emit(published.name, published.descriptor, published.published),
+      type: carried === undefined ? undefined : service.semantics.typeOfSymbol(carried, node),
+    };
   }
 
   private emit(name: string, descriptor: string, published?: PublishedTokenRef): TokenId {

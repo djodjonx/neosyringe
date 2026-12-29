@@ -8,6 +8,7 @@ import { NeoTokenError } from '../../src/analyzer/errors/NeoTokenError';
 import { HashUtils } from '../../src/analyzer/shared/HashUtils';
 import { TokenResolverService } from '../../src/analyzer/index';
 import {
+  CONTRACT_VERSION_REMEDY,
   TOKEN_MANIFEST_REMEDY,
   declaredTokenName,
   locatePackage,
@@ -140,13 +141,13 @@ function capture(run: () => void): unknown {
   throw new Error('expected NEO_TOKEN_BOUNDARY_UNSUPPORTED');
 }
 
-function expectBoundary(error: unknown, reason: string, packageName: string): void {
+function expectBoundary(error: unknown, reason: string, packageName: string, remedy = TOKEN_MANIFEST_REMEDY): void {
   expect(error).toBeInstanceOf(NeoTokenError);
   const tokenError = error as NeoTokenError;
   expect(tokenError.code).toBe('NEO_TOKEN_BOUNDARY_UNSUPPORTED');
   expect(tokenError.message).toContain(`NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}`);
   expect(tokenError.message).toContain(packageName);
-  expect(tokenError.message).toContain(TOKEN_MANIFEST_REMEDY);
+  expect(tokenError.message).toContain(remedy);
 }
 
 describe('tokens manifest consumer', () => {
@@ -259,7 +260,7 @@ describe('tokens manifest consumer', () => {
     const service = new TokenResolverService(program.getTypeChecker(), process.cwd());
     expect(service.getTypeId(variableType(program, file, 'leftProbe'))).toBe(runtimeKey);
     const error = capture(() => service.getTypeId(variableType(program, file, 'rightProbe')));
-    expectBoundary(error, 'contract-version', '@acme/unit');
+    expectBoundary(error, 'contract-version', '@acme/unit', CONTRACT_VERSION_REMEDY);
     expect((error as NeoTokenError).message).toContain('tokens-v2');
   });
 
