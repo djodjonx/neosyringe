@@ -506,9 +506,8 @@ export class InjectionParser {
           `provider must be a class name or a namespace member; ${this.unreadableProviderShape(providerNode)} is not read.`,
         );
         // A name that stands for nothing: the message that names it is written where the root of the project is known.
-        // A provider that is not written at all is an empty identifier.
-        const named = this.syntax.is(providerNode, 'Identifier') && this.syntax.textOf(providerNode) !== '';
-        return named ? { ...unread, context: { reason: 'undeclared-name' } } : unread;
+        // Kept at the provider: a name that nothing declares is said where the root of the project is known.
+        return { ...unread, causedAt: providerNode };
       }
       return { symbol };
     }
