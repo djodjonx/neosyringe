@@ -31,6 +31,8 @@ const SOURCE = /\.(?:[cm]?[tj]sx?|jsonc?|lock)$/;
 const SETTLE_MS = 50;
 /** How long the watcher takes to read a folder it is given: a save made before is read after it. */
 const WATCH_MS = 250;
+/** macOS and Windows watch a tree with one handle. Elsewhere Node would watch each file of it, `node_modules` too. */
+const WATCHES_TREES = process.platform === 'darwin' || process.platform === 'win32';
 
 function slash(root: string, filePath: string): string {
   return relative(canonicalPath(root), canonicalPath(filePath)).replace(/\\/g, '/');
@@ -131,42 +133,69 @@ function isInside(root: string, folder: string): boolean {
   return from !== '..' && !from.startsWith(`..${sep}`) && !isAbsolute(from);
 }
 
-/**
- * The folders to watch for `folders`: those the watcher of the root does not see. A folder that is not there yet is the
- * nearest one above it, where it appears.
- */
-function unwatched(root: string, folders: readonly SourceFolder[]): Set<string> {
-  const wanted = new Set<string>();
-  const walked = new Set<string>();
-  const add = (folder: string, deep: boolean): void => {
-    if (!existsSync(folder)) {
-      if (dirname(folder) !== folder) add(dirname(folder), false);
-      return;
-    }
-    if (isInside(root, folder)) return;
-    wanted.add(folder);
-    if (!deep || walked.has(folder)) return;
-    walked.add(folder);
-    let entries;
-    try {
-      entries = readdirSync(folder, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) add(join(folder, entry.name), true);
-    }
-  };
-  for (const folder of folders) add(folder.path, folder.deep);
-  return wanted;
+const isSkipped = (name: string): boolean => name === 'node_modules' || name.startsWith('.');
+
+/** Whether the deep folder `tree` takes `file`: under it, in no `node_modules` or dot folder, and not excluded. */
+function takes({ path, excluded }: SourceFolder, file: string): boolean {
+  const from = relative(path, file);
+  if (from === '' || from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)) return false;
+  return !from.split(sep).some(isSkipped) && excluded?.(file) !== true;
+}
+
+/** Each folder of a deep one, one by one: where a tree takes one watch per folder. */
+function foldersOf(root: string, tree: SourceFolder, found: Set<string>): void {
+  let entries;
+  try {
+    entries = readdirSync(tree.path, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const folder = join(tree.path, entry.name);
+    if (!entry.isDirectory() || found.has(folder) || !takes(tree, folder) || isInside(root, folder)) continue;
+    found.add(folder);
+    foldersOf(root, { ...tree, path: folder }, found);
+  }
+}
+
+/** What to watch for `folders`: each folder, true when with all it holds, and whether a file there counts. */
+interface Watched {
+  folders: Map<string, boolean>;
+  counts: (file: string) => boolean;
 }
 
 /**
- * The folders outside the root, each watched alone: the watcher of Vite reads a folder with all it holds, so it cannot take
- * one that holds the root.
+ * The watcher of the root sees the root: the folders outside it are left. A folder that is not there yet is the nearest one
+ * above it, where it appears.
+ */
+function unwatched(root: string, folders: readonly SourceFolder[]): Watched {
+  const alone = new Set<string>();
+  const trees: SourceFolder[] = [];
+  for (const folder of folders) {
+    let path = folder.path;
+    while (!existsSync(path) && dirname(path) !== path) path = dirname(path);
+    if (isInside(root, path)) continue;
+    alone.add(path);
+    if (folder.deep && path === folder.path) trees.push(folder);
+  }
+  if (!WATCHES_TREES) for (const tree of trees) foldersOf(root, tree, alone);
+  const whole = WATCHES_TREES ? trees : [];
+  const covered = (path: string): boolean => whole.some((tree) => takes(tree, path));
+  const wanted = new Map<string, boolean>();
+  for (const path of alone) if (!covered(path)) wanted.set(path, whole.some((tree) => tree.path === path));
+  return {
+    folders: wanted,
+    counts: (file) => (alone.has(dirname(file)) || whole.some((tree) => takes(tree, file))) && !isInside(root, dirname(file)),
+  };
+}
+
+/**
+ * The folders outside the root. The watcher of Vite reads a folder with all it holds, one watch each, so it cannot take one
+ * that holds the root.
  */
 function folderWatch(root: string, saved: (file: string) => void) {
-  const open = new Map<string, { watcher: FSWatcher; inode: number }>();
+  const open = new Map<string, { watcher: FSWatcher; inode: number; whole: boolean }>();
+  let counts: Watched['counts'] = () => false;
   const drop = (folder: string): void => {
     open.get(folder)?.watcher.close();
     open.delete(folder);
@@ -175,21 +204,23 @@ function folderWatch(root: string, saved: (file: string) => void) {
     /** Watches the folders of `folders` and no other. True when one was not watched yet. */
     follow(folders: readonly SourceFolder[]): boolean {
       const wanted = unwatched(root, folders);
-      for (const folder of open.keys()) if (!wanted.has(folder)) drop(folder);
+      counts = wanted.counts;
+      for (const folder of open.keys()) if (!wanted.folders.has(folder)) drop(folder);
       let opened = false;
-      for (const folder of wanted) {
+      for (const [folder, whole] of wanted.folders) {
         try {
           const inode = statSync(folder).ino;
+          const held = open.get(folder);
           // A folder deleted and made again is another one.
-          if (open.get(folder)?.inode === inode) continue;
+          if (held?.inode === inode && held.whole === whole) continue;
           drop(folder);
-          const watcher = watch(folder, (_, name) => {
+          const watcher = watch(folder, { recursive: whole }, (_, name) => {
             const file = join(folder, name ?? '');
             // A folder that comes or goes is a change too.
-            if (SOURCE.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) saved(file);
+            if (counts(file) && (SOURCE.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile())) saved(file);
           });
           watcher.on('error', () => watcher.close());
-          open.set(folder, { watcher, inode });
+          open.set(folder, { watcher, inode, whole });
           opened = true;
         } catch {
           // A folder that cannot be watched: the next save that is seen reads it.
