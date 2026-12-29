@@ -259,6 +259,19 @@ const HELD_MODES: { label: string; options: Record<string, unknown>; args: strin
   { label: 'tsc -p', options: { incremental: true, declaration: true }, args: ['-p', '.'] },
 ];
 
+/** A rewritten file with one type error. */
+const HELD_CONTAINER = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Db {}
+export const container = defineBuilderConfig({ injections: [{ token: Db }] });
+export const port: number = '3000';
+`;
+/** The type `b.ts` names is under a container: the build writes it far below its source line. */
+const UNDER_A = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
+export class Db {}
+export const container = defineBuilderConfig({ injections: [{ token: Db }] });
+export interface Shape { a: number }
+`;
+
 /** The error of `b.ts`, once, and no marker of the cache shown as a message. */
 function expectHeld(report: string, label: string): void {
   expect(places(problemsOf(report)), `${label}\n${report}`).toEqual(HELD_ERRORS);
@@ -394,6 +407,28 @@ export const Anon = class { private x = 1; };
       const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
       expectHeld(run(dir, TSPC, ...args, '--pretty', 'false'), `${label}: tspc`);
       expectHeld(run(dir, TSC, ...args, '--pretty', 'false'), `${label}: plain tsc`);
+      expectHeld(run(dir, TSPC, ...args, '--pretty', 'false'), `${label}: tspc again`);
+    }
+  });
+
+  it('a rewritten file after two builds that write the buildinfo', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'main.ts': HELD_CONTAINER, 'other.ts': 'export const other = 1;\n' }, options);
+      for (const other of [1, 2, 3]) {
+        write(dir, 'other.ts', `export const other = ${other};\n`);
+        const report = run(dir, TSPC, ...args, '--pretty', 'false');
+        expect(places(problemsOf(report)), `${label}: build ${other}\n${report}`).toEqual(['src/main.ts(4,14) TS2322']);
+      }
+    }
+  });
+
+  it('a place in a rewritten file named by another file', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': UNDER_A, 'b.ts': HELD_B }, options);
+      for (const build of ['first build', 'second build']) {
+        const report = run(dir, TSPC, ...args, '--pretty', 'true').replace(/\x1b\[[0-9;]*m/g, '');
+        expect(report, `${label}: ${build}`).toContain('src/a.ts:4:26');
+      }
     }
   });
 
