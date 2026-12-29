@@ -109,6 +109,40 @@ export const child = defineBuilderConfig({
       .toEqual(expected.map((label) => label.replace('<', '#lt;').replace('>', '#gt;')));
   }, 60_000);
 
+  it('a union or a generic alias does not take the label of another token', () => {
+    const graph = graphOf(`${REPO}
+interface Order {}
+interface User {}
+interface Closable { close(): void }
+interface Made {}
+interface Second {}
+type Id<T> = T;
+class Orders { get(): any { return 1; } }
+export class Shop { constructor(order: NonNullable<Order>) {} }
+export const app = defineBuilderConfig({
+  injections: [
+    { token: useInterface<Order>(), useValue: {} },
+    { token: useInterface<Repo<Order>>(), provider: Orders },
+    { token: useInterface<Repo<Order> | Closable>(), provider: Orders },
+    { token: useInterface<Repo<User> | Made>(), provider: Orders, multi: true },
+    { token: Shop },
+    {
+      token: useInterface<Made>(),
+      useFactory: true,
+      dependencies: [useInterface<Repo<Order> | Repo<User>>(), useInterface<Id<Order>>()],
+      provider: () => ({}),
+    },
+    { token: useInterface<Second>(), useExisting: useInterface<Repo<User> | Closable>() },
+  ],
+});
+`, 'app');
+
+    const labels = pageBoxes(graph).map((box) => box.label);
+    expect(labels.filter((label) => label.includes('<'))).toEqual(['Repo<Order>']);
+    expect(labels).toContain('Order');
+    expect(mermaidBoxes(graph).map((box) => box.label).filter((label) => label.includes('#lt;'))).toEqual(['Repo#lt;Order#gt;']);
+  }, 60_000);
+
   it('a label never closes the data tag of the page', () => {
     const graph = graphOf(`${REPO}
 class Orders { get(): any { return 1; } }
