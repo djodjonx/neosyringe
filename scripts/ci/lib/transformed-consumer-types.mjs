@@ -27,12 +27,14 @@ export class Logger { log(): string { return 'ok'; } }
 export class Consumer { readonly ready = true; }
 export interface Clock { now(): number; }
 const clock = useInterface<Clock>();
-const count = useProperty<number>(Logger, 'count');
+// The class of the property tokens: a token names a parameter of its constructor. It is not registered.
+export class Settings { constructor(readonly count: number, readonly size: number) {} }
+const count = useProperty<number>(Settings, 'count');
 // A list is read from multi tokens of their own: resolve() of a multi token and resolveAll() of a single one are both refused.
 export class Plugin { run(): void {} }
 export interface Tick { at(): number; }
 const tick = useInterface<Tick>();
-const size = useProperty<number>(Logger, 'size');
+const size = useProperty<number>(Settings, 'size');
 const container = defineBuilderConfig({ name: 'PackedTypeContract', runtime: { profile: '${profile}' },
   ${closed ? 'optimization: { mode: "closed", roots: [Logger, Consumer, clock, count, { all: Plugin }, { all: tick }, { all: size }] },' : ''}
   injections: [{ token: Logger }, { token: clock, useValue: { now: () => 1 } }, { token: count, useFactory: true, dependencies: [], provider: () => 2 },
