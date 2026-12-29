@@ -26,6 +26,7 @@ import { refusedDuplicates } from './partialDuplicates';
 import { listCallError, listDependencyErrors, type ListReadReach } from './listReads';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
+import { namesake, unprovidedCallError, type MissingReads } from './missingToken';
 import {
   MULTI_ONLY_CODE,
   MULTI_ONLY_REASON,
@@ -167,16 +168,11 @@ export class MissingDependencyValidator implements IValidator {
       }
       // resolveAll of a token registered nowhere returns [] and is not a miss.
       if (usage.kind === 'resolveAll') continue;
-      errors.push({
-        type: 'missing',
-        code: 'NEO_MISSING_PROVIDER',
-        severity: 'error',
-        message: `NEO_MISSING_PROVIDER: '${getSimpleName(usage.tokenId)}' is not in container '${containerLabel(this.syntax, config)}'`,
-        node: usage.at,
+      errors.push(unprovidedCallError(this.reads(), { ...usage, tokenId: usage.tokenId, containerKey: usage.containerKey }, {
+        config,
+        registered: [...view.single, ...view.multi],
         sourceFile,
-        containerId: usage.containerKey,
-        context: { tokenText: usage.tokenId },
-      });
+      }));
     }
     return errors;
   }
@@ -687,18 +683,22 @@ export class MissingDependencyValidator implements IValidator {
       // The class is registered, and the parameter asks for it with type arguments: to say it is not registered misleads.
       const classType = facts ? facts.classType : this.dependencyAnalyzer.takenClassOf(info.node, depTokenId);
       const otherArguments = classType !== undefined && available.has(classType.token);
-      const dependency = otherArguments ? classType.text : name;
+      const tokenLabel = facts?.typeLabel;
+      const dependency = otherArguments ? classType.text : tokenLabel ?? name;
       const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
       errors.push({
         type: 'missing',
         code: 'NEO_MISSING_PROVIDER',
         message: `Missing injection: '${dependency}' required by '${writtenBy}' is not registered in this ${config.type === 'builder' ? 'builder nor its parents/extends' : 'partial config'}`
-          + (otherArguments ? `. '${name}' is registered, and a class token stands for the class with no type argument: '${dependency}' is another token` : ''),
+          + (otherArguments
+            ? `. '${name}' is registered, and a class token stands for the class with no type argument: '${dependency}' is another token`
+            : namesake(this.reads(), depTokenId, available)),
         node: findTokenAssignment(this.syntax, info.node) ?? info.node,
         sourceFile: config.sourceFile,
         context: {
           tokenText: depTokenId,
           chain: [consumer, dependency],
+          ...(tokenLabel === undefined ? {} : { tokenLabel }),
           ...(otherArguments ? { reason: 'type-arguments' as const } : {}),
           ...(facts?.kind === undefined ? {} : { reason: facts.kind, paramName, className: facts.className }),
         },
@@ -726,6 +726,10 @@ export class MissingDependencyValidator implements IValidator {
     return getSimpleName(tokenId) === 'default'
       ? this.dependencyAnalyzer.takenNameOf(info.node, info.definition, tokenId)
       : undefined;
+  }
+
+  private reads(): MissingReads {
+    return { syntax: this.syntax, tokens: this.tokens, dependencies: this.dependencyAnalyzer };
   }
 
   /** `typeName`: what the parameter says of a default export, whose token id only says `default`. */

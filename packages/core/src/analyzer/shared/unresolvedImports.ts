@@ -27,6 +27,12 @@ const NO_DIAGNOSTIC = "The compiler finds no module for it: check 'module' and '
 /** The same, for a name its module does not export. */
 const NO_SUCH_NAME = 'The module exports no such name.';
 
+/** The reason for a name that stands for nothing. */
+const NOT_DECLARED = 'The name is not declared or imported here.';
+
+/** The refusals of a token whose name says nothing to the compiler. */
+const UNNAMED_REFUSALS: ReadonlySet<string> = new Set(['NEO_TOKEN_UNSUPPORTED: anonymous-object', 'NEO_TOKEN_UNSUPPORTED: any']);
+
 /** What is read for the whole of one file. */
 interface Read {
   readonly syntax: Syntax;
@@ -250,6 +256,50 @@ function siteFailures(read: Read, file: SourceFileRef): LocatedError[] {
   readNamesAhead(read, file);
   visit(file);
   return found;
+}
+
+/** Whether a node is the value of the `token` property of a registration. */
+function isTokenValue(syntax: Syntax, node: NodeRef): boolean {
+  const property = parent(syntax, node);
+  if (property === undefined || !syntax.is(property, 'PropertyAssignment')) return false;
+  const name = child(syntax, property, 'name');
+  return name !== undefined && syntax.textOf(name) === 'token';
+}
+
+/** The names behind the refusal of a registration: its token, the `T` of its `useInterface<T>()`, or its provider. */
+function namesBehind(read: Read, tokens: TokenResolverService, error: LocatedError): NodeRef[] {
+  // The parser says it of a provider that stands for nothing.
+  if (error.context?.reason === 'undeclared-name') return [error.node];
+  const written = error.causedAt;
+  if (written === undefined || isKind(read.syntax, written, 'Parameter')) return [];
+  if (!UNNAMED_REFUSALS.has(error.message) || !isTokenValue(read.syntax, written)) return [];
+  if (read.syntax.is(written, 'Identifier')) return [written];
+  const resolved = tokens.resolveToInitializer(written) ?? written;
+  if (!tokens.isUseInterfaceCall(resolved)) return [];
+  // A name after a dot keeps the message of its type.
+  return tokenNames(read.syntax, resolved, 'useInterface').filter((name) => ownerOf(read.syntax, name) === undefined);
+}
+
+/** What stops a name: nothing declares it, or the module it is imported from does not export it. */
+function nameFailure(read: Read, name: NodeRef): LocatedError | undefined {
+  // A value that is not written at all is an empty identifier.
+  if (read.syntax.textOf(name) === '') return undefined;
+  const symbol = read.semantics.symbolAt(name);
+  if (symbol === undefined || read.semantics.declarationsOf(symbol).length === 0) {
+    return isKind(read.syntax, name, 'Identifier') && isUntyped(read, name) ? errorAt(read, name, NOT_DECLARED) : undefined;
+  }
+  return brokenName(read, name, new Set())[0];
+}
+
+/**
+ * A registration that writes such a name says so, with the words of a token call, in place of what its type gives. The error
+ * keeps its code and its place. Its reason is not `unresolved-import`, which stops the build of a component.
+ */
+function saidByName(read: Read, tokens: TokenResolverService, error: LocatedError): LocatedError {
+  const [found] = namesBehind(read, tokens, error).flatMap((name) => nameFailure(read, name) ?? []);
+  if (found === undefined || error.code === undefined) return error;
+  const message = found.message.replace('NEO_TOKEN_UNSUPPORTED', error.code);
+  return { ...error, message, context: { ...error.context, reason: 'undeclared-name' } };
 }
 
 /** The symbol an imported name stands for, through every alias. */
@@ -574,9 +624,9 @@ interface Reading {
 }
 
 /** What the reads of one call on a view share. */
-function readOf(view: ProgramView, rule: Rule, root: string): Read {
+function readOf(view: ProgramView, rule: Rule | undefined, root: string): Read {
   const { syntax, semantics } = view;
-  const { reasonOf, nameReasonOf, skipsMarkers } = rule;
+  const { reasonOf, nameReasonOf, skipsMarkers } = rule ?? { reasonOf: () => undefined, skipsMarkers: true };
   return { syntax, semantics, reasonOf, nameReasonOf, root, skipsMarkers, ahead: new Set() };
 }
 
@@ -612,12 +662,13 @@ export function withUnresolvedImports(
   errors: readonly LocatedError[],
 ): LocatedError[] {
   const rule = ruleOf(view, tokens);
-  if (rule === undefined || (configs.length === 0 && file === undefined) || !rule.applies()) return [...errors];
   const read = readOf(view, rule, root);
+  const said = (list: readonly LocatedError[]): LocatedError[] => list.map((error) => saidByName(read, tokens, error));
+  if (rule === undefined || (configs.length === 0 && file === undefined) || !rule.applies()) return said(errors);
   const refused = configs.flatMap((config) => rule.unitsOf(read, config)).filter((unit) => unit.found.length > 0);
   const sites = file === undefined || rule.nameReasonOf === undefined ? [] : siteFailures(read, file);
   // The error of the first registration that names an import, else of the first token call.
   const found = oneForEach(read.syntax, [...refused.flatMap((unit) => unit.found), ...sites]);
   const kept = errors.filter((error) => !(refused.some((unit) => within(read.syntax, error, unit)) && rule.replaces(read, error)));
-  return [...found, ...kept];
+  return [...found, ...said(kept)];
 }

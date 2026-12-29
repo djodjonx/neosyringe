@@ -249,9 +249,9 @@ describe('docs code panels (#188 part 4)', () => {
     const card = (code: string) => new RegExp(`<section class="neo-error" data-code="${code}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
     const fixes = (text: string) => [...text.matchAll(/<dt>Fix<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)].map((match) => match[1]!);
 
-    // 8 Fix lines follow one another in the source: each is a pair of its own, whose block is a paragraph
+    // 9 Fix lines follow one another in the source: each is a pair of its own, whose block is a paragraph
     const many = card('NEO_CONFIG_UNSUPPORTED');
-    expect(fixes(many)).toHaveLength(8);
+    expect(fixes(many)).toHaveLength(9);
     for (const fix of fixes(many)) expect(fix, fix.slice(0, 60)).toMatch(/^\s*<p>[^<]/);
     expect(many).not.toContain('<strong>Fix</strong>');
     expect(many).not.toContain('<br>');
@@ -383,7 +383,7 @@ describe('docs code panels (#188 part 4)', () => {
   it('a card carries its anchor id and errors.md is unchanged', async () => {
     const source = read('docs/api/errors.md');
     // sha256 of docs/api/errors.md, taken again when the page changed (`shasum -a 256 docs/api/errors.md`)
-    expect(createHash('sha256').update(source).digest('hex')).toBe('e55f8939e364f3a2f0db26cacf515b0b559b3efd1e535ea70fbaa87c27465ad0');
+    expect(createHash('sha256').update(source).digest('hex')).toBe('c5bba443e87180b658f2774e984653c4396d29e96000267bc2a2747f52c53611');
 
     const md = await renderer();
     const html = render(md, source, 'api/errors.md');

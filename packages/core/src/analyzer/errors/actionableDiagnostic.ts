@@ -38,7 +38,11 @@ type HintInput = Pick<StableDiagnostic, 'token' | 'chain'> & {
   readonly paramName?: string;
   readonly className?: string;
   readonly useValue?: true;
+  readonly tokenLabel?: string;
 };
+
+/** The fix of a registration that writes a name nothing gives it. */
+const UNDECLARED_HINT = 'Declare the name here, or import it from a module that exports it.';
 
 function quoted(token: string | undefined, fallback: string): string {
   return token === undefined ? fallback : `'${token}'`;
@@ -119,7 +123,8 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_MISSING_PROVIDER: (input) => {
     const fix = parameterHint(input);
     if (fix !== undefined) return fix;
-    const { token, chain, reason } = input;
+    const { chain, reason } = input;
+    const token = input.tokenLabel ?? input.token;
     if (reason === 'other-spelling') {
       return input.className === undefined
         ? UNNAMED_CLASS_HINT
@@ -135,7 +140,9 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   NEO_CYCLE: () => 'Break the cycle: introduce an intermediate abstraction, or invert one dependency of the chain.',
   // `scoped: true` only overrides a token of the parent container: it fixes no other duplicate.
   NEO_DUPLICATE_PROVIDER: ({ token, reason, useValue }) =>
-    reason === 'mixed-multi' && useValue
+    reason === 'container-name'
+      ? 'Rename the name of one of the two containers: each container of a file has its own.'
+      : reason === 'mixed-multi' && useValue
       ? `${valueAsFactory(quoted(token, 'the token'))}. Add multi: true to any other registration of ${quoted(token, 'the token')} that lacks it.`
       : reason === 'mixed-multi'
       ? `Add multi: true to every registration of ${quoted(token, 'the token')} that lacks it.`
@@ -154,6 +161,8 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   // Many causes share this code: a cause the analyzer does not tag gets the one sentence that holds for all of them.
   NEO_CONFIG_UNSUPPORTED: ({ reason }) => {
     switch (reason) {
+      case 'undeclared-name':
+        return UNDECLARED_HINT;
       case 'value-owned':
         return "Register a factory with ownership: 'owned' instead of useValue, or remove ownership from the useValue registration.";
       case 'open-mode-roots':
@@ -198,6 +207,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     }
   },
   NEO_TOKEN_UNSUPPORTED: (input) => {
+    if (input.reason === 'undeclared-name') return UNDECLARED_HINT;
     if (input.reason === 'unnamed-type') {
       return 'Declare an interface over the type, then use it in useInterface<T>() and as the parameter type: interface Config extends z.infer<typeof schema> {}. For a function: interface Handler { (event: string): void }.';
     }
@@ -227,8 +237,8 @@ export function fixHintOf(diagnostic: Pick<StableDiagnostic, 'code'> & HintInput
 
 /** The fix of an analysis error: `fixHintOf` over its stable fields and the `context.reason` the analyzer set. */
 export function fixHintOfError(error: AnalysisError, lookup?: ContainerLookup): string | undefined {
-  const { reason, paramName, className, useValue } = error.context ?? {};
-  return fixHintOf({ ...toStableDiagnostic(error, lookup), reason, paramName, className, useValue });
+  const { reason, paramName, className, useValue, tokenLabel } = error.context ?? {};
+  return fixHintOf({ ...toStableDiagnostic(error, lookup), reason, paramName, className, useValue, tokenLabel });
 }
 
 /**

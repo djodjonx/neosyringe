@@ -27,6 +27,7 @@ import { TokenResolverService } from '../shared/TokenResolverService';
 import type { CompilerTable } from '../compilerTable';
 import type { Semantics } from '../../compiler';
 import { isKind } from '../shared/nodeKinds';
+import { typeLabelOf } from '../shared/tokenLabel';
 
 /** What an error says of a parameter: read only once its dependency is missing. */
 export interface ParameterFacts {
@@ -35,6 +36,8 @@ export interface ParameterFacts {
   kind?: ParameterKind;
   /** The declared name of the type, else what the parameter writes. */
   typeName?: string;
+  /** `Repo<O>`, when the parameter writes type arguments of a type that is no class. */
+  typeLabel?: string;
   /** The type, when it is a class. */
   classType?: ClassTypeFacts;
 }
@@ -100,6 +103,11 @@ export class DependencyAnalyzer {
   classTokenOf(definition: ServiceDefinition): SymbolRef | undefined {
     if (definition.isInterfaceToken || definition.isValueToken) return undefined;
     return this.table.tokenSymbol(definition) ?? this.table.implementationSymbol(definition);
+  }
+
+  /** The file of the declaration of a token the collection computed: see `TokenResolverService.declaredIn`. */
+  declaredIn(tokenId: TokenId): string | undefined {
+    return TokenResolverService.declaredIn(this.tokenResolverService, tokenId);
   }
 
   /** The name a message gives the token of a registration. Only a default export reads more than the token id. */
@@ -182,6 +190,8 @@ export class DependencyAnalyzer {
       const symbol = this.semantics.symbolOfType(type);
       const annotation = declaration && child<ts.TypeNode>(this.syntax, declaration, 'type');
       facts.typeName = (symbol && this.nameOfSymbol(symbol)) ?? (annotation && this.syntax.textOf(annotation));
+      // A class has its own message for its type arguments.
+      if (facts.classType === undefined) facts.typeLabel = typeLabelOf(this.syntax, annotation);
     });
     return facts;
   }

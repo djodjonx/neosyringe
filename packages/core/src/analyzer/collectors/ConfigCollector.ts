@@ -23,6 +23,7 @@ import { declarationOfElement, extendsElementError, inlineShapeError, markerOf, 
 import { placeInjection, refuseInjection, type CollectedInjections, type ConfigWalk, type InjectionSite, type OpaqueNames } from './collectionState';
 import { arrayElements, configObjectOf, extractDeclaredTokens, initializerCallOf, namedValue, propertyInitializer } from './objectReaders';
 import { generateContainerId, getContainerName } from './containerIdentity';
+import { typeLabelField } from '../shared/tokenLabel';
 import { partialInitializationErrors, partialInputErrors } from './partialRefusals';
 
 /**
@@ -198,6 +199,7 @@ export class ConfigCollector implements IConfigCollector {
               `Second occurrence: line ${duplicateLine}`,
             node: config.node,
             sourceFile: config.sourceFile,
+            context: { reason: 'container-name' },
           };
           config.valueErrors = [...(config.valueErrors ?? []), error];
         } else {
@@ -543,6 +545,7 @@ export class ConfigCollector implements IConfigCollector {
       implementationBinding: parsed.implementationBinding,
       tokenBinding: parsed.tokenBinding,
       tokenType: parsed.tokenType,
+      ...typeLabelField(this.syntax, this.tokenResolverService, parsed),
       aliasTarget: parsed.aliasTarget,
       factoryDependencies: parsed.factoryDependencies,
       factoryParameterless: parsed.factoryParameterless,
