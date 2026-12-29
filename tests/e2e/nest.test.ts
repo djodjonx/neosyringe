@@ -72,8 +72,8 @@ async function refused(source: string, ...errors: Array<[code: string | undefine
   expect(check(source)).toEqual(expected);
   const built = await executeFixture(source);
   const diagnostic = built.phase === 'build' ? built.diagnostic : JSON.stringify(built);
-  // The build prints the stable code of an error the check lists without one.
-  expect(diagnostic).toContain(`t00-program.ts:${expected[0]!.line}:${expected[0]!.column} error ${expected[0]!.code ?? 'NEO_MISSING_PROVIDER'}`);
+  // The build prints the type of an error that has no code.
+  expect(diagnostic).toContain(`t00-program.ts:${expected[0]!.line}:${expected[0]!.column} error ${expected[0]!.code ?? 'missing'}`);
   expect(diagnostic).toContain(expected[0]!.message);
 }
 
@@ -227,8 +227,8 @@ describe('registrations over a nested partial', () => {
     );
     await refused(source, [
       'NEO_MULTI_REQUIRES_RESOLVE_ALL',
-      "NEO_MULTI_REQUIRES_RESOLVE_ALL: 'K' takes 'A' as a required constructor parameter ('a'), and 'A' is only registered with multi: true. "
-      + 'Take it with a factory: dependencies: [{ all: A }] and resolveAll(A).',
+      "Constructor parameter 'a' of 'K' takes 'A', which only has multi: true registrations, so it would receive undefined. "
+      + "Register 'A' once without multi: true (a single provider), or read every contribution with resolveAll('A').",
     ]);
   });
 });

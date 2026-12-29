@@ -97,7 +97,7 @@ describe('nested partials in the editor', () => {
       'const p0 = definePartialConfig({ expects: [A], injections: [] });',
       'export const p = definePartialConfig({ extends: [p0], injections: [] });',
     );
-    const message = "[NeoSyringe] NEO_MISSING_PROVIDER: Missing token: 'A' is declared in 'p0.expects' but is not provided by this builder or its parent container.";
+    const message = "[NeoSyringe] Missing token: 'A' is declared in 'p0.expects' but is not provided by this builder or its parent container.";
 
     expect(shown(partials, container(''))).toEqual({
       partials: [],

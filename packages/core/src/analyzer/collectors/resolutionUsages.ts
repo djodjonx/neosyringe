@@ -529,10 +529,7 @@ function addView(config: ConfigGraph, walk: ViewWalk): void {
   if (config.legacyParentTokens) {
     for (const tokenId of config.legacyParentTokens) single.add(tokenId);
   }
-  for (const ref of config.extendsRefs) {
-    const partial = findNamedConfig(syntax, config, { name: ref, type: 'partial' }, allConfigs, lookup);
-    if (partial) addView(partial, walk);
-  }
+  for (const partial of listedPartials(config, walk)) addView(partial, walk);
   if (config.type !== 'builder') return;
   const parent = config.useContainerRef
     ? findNamedConfig(syntax, config, { name: config.useContainerRef, type: 'builder' }, allConfigs, lookup)
@@ -544,6 +541,12 @@ function addView(config: ConfigGraph, walk: ViewWalk): void {
     return;
   }
   addView(parent, walk);
+}
+
+/** The partials a config lists in `extends`: by identity, and by name for a builder without links. */
+function listedPartials(config: ConfigGraph, { syntax, allConfigs, lookup }: ViewWalk): ConfigGraph[] {
+  if (config.extendsLinks) return config.extendsLinks.flatMap((link) => allConfigs.get(link.key) ?? []);
+  return config.extendsRefs.flatMap((name) => findNamedConfig(syntax, config, { name, type: 'partial' }, allConfigs, lookup) ?? []);
 }
 
 /** A closed parent contributes its exported roots only. ADR006 lines 45-46. */
