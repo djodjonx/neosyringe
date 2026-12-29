@@ -230,16 +230,30 @@ function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, Sess
   });
 }
 
-/** The declaration errors of an emit are kept by a builder program with their file: they are read back on the source text. */
-function readBackOnSource(program: ProgramShape, fileOf: (name: string) => FileShape | undefined): void {
+/**
+ * A place a builder program cached on a source text, of a declaration error or of a related information, is read back under the
+ * same path: the builder writes it again as it is, and a later build that rewrites the file reads it on the source text too.
+ * `textOf` gives the file of the source text of a rewritten file, and the file of the program for any other.
+ */
+function readBackOnSource(program: ProgramShape, textOf: (name: string) => FileShape | undefined): void {
   const byPath = program.getSourceFileByPath.bind(program);
   Object.assign(program, {
     getSourceFileByPath: (path: string) => {
       if (!path.endsWith(SOURCE)) return byPath(path);
       const file = byPath(path.slice(0, -SOURCE.length));
-      return file && fileOf(file.fileName);
+      if (file === undefined) return undefined;
+      const source = textOf(file.fileName);
+      if (source !== file) return source;
+      // Not rewritten by this build: its text is the source one.
+      return Object.assign(Object.create(file) as FileShape, { resolvedPath: `${file.resolvedPath}${SOURCE}`, neoSource: true });
     },
   });
+}
+
+/** A program that rewrites no file reads the places an earlier build cached on a source text. Nothing else of it changes. */
+export function readCachedPlaces(program: object): void {
+  const target = program as ProgramShape;
+  readBackOnSource(target, (name) => target.getSourceFile(name));
 }
 
 /**
