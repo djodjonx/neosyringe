@@ -147,9 +147,36 @@ function withRefusals(findings: Findings, refusals: Pick<Findings, 'errors' | 'f
   return { graphs: findings.graphs, errors, failures: [...findings.failures, ...failures] };
 }
 
+const slashes = (file: string): string => file.replace(/\\/g, '/');
+
+/**
+ * The graphs when a container the analyzer cannot read throws for the whole project: the file the throw names is left out
+ * and the rest is read again, once. `undefined` when a throw names no file that can be left out.
+ */
+function graphsWithout(view: ProgramView, context: AnalysisContext, thrown: unknown): { graphs: DependencyGraph[]; failures: SerializableDiagnostic[] } | undefined {
+  const left = new Set<string>();
+  const failures: SerializableDiagnostic[] = [];
+  let error = thrown;
+  for (;;) {
+    const { fileName } = Object(error) as { fileName?: string };
+    if (fileName === undefined || left.has(slashes(fileName))) return undefined;
+    left.add(slashes(fileName));
+    failures.push(failureOf(error, slashes(fileName)));
+    const rest = Object.create(view, {
+      sourceFiles: { value: () => view.sourceFiles().filter((source) => !left.has(slashes(view.syntax.fileNameOf(source)))) },
+    }) as ProgramView;
+    try {
+      return { graphs: new Analyzer(rest, context).extractAll(), failures };
+    } catch (next) {
+      error = next;
+    }
+  }
+}
+
 /**
  * The containers and the errors of every file of the session, in one analysis. A container the analyzer refuses can throw
- * for the whole project: each file is then read with what it imports, so that the others keep their graphs.
+ * for the whole project: its file is then left out, or each file read with what it imports, so that the others keep their
+ * graphs.
  */
 function analyse(session: CompilerSession, context: AnalysisContext): Analysed {
   const view = session.view();
@@ -162,14 +189,19 @@ function analyse(session: CompilerSession, context: AnalysisContext): Analysed {
     return own;
   };
   const perFile = <T>(read: (own: Analyzer, file: string) => T[]): T[] => view.sourceFiles()
-    .map((source) => view.syntax.fileNameOf(source).replace(/\\/g, '/'))
+    .map((source) => slashes(view.syntax.fileNameOf(source)))
     .filter((file) => diskFiles.read(file)?.includes('defineBuilderConfig'))
     .flatMap((file) => attempt(() => read(new Analyzer(entryOf(file), context), file), (error) => {
       failures.push(failureOf(error, file));
       return [];
     }));
   const errors = attempt(() => analyzer.extractAllErrors(), () => perFile((own, file) => own.extractForFile(file).errors));
-  const graphs = attempt(() => analyzer.extractAll(), () => perFile((own, file) => own.extractAll().filter((graph) => graph.sourceFileName === file)));
+  const graphs = attempt(() => analyzer.extractAll(), (thrown) => {
+    const rest = graphsWithout(view, context, thrown);
+    if (rest === undefined) return perFile((own, file) => own.extractAll().filter((graph) => graph.sourceFileName === file));
+    failures.push(...rest.failures);
+    return rest.graphs;
+  });
   // A thrown failure of a file that has its findings says the same thing again, with no position.
   const found = new Set(errors.map((error) => error.origin.file.replace(/\\/g, '/')));
   return { graphs, errors, failures: failures.filter((failure) => !found.has(failure.file)), viewOf: (file) => entries.get(file) ?? view };
