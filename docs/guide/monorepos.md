@@ -47,7 +47,7 @@ Instead, export the interfaces, one `useInterface` const per token and the class
 
 ## What a token is in a workspace
 
-The identity of an interface token comes from the file that declares it. A file under `node_modules/<package>` is read as that package, with the origin `pkg/<package>/<path in the package>`. Any other file is source of the project.
+An interface token's identity comes from its declaring file. A file under `node_modules/<package>` is read as that package, with origin `pkg/<package>/<path in the package>`. Any other file is project source.
 
 | The consumer reads the token through | Same key as the producer |
 |---|---|
