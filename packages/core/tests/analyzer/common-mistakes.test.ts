@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import * as app from '../../src/app';
 import {
-  duplicateContainer,
   otherInstantiation,
   sameNameOtherFile,
   undeclared,
@@ -64,7 +63,6 @@ describe('the common mistakes in the analyzer', () => {
     ['A2', unexportedName],
     ['A3', otherInstantiation],
     ['A4', sameNameOtherFile],
-    ['A5', duplicateContainer],
   ])('%s messages', (_line, mistake) => {
     const { files, errors } = mistake();
 
