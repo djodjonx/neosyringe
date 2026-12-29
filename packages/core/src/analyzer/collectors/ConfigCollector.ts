@@ -19,8 +19,7 @@ import { propertyTokenMisfit } from '../parsers/propertyTokenFit';
 import { InjectionParser } from '../parsers/InjectionParser';
 import { DependencyAnalyzer } from '../validators/DependencyAnalyzer';
 import type { ProgramView, Semantics } from '../../compiler';
-import { builtPartialError, inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
-import { isOfAnotherPackage } from '../shared/tokensManifest';
+import { declarationOfElement, extendsElementError, inlineShapeError, markerOf, type ConfigMarker } from './inlineShape';
 import { placeInjection, refuseInjection, type CollectedInjections, type ConfigWalk, type InjectionSite, type OpaqueNames } from './collectionState';
 import { arrayElements, configObjectOf, extractDeclaredTokens, initializerCallOf, namedValue, propertyInitializer } from './objectReaders';
 import { generateContainerId, getContainerName } from './containerIdentity';
@@ -644,27 +643,8 @@ export class ConfigCollector implements IConfigCollector {
     return index >= 0 ? index : undefined;
   }
 
-  /** The declaration an `extends` element names, through imports. */
-  private declarationOfElement(element: ts.Expression): ts.Declaration | undefined {
-    if (!this.syntax.is(element, 'Identifier') && !this.syntax.is(element, 'PropertyAccessExpression')) return undefined;
-    const located = this.syntax.is(element, 'PropertyAccessExpression') ? child<ts.Node>(this.syntax, element, 'name') : element;
-    if (located === undefined) return undefined;
-    const symbol = this.semantics.symbolAt(located);
-    if (!symbol) return undefined;
-    const resolved = this.tokenResolverService.resolveSymbol(symbol);
-    return valueDeclarationNode(this.semantics, resolved) ?? declarationNodes(this.semantics, resolved)[0];
-  }
-
-  /** True when the element is declared in a `.d.ts` of another package, installed or linked. */
-  private isBuiltElsewhere(element: ts.Expression): boolean {
-    const declaration = this.declarationOfElement(element);
-    if (!declaration) return false;
-    const file = this.syntax.sourceFileOf(declaration);
-    return this.syntax.hasFact(file, 'isDeclarationFile') && isOfAnotherPackage(this.syntax.fileNameOf(file), this.context.root);
-  }
-
   private partialCallFor(element: ts.Expression): ts.CallExpression | undefined {
-    const call = initializerCallOf(this.syntax, this.declarationOfElement(element));
+    const call = initializerCallOf(this.syntax, declarationOfElement(this.view, this.tokenResolverService, element));
     if (!call) return undefined;
     return resolveNeoMarkerOf(this.syntax, this.semantics, call) === 'definePartialConfig' ? call : undefined;
   }
@@ -755,9 +735,8 @@ export class ConfigCollector implements IConfigCollector {
       }
       // pick() and a conditional name no partial, so they are refused here.
       if (!binding || !call) {
-        errors.push(binding && this.isBuiltElsewhere(element)
-          ? builtPartialError(element, sourceFile, marker)
-          : inlineShapeError(element, sourceFile, 'an extends element', marker));
+        const declaration = binding ? declarationOfElement(this.view, this.tokenResolverService, element) : undefined;
+        errors.push(extendsElementError(this.view, { element, declaration, sourceFile, marker, root: this.context.root }));
         continue;
       }
       links.push({ key: containerKeyFor(this.syntax, call, this.context.root), binding, index });

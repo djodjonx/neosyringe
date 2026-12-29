@@ -311,7 +311,7 @@ export class InjectionParser {
     } else {
       const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
       if (refused) return refused;
-      const published = readingAt(tokenNode, () => this.tokenResolverService.publishedInterfaceToken(tokenNode));
+      const published = readingAt(tokenNode, () => TokenResolverService.publishedInterfaceToken(this.tokenResolverService, tokenNode));
       if (published) {
         tokenId = published.tokenId;
         isInterfaceToken = true;
@@ -552,7 +552,7 @@ export class InjectionParser {
     } else {
       const refused = this.typeOnly.refusal(tokenNode, obj, sourceFile);
       if (refused) return refused;
-      const published = this.tokenResolverService.publishedInterfaceToken(tokenNode);
+      const published = TokenResolverService.publishedInterfaceToken(this.tokenResolverService, tokenNode);
       if (published) {
         tokenId = published.tokenId;
         isInterfaceToken = true;
@@ -591,7 +591,7 @@ export class InjectionParser {
       tokenType: isInterfaceToken ? this.interfaceTokenType(resolvedTokenNode) : undefined,
       aliasTarget: {
         tokenId: targetId,
-        ...(this.tokenResolverService.isUseInterfaceCall(resolvedTarget) || this.tokenResolverService.publishedInterfaceToken(aliasNode)
+        ...(this.tokenResolverService.isUseInterfaceCall(resolvedTarget) || TokenResolverService.publishedInterfaceToken(this.tokenResolverService, aliasNode)
           ? { isInterfaceToken: true }
           : {}),
       },

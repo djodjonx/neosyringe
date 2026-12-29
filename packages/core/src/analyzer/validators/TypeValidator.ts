@@ -7,7 +7,7 @@ import type { IErrorFormatter } from '../errors/ErrorFormatter';
 import { findProperty, findTokenAssignment } from '../utils/PropertyFinder';
 import { abstractTokenMismatch, aliasTargetNode, aliasTypeMismatch } from '../shared/aliasLinks';
 import { providerRefusal } from '../shared/genericProvider';
-import type { TokenResolverService } from '../shared/TokenResolverService';
+import { TokenResolverService } from '../shared/TokenResolverService';
 import { child, children } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { CompilerTable } from '../compilerTable';
@@ -120,7 +120,7 @@ export class TypeValidator implements IValidator {
     if (written === undefined) return null;
     const followed = this.syntax.is(written, 'CallExpression') ? undefined : this.tokens?.resolveToInitializer(written);
     const isInterfaceCall = this.tokens?.isUseInterfaceCall(followed) ?? false;
-    const published = isInterfaceCall ? undefined : this.tokens?.publishedInterfaceToken(written);
+    const published = isInterfaceCall || !this.tokens ? undefined : TokenResolverService.publishedInterfaceToken(this.tokens, written);
     if (published) return published.type ?? null;
     // The parser checks a followed `useProperty<T>()` itself.
     const call = isInterfaceCall ? followed! : written;

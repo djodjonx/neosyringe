@@ -608,18 +608,19 @@ export class TokenResolverService {
 
   /**
    * A token constant a package publishes in its tokens manifest: its key, read as `resolve()` reads it, and the `T` of its
-   * `InterfaceToken<T>`. `undefined` for any other expression. A constant the manifest does not give is refused.
+   * `InterfaceToken<T>`. `undefined` for any other expression. A constant the manifest does not give is refused. A static,
+   * so the public `ClassicTokenResolver` does not list it.
    */
-  publishedInterfaceToken(node: ts.Expression): { tokenId: TokenId; type: TypeRef | undefined } | undefined {
-    if (!this.syntax.is(node, 'Identifier')) return undefined;
-    const type = this.semantics.typeAt(node);
-    if (!this.isInterfaceTokenType(type, node)) return undefined;
-    const published = publishedValueToken(this.syntax, this.semantics, node, this.root, this.manifestCache);
+  static publishedInterfaceToken(service: TokenResolverService, node: ts.Expression): { tokenId: TokenId; type: TypeRef | undefined } | undefined {
+    if (!service.syntax.is(node, 'Identifier')) return undefined;
+    const type = service.semantics.typeAt(node);
+    if (!service.isInterfaceTokenType(type, node)) return undefined;
+    const published = publishedValueToken(service.syntax, service.semantics, node, service.root, service.manifestCache);
     if (!published) return undefined;
-    const carried = this.semantics.propertyOf(type, '__type');
+    const carried = service.semantics.propertyOf(type, '__type');
     return {
-      tokenId: this.emit(published.name, published.descriptor, published.published),
-      type: carried === undefined ? undefined : this.semantics.typeOfSymbol(carried, node),
+      tokenId: service.emit(published.name, published.descriptor, published.published),
+      type: carried === undefined ? undefined : service.semantics.typeOfSymbol(carried, node),
     };
   }
 

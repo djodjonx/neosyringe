@@ -28,7 +28,7 @@ import {
 import { DisposableTransientCaptureValidator, rememberCaptureSites } from './validators';
 import { HashUtils } from './shared/HashUtils';
 import { getSimpleName } from './utils/TokenUtils';
-import type { TokenResolverService } from './shared/TokenResolverService';
+import { TokenResolverService } from './shared/TokenResolverService';
 import { declaredFactoryEdges, stampRegistration, valueCaptureFor } from './shared/registrationGraph';
 import { aliasMismatchMessage, abstractTokenMismatch, aliasTypeMismatch } from './shared/aliasLinks';
 import { providerRefusal } from './shared/genericProvider';
@@ -761,7 +761,7 @@ export class GraphAdapter {
       const typeArgs = children<ts.TypeNode>(this.syntax, resolvedTokenNode, 'typeArguments');
       if (typeArgs.length > 0) tokenType = semantics.typeFromTypeNode(typeArgs[0]);
     } else if (isIn(this.syntax, tokenNode, 'Expression')) {
-      tokenType = tokens.publishedInterfaceToken(tokenNode)?.type;
+      tokenType = TokenResolverService.publishedInterfaceToken(tokens, tokenNode)?.type;
     }
     if (!tokenType) return;
 

@@ -29,6 +29,7 @@ import {
   programFileName,
   refreshSession,
   refusedScriptExtension,
+  resolvedProject,
   revalidateSessions,
   runCompilationSession,
   trackSourceText,
@@ -254,10 +255,22 @@ function packageFolderOf(dir: string): string | undefined {
   return parent === dir ? undefined : packageFolderOf(parent);
 }
 
+/**
+ * True when `owner` is the package of the tsconfig, or one that holds a file the tsconfig lists (one tsconfig at a monorepo
+ * root). The folder the build starts in says nothing of the project: `project` can name a tsconfig below it.
+ */
+function isProjectPackage(host: PluginHost, owner: string): boolean {
+  const config = configPathOf(host);
+  if (owner === packageFolderOf(config === undefined ? path.resolve(rootDir(host)) : path.dirname(config))) return true;
+  if (config === undefined) return false;
+  const listed = resolvedProject(host.state, rootDir(host), host.project).fileNames ?? [];
+  return listed.some((name) => packageFolderOf(path.dirname(name)) === owner);
+}
+
 /** Why a script is refused: a JavaScript file of another package is compiled by the transformer, not read by the build. */
-function scriptRefusal(root: string, file: string, extension: string): string {
-  const owner = packageFolderOf(path.dirname(path.resolve(root, file)));
-  const elsewhere = plainJavaScriptExtension(extension) && owner !== undefined && owner !== packageFolderOf(path.resolve(root));
+function scriptRefusal(host: PluginHost, file: string, extension: string): string {
+  const owner = packageFolderOf(path.dirname(path.resolve(rootDir(host), file)));
+  const elsewhere = plainJavaScriptExtension(extension) && owner !== undefined && !isProjectPackage(host, owner);
   const remedy = elsewhere
     ? 'It belongs to another package: compile the package with the transformer.'
     : 'Supported extensions: .ts, .tsx.';
@@ -269,7 +282,7 @@ function refuseScript(host: PluginHost, code: string, id: string, extension: str
   if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
   const lone = { binding: bindingOf(), files: diskFiles, project: { options: {} }, memo: ensureFilterMemo(host.state) };
   if (callsCanReachNeoSyringe(code, programFileName(id), lone)) {
-    throw new Error(scriptRefusal(rootDir(host), programFileName(id), extension));
+    throw new Error(scriptRefusal(host, programFileName(id), extension));
   }
   return undefined;
 }
