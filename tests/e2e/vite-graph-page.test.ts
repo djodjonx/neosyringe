@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * #591: the graph page of the Vite dev server follows the source. A real dev server with the built plugin (needs
@@ -111,6 +111,23 @@ interface Server {
   readonly closeVite: () => Promise<void>;
 }
 
+/** macOS and Windows can hold a tree with one handle or a folder at a time, as Linux does: there both ways are run. */
+const PATHS: [string, boolean][] = process.platform === 'linux'
+  ? [['a folder at a time', false]]
+  : [['a tree at a time', true], ['a folder at a time', false]];
+
+/** The way the next dev server watches a tree; the platform's own when a test does not say. */
+let wholeTrees: boolean | undefined;
+
+/** Says it to the devtools: the dev server is what they read it from. It comes before the plugin. */
+const watching = (whole: boolean) => ({
+  name: 'test:watching',
+  enforce: 'pre' as const,
+  configureServer: (server: object) => {
+    Object.assign(server, { neoSyringeWatchesTrees: whole });
+  },
+});
+
 /** A dev server in middleware mode behind an HTTP server of the test: Vite then owns no socket. */
 async function serve(at: Project): Promise<Server> {
   assertBuilt();
@@ -127,7 +144,7 @@ async function serve(at: Project): Promise<Server> {
       appType: 'custom',
       server: { middlewareMode: true, ws: false },
       optimizeDeps: { noDiscovery: true },
-      plugins: [plugin],
+      plugins: [...(wholeTrees === undefined ? [] : [watching(wholeTrees)]), plugin],
     });
   } finally {
     log.mockRestore();
@@ -411,41 +428,6 @@ describe('the graph page of the Vite dev server', () => {
     expect(page.selected(), 'the selected one is gone').toBe(page.tabs()[0]);
   }, SLOW);
 
-  it('a dependency outside the root', async () => {
-    const service = (parameter: string): string => `export class Dependency {}\nexport class Service { constructor(${parameter}) {} }\n`;
-    const at = project({
-      '../shared/service.ts': service(''),
-      'app.ts': `${IMPORT}import { Service } from '../shared/service';\nexport const app = defineBuilderConfig({ injections: [{ token: Service }] });\n`,
-    });
-    const server = await serve(at);
-    const page = await openPage(server);
-    expect(page.boxes()).toEqual(['Service']);
-
-    // The connection reads once more after 250 ms. A save made after that is one only the watcher can report.
-    await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    at.write('../shared/service.ts', service('readonly dependency: Dependency'));
-
-    await vi.waitFor(() => expect(page.boxes()).toEqual(['Dependency', 'Service']), WAIT);
-  }, SLOW);
-
-  it('added and deleted files', async () => {
-    const at = project({ 'first.ts': container('first', 'One'), '../shared/kept.ts': container('kept', 'Kept') }, ['*.ts', '../shared/*.ts']);
-    const server = await serve(at);
-    const page = await openPage(server);
-    expect(page.tabs().sort()).toEqual(['first', 'kept']);
-
-    at.write('inside.ts', container('inside', 'Two'));
-    await showsTabs(page, ['first', 'inside', 'kept']);
-    at.write('../shared/outside.ts', container('outside', 'Three'));
-    await showsTabs(page, ['first', 'inside', 'kept', 'outside']);
-    at.remove('../shared/outside.ts');
-    await showsTabs(page, ['first', 'inside', 'kept']);
-    at.remove('inside.ts');
-    await showsTabs(page, ['first', 'kept']);
-  }, SLOW);
-
   it('a refused container', async () => {
     const at = project({ 'good.ts': container('good', 'One'), 'bad.ts': REFUSED });
     const server = await serve(at);
@@ -517,29 +499,6 @@ describe('the graph page of the Vite dev server', () => {
     expect(missing.messages).toContain('Could not find tsconfig.json');
   }, SLOW);
 
-  it('page and data.json agree', async () => {
-    const at = project({ 'good.ts': container('good', 'One'), '../shared/other.ts': container('other', 'Two') }, ['*.ts', '../shared/*.ts']);
-    const server = await serve(at);
-    const page = await openPage(server);
-
-    at.write('../shared/bad.ts', REFUSED);
-    await showsTabs(page, ['good', 'other', 'refused']);
-
-    const answer = await data(server);
-    const { containers, errors } = told(answer.graphs);
-    expect(page.tabs().sort()).toEqual(containers);
-    expect(errors.map((error) => error.file)).toEqual(['../shared/bad.ts']);
-    for (const error of errors) {
-      expect(page.errors()).toContain(`${error.file}:${error.line}`);
-      expect(page.errors()).toContain(error.message);
-    }
-    const reloaded = await openPage(server);
-    expect(reloaded.tabs().sort()).toEqual(containers);
-    expect(reloaded.errors()).toBe(page.errors());
-    expect(answer.graphs.map((graph) => graph.sourceFileName).sort()).toEqual(['../shared/bad.ts', '../shared/other.ts', 'good.ts']);
-    for (const text of [answer.text, reloaded.html]) expect(text).not.toContain(at.base);
-  }, SLOW);
-
   it('the live policy', async () => {
     const at = project({ 'good.ts': container('good', 'One') });
     const server = await serve(at);
@@ -596,72 +555,6 @@ describe('the graph page of the Vite dev server', () => {
     expect(server.state().openSessions ?? 0).toBe(0);
     const late = await fetch(`${server.origin}/__neosyringe/events`);
     expect(late.status, 'a page that asks again is told to stop').toBe(204);
-  }, SLOW);
-
-  it('a file added beside the configuration, above the root', async () => {
-    const at = above(['*.ts', 'app/*.ts'], { 'first.ts': container('first', 'One') });
-    const server = await serve(at);
-    const page = await openPage(server);
-    expect(page.tabs()).toEqual(['first']);
-    await followed(server);
-
-    at.write('../extra.ts', container('extra', 'Two'));
-    await showsTabs(page, ['extra', 'first']);
-
-    at.remove('../extra.ts');
-    await showsTabs(page, ['first']);
-  }, SLOW);
-
-  it('a file added in a new folder above the root', async () => {
-    // `lib` holds no source yet: no file of the program names it.
-    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/notes.txt': '' });
-    const server = await serve(at);
-    const page = await openPage(server);
-    await followed(server);
-
-    at.write('../lib/x.ts', container('x', 'Two'));
-    await showsTabs(page, ['first', 'x']);
-
-    at.write('../lib/deeper/y.ts', container('y', 'Three'));
-    await showsTabs(page, ['first', 'x', 'y']);
-
-    // A folder that comes empty, then takes its first source.
-    at.write('../later/notes.txt', '');
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    at.write('../later/z.ts', container('z', 'Four'));
-    await showsTabs(page, ['first', 'x', 'y', 'z']);
-  }, SLOW);
-
-  it('a first file in an include folder that did not exist', async () => {
-    const at = project({ 'first.ts': container('first', 'One') }, ['*.ts', '../shared/*.ts']);
-    const server = await serve(at);
-    const page = await openPage(server);
-    await followed(server);
-
-    at.write('../shared/kept.ts', container('kept', 'Two'));
-
-    await showsTabs(page, ['first', 'kept']);
-  }, SLOW);
-
-  it('an extended configuration repaired, outside the root', async () => {
-    const whole = JSON.parse(tsconfig(['*.ts'])) as { compilerOptions: object; include: string[] };
-    const base = JSON.stringify({ compilerOptions: whole.compilerOptions });
-    const at = project({ 'tsconfig.json': JSON.stringify({ extends: '../base', include: whole.include }), 'good.ts': container('good', 'One') });
-    const server = await serve(at);
-    const page = await openPage(server);
-    expect(page.errors()).toContain('base');
-    await followed(server);
-    const repaired = async (): Promise<void> => {
-      await vi.waitFor(() => expect({ tabs: page.tabs(), errors: page.errors().trim() }).toEqual({ tabs: ['good'], errors: '' }), WAIT);
-    };
-
-    at.write('../base.json', base);
-    await repaired();
-
-    at.write('../base.json', '{ "compilerOptions": ');
-    await vi.waitFor(() => expect(page.errors()).toContain("'}' expected"), WAIT);
-    at.write('../base.json', base);
-    await repaired();
   }, SLOW);
 
   it('a token call the terminal refuses', async () => {
@@ -730,62 +623,253 @@ describe('the graph page of the Vite dev server', () => {
     }
   }, SLOW);
 
-  it('no folder stays watched once no page is open', async () => {
-    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/x.ts': container('x', 'Two') });
-    const server = await serve(at);
-    const idle = watches();
-
-    const page = await openPage(server);
-    await followed(server);
-    expect(watches(), 'an open page follows folders').toBeGreaterThan(idle);
-    page.close();
-    await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
-
-    await openPage(server);
-    await followed(server);
-    await server.closeVite();
-    await vi.waitFor(() => expect(watches()).toBeLessThanOrEqual(idle), WAIT);
-  }, SLOW);
-
-  it('a large tree above the root', async () => {
-    const FOLDERS = 1200;
-    const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
-    for (let n = 0; n < FOLDERS; n += 1) mkdirSync(path.join(at.base, 'many', String(n)), { recursive: true });
-    const server = await serve(at);
-    const idle = watches();
-    const page = await openPage(server);
-    await followed(server);
-    // macOS and Windows watch a tree with one handle. Linux takes one per folder.
-    expect(watches() - idle).toBeLessThanOrEqual(process.platform === 'linux' ? FOLDERS + 10 : 5);
-
-    at.write('../many/700/x.ts', container('x', 'Two'));
-
-    await showsTabs(page, ['first', 'x']);
-    page.close();
-    await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
-  }, SLOW);
-
-  it('a save in an excluded folder analyses nothing', async () => {
-    const whole = JSON.parse(tsconfig(['**/*.ts'])) as object;
+  it('a container that imports one left out is given no error of its own', async () => {
+    const HEAD = "import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';\n";
+    const service = (name: string, needs?: string): string => `export class ${name} {${needs ? ` constructor(readonly needed: ${needs}) {}` : ''}}\n`;
+    const inFunction = 'export function build() { return defineBuilderConfig({ injections: [] }); }\n';
     const at = project({
-      '../tsconfig.json': JSON.stringify({ ...whole, exclude: ['generated'] }),
-      '../generated/deep/old.ts': 'export const old = 1;\n',
-      '../lib/kept.ts': container('kept', 'One'),
+      'parent.ts': `${HEAD}${service('P')}export const root = defineBuilderConfig({ injections: [{ token: P }] });\n${inFunction}`,
+      'child.ts': `${HEAD}import { root, P } from './parent';\n${service('N', 'P')}export const child = defineBuilderConfig({ useContainer: root, injections: [{ token: N }] });\n`,
+      'grand.ts': `${HEAD}import { child } from './child';\nimport { P } from './parent';\n${service('G', 'P')}export const grand = defineBuilderConfig({ useContainer: child, injections: [{ token: G }] });\n`,
+      'part.ts': `${HEAD}${service('Q')}export const part = definePartialConfig({ injections: [{ token: Q }] });\n${inFunction}`,
+      'user.ts': `${HEAD}import { part, Q } from './part';\n${service('M', 'Q')}export const user = defineBuilderConfig({ extends: [part], injections: [{ token: M }] });\n`,
+      'other.ts': container('other', 'Alone'),
     });
-    at.remove('tsconfig.json');
     const server = await serve(at);
+    const terminal = new Map<string, string>();
+    for (const file of ['parent.ts', 'child.ts', 'grand.ts', 'part.ts', 'user.ts']) {
+      terminal.set(file, await server.vite.transformRequest(`/${file}`).then(() => '', (error: unknown) => String(error)));
+      expect(terminal.get(file), file).not.toBe('');
+    }
+
     const page = await openPage(server);
-    expect(page.tabs()).toEqual(['kept']);
-    await followed(server);
-    const before = server.state().analysesBuilt;
 
-    at.write('../generated/deep/new.ts', 'export const made = 1;\n');
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    expect(server.state().analysesBuilt).toBe(before);
-
-    at.write('../lib/other.ts', container('other', 'Two'));
-    await showsTabs(page, ['kept', 'other']);
+    const { errors } = told((await data(server)).graphs);
+    expect(errors.map((error) => error.file).sort()).toEqual(['parent.ts', 'part.ts']);
+    for (const error of errors) expect(terminal.get(error.file)).toContain(error.message);
+    expect(page.errors()).not.toContain('NEO_MISSING_PROVIDER');
+    expect(page.tabs()).toEqual(['other']);
   }, SLOW);
+
+  describe.each(PATHS)('outside the root, %s', (_, whole) => {
+    beforeEach(() => {
+      wholeTrees = whole;
+    });
+    afterEach(() => {
+      wholeTrees = undefined;
+    });
+
+    it('a dependency outside the root', async () => {
+      const service = (parameter: string): string => `export class Dependency {}\nexport class Service { constructor(${parameter}) {} }\n`;
+      const at = project({
+        '../shared/service.ts': service(''),
+        'app.ts': `${IMPORT}import { Service } from '../shared/service';\nexport const app = defineBuilderConfig({ injections: [{ token: Service }] });\n`,
+      });
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.boxes()).toEqual(['Service']);
+
+      // The connection reads once more after 250 ms. A save made after that is one only the watcher can report.
+      await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      at.write('../shared/service.ts', service('readonly dependency: Dependency'));
+
+      await vi.waitFor(() => expect(page.boxes()).toEqual(['Dependency', 'Service']), WAIT);
+    }, SLOW);
+
+    it('added and deleted files', async () => {
+      const at = project({ 'first.ts': container('first', 'One'), '../shared/kept.ts': container('kept', 'Kept') }, ['*.ts', '../shared/*.ts']);
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.tabs().sort()).toEqual(['first', 'kept']);
+
+      at.write('inside.ts', container('inside', 'Two'));
+      await showsTabs(page, ['first', 'inside', 'kept']);
+      at.write('../shared/outside.ts', container('outside', 'Three'));
+      await showsTabs(page, ['first', 'inside', 'kept', 'outside']);
+      at.remove('../shared/outside.ts');
+      await showsTabs(page, ['first', 'inside', 'kept']);
+      at.remove('inside.ts');
+      await showsTabs(page, ['first', 'kept']);
+    }, SLOW);
+
+    it('page and data.json agree', async () => {
+      const at = project({ 'good.ts': container('good', 'One'), '../shared/other.ts': container('other', 'Two') }, ['*.ts', '../shared/*.ts']);
+      const server = await serve(at);
+      const page = await openPage(server);
+
+      at.write('../shared/bad.ts', REFUSED);
+      await showsTabs(page, ['good', 'other', 'refused']);
+
+      const answer = await data(server);
+      const { containers, errors } = told(answer.graphs);
+      expect(page.tabs().sort()).toEqual(containers);
+      expect(errors.map((error) => error.file)).toEqual(['../shared/bad.ts']);
+      for (const error of errors) {
+        expect(page.errors()).toContain(`${error.file}:${error.line}`);
+        expect(page.errors()).toContain(error.message);
+      }
+      const reloaded = await openPage(server);
+      expect(reloaded.tabs().sort()).toEqual(containers);
+      expect(reloaded.errors()).toBe(page.errors());
+      expect(answer.graphs.map((graph) => graph.sourceFileName).sort()).toEqual(['../shared/bad.ts', '../shared/other.ts', 'good.ts']);
+      for (const text of [answer.text, reloaded.html]) expect(text).not.toContain(at.base);
+    }, SLOW);
+
+    it('a file added beside the configuration, above the root', async () => {
+      const at = above(['*.ts', 'app/*.ts'], { 'first.ts': container('first', 'One') });
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.tabs()).toEqual(['first']);
+      await followed(server);
+
+      at.write('../extra.ts', container('extra', 'Two'));
+      await showsTabs(page, ['extra', 'first']);
+
+      at.remove('../extra.ts');
+      await showsTabs(page, ['first']);
+    }, SLOW);
+
+    it('a file added in a new folder above the root', async () => {
+      // `lib` holds no source yet: no file of the program names it.
+      const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/notes.txt': '' });
+      const server = await serve(at);
+      const page = await openPage(server);
+      await followed(server);
+
+      at.write('../lib/x.ts', container('x', 'Two'));
+      await showsTabs(page, ['first', 'x']);
+
+      at.write('../lib/deeper/y.ts', container('y', 'Three'));
+      await showsTabs(page, ['first', 'x', 'y']);
+
+      // A folder that comes empty, then takes its first source.
+      at.write('../later/notes.txt', '');
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      at.write('../later/z.ts', container('z', 'Four'));
+      await showsTabs(page, ['first', 'x', 'y', 'z']);
+    }, SLOW);
+
+    it('a first file in an include folder that did not exist', async () => {
+      const at = project({ 'first.ts': container('first', 'One') }, ['*.ts', '../shared/*.ts']);
+      const server = await serve(at);
+      const page = await openPage(server);
+      await followed(server);
+
+      at.write('../shared/kept.ts', container('kept', 'Two'));
+
+      await showsTabs(page, ['first', 'kept']);
+    }, SLOW);
+
+    it('an extended configuration repaired, outside the root', async () => {
+      const whole = JSON.parse(tsconfig(['*.ts'])) as { compilerOptions: object; include: string[] };
+      const base = JSON.stringify({ compilerOptions: whole.compilerOptions });
+      const at = project({ 'tsconfig.json': JSON.stringify({ extends: '../base', include: whole.include }), 'good.ts': container('good', 'One') });
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.errors()).toContain('base');
+      await followed(server);
+      const repaired = async (): Promise<void> => {
+        await vi.waitFor(() => expect({ tabs: page.tabs(), errors: page.errors().trim() }).toEqual({ tabs: ['good'], errors: '' }), WAIT);
+      };
+
+      at.write('../base.json', base);
+      await repaired();
+
+      at.write('../base.json', '{ "compilerOptions": ');
+      await vi.waitFor(() => expect(page.errors()).toContain("'}' expected"), WAIT);
+      at.write('../base.json', base);
+      await repaired();
+    }, SLOW);
+
+    it('no folder stays watched once no page is open', async () => {
+      const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/x.ts': container('x', 'Two') });
+      const server = await serve(at);
+      const idle = watches();
+
+      const page = await openPage(server);
+      await followed(server);
+      expect(watches(), 'an open page follows folders').toBeGreaterThan(idle);
+      page.close();
+      await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
+
+      await openPage(server);
+      await followed(server);
+      await server.closeVite();
+      await vi.waitFor(() => expect(watches()).toBeLessThanOrEqual(idle), WAIT);
+    }, SLOW);
+
+    it('a large tree above the root', async () => {
+      const FOLDERS = 1200;
+      const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
+      for (let n = 0; n < FOLDERS; n += 1) mkdirSync(path.join(at.base, 'many', String(n)), { recursive: true });
+      const server = await serve(at);
+      const idle = watches();
+      const page = await openPage(server);
+      await followed(server);
+      // A tree held with one handle takes a few; a folder at a time takes one for each.
+      expect(watches() - idle).toBeLessThanOrEqual(whole ? 5 : FOLDERS + 10);
+
+      at.write('../many/700/x.ts', container('x', 'Two'));
+
+      await showsTabs(page, ['first', 'x']);
+      page.close();
+      await vi.waitFor(() => expect(watches()).toBe(idle), WAIT);
+    }, SLOW);
+
+    it('a save in an excluded folder analyses nothing', async () => {
+      const whole = JSON.parse(tsconfig(['**/*.ts'])) as object;
+      const at = project({
+        '../tsconfig.json': JSON.stringify({ ...whole, exclude: ['generated'] }),
+        '../generated/deep/old.ts': 'export const old = 1;\n',
+        '../lib/kept.ts': container('kept', 'One'),
+      });
+      at.remove('tsconfig.json');
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.tabs()).toEqual(['kept']);
+      await followed(server);
+      const before = server.state().analysesBuilt;
+
+      at.write('../generated/deep/new.ts', 'export const made = 1;\n');
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect(server.state().analysesBuilt).toBe(before);
+
+      at.write('../lib/other.ts', container('other', 'Two'));
+      await showsTabs(page, ['kept', 'other']);
+    }, SLOW);
+
+    it('a file added under a folder that holds a program file, above the root', async () => {
+      const at = above(['**/*.ts'], { 'first.ts': container('first', 'One'), '../lib/a.ts': container('a', 'Two'), '../lib/sub/notes.txt': '' });
+      const server = await serve(at);
+      const page = await openPage(server);
+      await followed(server);
+
+      at.write('../lib/sub/x.ts', container('x', 'Three'));
+      await showsTabs(page, ['a', 'first', 'x']);
+
+      // A folder made later under it, empty at first.
+      at.write('../lib/later/notes.txt', '');
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      at.write('../lib/later/z.ts', container('z', 'Four'));
+      await showsTabs(page, ['a', 'first', 'x', 'z']);
+    }, SLOW);
+
+    it('a linked folder under a tree above the root', async () => {
+      const elsewhere = project({ 'sub/kept.ts': container('kept', 'Two') });
+      const at = above(['**/*.ts'], { 'first.ts': container('first', 'One') });
+      symlinkSync(elsewhere.root, path.join(at.base, 'lib'), 'junction');
+      const server = await serve(at);
+      const page = await openPage(server);
+      expect(page.tabs().sort()).toEqual(['first', 'kept']);
+      await followed(server);
+
+      elsewhere.write('sub/kept.ts', container('renamed', 'Two'));
+
+      await showsTabs(page, ['first', 'renamed']);
+    }, SLOW);
+  });
 
   it('the docs match', () => {
     const read = (file: string, heading: string): string => {
