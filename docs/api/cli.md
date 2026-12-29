@@ -168,9 +168,9 @@ neosyringe-check doctor [--json] [--probe-build] [-p, --project <path>]
 
 | Check | What it reads | `error` when |
 |-------|---------------|--------------|
-| `typescript` | the nearest `node_modules/typescript`, compared with the `typescript` peer range of the resolved `@djodjonx/neosyringe-plugin` and of the CLI | it is absent or outside that range |
+| `typescript` | the nearest `node_modules/typescript`, compared with the `typescript` peer range of the resolved `@djodjonx/neosyringe-plugin` and of the CLI. In a `deno.json` project with no `node_modules`: the version in `deno.lock` | it is absent or outside that range (on Deno, TypeScript 7 is outside) |
 | `binding` | the version of the `typescript` installed beside the CLI, which is not always the one of the project, and the compiler binding `neosyringe-check` reads it with | that version is in the range and the runtime refuses it: TypeScript 7.1 on Bun or Deno (`unknown` when the version is outside the range) |
-| `neosyringe-packages` | the version of each NeoSyringe package found, and each `@djodjonx/*` dependency it declares, looked up from the real path of the package that declares it | a found dependency is outside the declared range |
+| `neosyringe-packages` | the version of each NeoSyringe package found, and each `@djodjonx/*` dependency it declares, looked up from the real path of the package that declares it. In a `deno.json` project with no `node_modules`: the packages the project asks for and their versions in `deno.lock` | a found dependency is outside the declared range, or a `deno.json` project asks for no NeoSyringe package |
 | `package-exports` | every `exports`, `main`, `module`, `types` and `bin` target of those packages | a target is not on disk (`unknown` when the packages name none: nothing was checked) |
 | `tsconfig` | the configuration used (`--project`, else the nearest `tsconfig.json`, else the nearest `deno.json`) | it is missing, has errors, or includes no file |
 | `integration` | the text of `vite`, `rollup`, `webpack`, `rspack` or `nuxt` config files in the working directory | never |
