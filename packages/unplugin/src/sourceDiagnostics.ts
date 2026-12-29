@@ -89,6 +89,7 @@ interface FileShape {
   resolvedPath?: string;
   originalFileName?: string;
   impliedNodeFormat?: number;
+  isDeclarationFile?: boolean;
   /** Set on a file made here from the source text: its positions are source positions already. */
   neoSource?: boolean;
 }
@@ -196,7 +197,8 @@ export function versionedSources(options: object, record: SessionFileMap | undef
  * and keeps nowhere. A build that does not rewrite the file sees another version of it, checks it, and drops the marker.
  *
  * A file that is not rewritten keeps its errors in the cache: a program this module did not wrap, such as the one of plain
- * `tsc`, does not check that file again and reads them there. A place they name in a rewritten file is moved to the source.
+ * `tsc`, does not check that file again and reads them there. A place they name in a rewritten file is moved to the source,
+ * and every place they name in another file is cached under the path of its source text (`underSourcePath`).
  */
 function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, SessionFileMap>, moved: (diagnostic: DiagnosticShape) => DiagnosticShape): void {
   const bind = program.getBindAndCheckDiagnostics.bind(program);
@@ -212,7 +214,7 @@ function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, Sess
     getBindAndCheckDiagnostics: (file: FileShape, token?: unknown) => {
       const found = bind(file, token);
       // A path stays held: another project of this process can read the same file and find nothing to hold.
-      if (!records.has(file.fileName) || found.length === 0) return found.map(moved);
+      if (!records.has(file.fileName) || found.length === 0) return found.map((item) => underSourcePath(file, moved(item)));
       heldFiles.add(file.resolvedPath ?? '');
       return [marker(file)];
     },
@@ -230,6 +232,26 @@ function holdOutOfCache(program: ProgramShape, records: ReadonlyMap<string, Sess
   });
 }
 
+/** `file`, whose text is the source one, under the path of that text. */
+const asSource = (file: FileShape): FileShape =>
+  Object.assign(Object.create(file) as FileShape, { resolvedPath: `${file.resolvedPath}${SOURCE}`, neoSource: true });
+
+/**
+ * A related place in another file is cached without a check of that file at the next build: one that rewrites it would read
+ * the offsets on the generated text. So the place names the source text, in every program, also one that rewrites nothing.
+ * A declaration file is never rewritten, and an error of `owner` naming `owner` is checked again when `owner` changes.
+ */
+function underSourcePath(owner: FileShape, diagnostic: DiagnosticShape): DiagnosticShape {
+  const named = (info: DiagnosticShape): DiagnosticShape => {
+    const { file } = info;
+    if (file === undefined || file.neoSource === true || file.isDeclarationFile === true || file.fileName === owner.fileName) return info;
+    return { ...info, file: asSource(file) };
+  };
+  const related = diagnostic.relatedInformation?.map(named);
+  if (!related?.some((item, index) => item !== diagnostic.relatedInformation?.[index])) return diagnostic;
+  return { ...diagnostic, relatedInformation: related };
+}
+
 /**
  * A place a builder program cached on a source text, of a declaration error or of a related information, is read back under the
  * same path: the builder writes it again as it is, and a later build that rewrites the file reads it on the source text too.
@@ -243,17 +265,23 @@ function readBackOnSource(program: ProgramShape, textOf: (name: string) => FileS
       const file = byPath(path.slice(0, -SOURCE.length));
       if (file === undefined) return undefined;
       const source = textOf(file.fileName);
-      if (source !== file) return source;
       // Not rewritten by this build: its text is the source one.
-      return Object.assign(Object.create(file) as FileShape, { resolvedPath: `${file.resolvedPath}${SOURCE}`, neoSource: true });
+      return source === file ? asSource(file) : source;
     },
   });
 }
 
-/** A program that rewrites no file reads the places an earlier build cached on a source text. Nothing else of it changes. */
-export function readCachedPlaces(program: object): void {
+/**
+ * A program that rewrites no file reads the places an earlier build cached on a source text, and caches its own the same way:
+ * a later build may rewrite a file they name. Nothing else of it changes.
+ */
+export function cacheSourcePlaces(program: object): void {
   const target = program as ProgramShape;
+  const bind = target.getBindAndCheckDiagnostics.bind(target);
   readBackOnSource(target, (name) => target.getSourceFile(name));
+  Object.assign(program, {
+    getBindAndCheckDiagnostics: (file: FileShape, token?: unknown) => bind(file, token).map((item) => underSourcePath(file, item)),
+  });
 }
 
 /**
