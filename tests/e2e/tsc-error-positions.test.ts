@@ -98,6 +98,7 @@ export const container = defineBuilderConfig({
   injections: [],
 });
 export const port: number = "3000";
+export const Anon = class { protected x = 1; };
 `;
 
 const TWO = `${HEAD}// é € 😀 before every error
@@ -221,16 +222,47 @@ function expectGenerated(problems: Problem[], at: string, name: string): void {
 /** Every file of one build holds an error of the source (A1), one of a partial of another file (A3) and generated ones (A9). */
 const MIXED = { 'around.ts': AROUND, 'partial.ts': PARTIAL, 'extends.ts': EXTENDS, 'unused.ts': UNUSED };
 
+/** The compiler alone with an emit, which is what says the declaration errors beside the others. It writes in a folder of its own. */
+const EMIT_ALONE = ['--noEmit', 'false', '--outDir', 'alone', '--incremental', 'false', '--composite', 'false', '--declaration', 'true'];
+
 function expectMixed(dir: string, problems: Problem[], label: string): void {
+  const reference = alone(dir, ...EMIT_ALONE, '--noUnusedLocals', 'false', '--noUnusedParameters', 'false');
+  expect(places(reference).filter((place) => place.endsWith('TS4094')), 'the declaration error of the compiler alone').toHaveLength(1);
   const generated = problems.filter((problem) => problem.text.includes('comes from the code generated'));
   const written = problems.filter((problem) => !generated.includes(problem) && !ofAnImport(problem));
-  expect(places(written), label).toEqual(places(alone(dir, '--noUnusedLocals', 'false', '--noUnusedParameters', 'false')));
+  expect(places(written), label).toEqual(places(reference));
   expect(generated.filter((problem) => problem.at.startsWith('src/unused.ts')).length, `${label}: generated`).toBeGreaterThan(0);
   for (const problem of generated) {
     expect(count(problem.text, 'comes from the code generated'), `${label}: words once`).toBe(1);
     const file = /^[^(]*/.exec(problem.at)?.[0].slice('src/'.length) ?? '';
     expect(problem.at, label).toBe(positionOf(dir, file, 'defineBuilderConfig({'));
   }
+}
+
+/** `b.ts` is never rewritten. Its error names the type of `a.ts`, which is rewritten while it calls `useInterface`. */
+const HELD_A = `import { useInterface } from '@djodjonx/neosyringe';
+export interface Shape { a: number }
+export interface P { n: number }
+export function id(): unknown { return useInterface<P>(); }
+`;
+/** The last call and its import removed: the declarations of `a.ts` do not change, so `b.ts` is not checked again. */
+const PLAIN_A = `export interface Shape { a: number }
+export interface P { n: number }
+export function id(): unknown { return 0; }
+`;
+const HELD_B = `import type { Shape } from './a.js';
+export const s: Shape = { a: 'one' };
+`;
+const HELD_ERRORS = ['src/b.ts(2,27) TS2322'];
+const HELD_MODES: { label: string; options: Record<string, unknown>; args: string[] }[] = [
+  { label: 'tsc -b', options: { composite: true }, args: ['-b', 'tsconfig.json'] },
+  { label: 'tsc -p', options: { incremental: true, declaration: true }, args: ['-p', '.'] },
+];
+
+/** The error of `b.ts`, once, and no marker of the cache shown as a message. */
+function expectHeld(report: string, label: string): void {
+  expect(places(problemsOf(report)), `${label}\n${report}`).toEqual(HELD_ERRORS);
+  expect(report, label).not.toContain('TS0');
 }
 
 /** The reports of a `--watch`: each one is read once its `Watching for file changes` line is out. */
@@ -312,7 +344,7 @@ export const Anon = class { private x = 1; };
 
   it('second build', { timeout: 3 * MINUTE }, () => {
     for (const mode of ['incremental', 'build']) {
-      const dir = project(MIXED, { ...STRICT_UNUSED, ...(mode === 'build' ? { composite: true } : { incremental: true }) });
+      const dir = project(MIXED, { ...STRICT_UNUSED, ...(mode === 'build' ? { composite: true } : { incremental: true, declaration: true }) });
       const once = (): Problem[] => mode === 'build'
         ? problemsOf(run(dir, TSPC, '-b', 'tsconfig.json', '--pretty', 'false'))
         : patched(dir);
@@ -329,13 +361,40 @@ export const Anon = class { private x = 1; };
   });
 
   it('watch', { timeout: 3 * MINUTE }, async () => {
-    const dir = project(MIXED, STRICT_UNUSED);
+    const dir = project(MIXED, { ...STRICT_UNUSED, declaration: true });
     const next = watch(dir);
     expectMixed(dir, problemsOf(await next()), 'first report');
     write(dir, 'around.ts', AROUND.replace('export const above', '// a line more\nexport const above'));
     expectMixed(dir, problemsOf(await next()), 'rebuild of an edited file');
     write(dir, 'extends.ts', EXTENDS.replace("name: 'Extended',", "name: 'Extended',\n\n"));
     expectMixed(dir, problemsOf(await next()), 'rebuild after lines added inside a config');
+  });
+
+  it('the last call removed, on a second build', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
+      const once = (): string => run(dir, TSPC, ...args, '--pretty', 'false');
+      expectHeld(once(), `${label}: first build`);
+      write(dir, 'a.ts', PLAIN_A);
+      expectHeld(once(), `${label}: the call removed`);
+      expectHeld(once(), `${label}: the build after`);
+    }
+  });
+
+  it('the last call removed, under --watch', { timeout: 2 * MINUTE }, async () => {
+    const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, { declaration: true });
+    const next = watch(dir);
+    expectHeld(await next(), 'first report');
+    write(dir, 'a.ts', PLAIN_A);
+    expectHeld(await next(), 'the call removed');
+  });
+
+  it('a buildinfo of the transformer read by plain tsc', { timeout: 2 * MINUTE }, () => {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project({ 'a.ts': HELD_A, 'b.ts': HELD_B }, options);
+      expectHeld(run(dir, TSPC, ...args, '--pretty', 'false'), `${label}: tspc`);
+      expectHeld(run(dir, TSC, ...args, '--pretty', 'false'), `${label}: plain tsc`);
+    }
   });
 
   it('generated code', { timeout: 2 * MINUTE }, () => {
