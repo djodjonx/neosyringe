@@ -7,8 +7,8 @@ import {
   type AnalysisError,
   type DependencyGraph,
 } from '@djodjonx/neosyringe-core/analyzer';
-import { planFileTransform, type TransformState } from '@djodjonx/neosyringe-core/app';
-import { diskFiles, type CompilerSession, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
+import { cloneGraph, planFileTransform, type TransformState } from '@djodjonx/neosyringe-core/app';
+import { diskFiles, type CompilerSession, type ProgramView, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
 import { serializeGraphWithErrors, type SerializableDiagnostic, type SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import { noteAnalysisBuilt } from './analysisCache';
 import { bindingOf } from './compilerBinding';
@@ -69,18 +69,28 @@ interface Findings {
   failures: SerializableDiagnostic[];
 }
 
+/** The findings of the analysis, and the view a file was read on: its analysis is done, and is not done again. */
+interface Analysed extends Findings {
+  viewOf: (file: string) => ProgramView;
+}
+
 const isDeclaration = (file: string): boolean => /\.d\.[cm]?ts$/.test(file);
 
 /**
  * What the transform of a file refuses and the analysis does not say: a token call, and a script the plugin does not read.
- * Each file a call can reach a marker from is planned as its transform plans it.
+ * Each file a call can reach a marker from is planned as its transform plans it, on the analysis already made: planning each
+ * file on what it imports would analyse a container once for every file that reaches it.
  */
-function refusalsOfTransforms(session: CompilerSession, project: ResolvedProject, context: AnalysisContext): Pick<Findings, 'errors' | 'failures'> {
+function refusalsOfTransforms(analysed: Analysed, view: ProgramView, project: ResolvedProject, context: AnalysisContext): Pick<Findings, 'errors' | 'failures'> {
   const errors: AnalysisError[] = [];
   const failures: SerializableDiagnostic[] = [];
   const state: TransformState = { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() };
   const memo: FilterMemo = { entries: new Map() };
-  const view = session.view();
+  const graphs = new Map<string, DependencyGraph[]>();
+  for (const graph of analysed.graphs) {
+    const file = (graph.sourceFileName ?? '').replace(/\\/g, '/');
+    graphs.set(file, [...(graphs.get(file) ?? []), graph]);
+  }
   for (const source of view.sourceFiles()) {
     const file = view.syntax.fileNameOf(source).replace(/\\/g, '/');
     if (file.includes('/node_modules/') || isDeclaration(file)) continue;
@@ -94,7 +104,7 @@ function refusalsOfTransforms(session: CompilerSession, project: ResolvedProject
       // The words of the transform (`refuseScript`, hostHooks.ts).
       if (refused) throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
       const plan = planFileTransform({
-        view: session.view({ entry: file }),
+        view: analysed.viewOf(file),
         file,
         context,
         options: {
@@ -103,7 +113,8 @@ function refusalsOfTransforms(session: CompilerSession, project: ResolvedProject
           tsconfig: project.configPath,
           dependenciesOf: () => [],
           state,
-          graphsOf: (build) => build(),
+          // A plan writes into the graphs it gets, and reads those of its file alone.
+          graphsOf: () => (graphs.get(file) ?? []).map(cloneGraph),
         },
       });
       if (plan.kind === 'transform') errors.push(...plan.diagnostics);
@@ -140,14 +151,20 @@ function withRefusals(findings: Findings, refusals: Pick<Findings, 'errors' | 'f
  * The containers and the errors of every file of the session, in one analysis. A container the analyzer refuses can throw
  * for the whole project: each file is then read with what it imports, so that the others keep their graphs.
  */
-function analyse(session: CompilerSession, context: AnalysisContext): Findings {
+function analyse(session: CompilerSession, context: AnalysisContext): Analysed {
   const view = session.view();
   const analyzer = new Analyzer(view, context);
   const failures: SerializableDiagnostic[] = [];
+  const entries = new Map<string, ProgramView>();
+  const entryOf = (file: string): ProgramView => {
+    const own = entries.get(file) ?? session.view({ entry: file });
+    entries.set(file, own);
+    return own;
+  };
   const perFile = <T>(read: (own: Analyzer, file: string) => T[]): T[] => view.sourceFiles()
     .map((source) => view.syntax.fileNameOf(source).replace(/\\/g, '/'))
     .filter((file) => diskFiles.read(file)?.includes('defineBuilderConfig'))
-    .flatMap((file) => attempt(() => read(new Analyzer(session.view({ entry: file }), context), file), (error) => {
+    .flatMap((file) => attempt(() => read(new Analyzer(entryOf(file), context), file), (error) => {
       failures.push(failureOf(error, file));
       return [];
     }));
@@ -155,7 +172,7 @@ function analyse(session: CompilerSession, context: AnalysisContext): Findings {
   const graphs = attempt(() => analyzer.extractAll(), () => perFile((own, file) => own.extractAll().filter((graph) => graph.sourceFileName === file)));
   // A thrown failure of a file that has its findings says the same thing again, with no position.
   const found = new Set(errors.map((error) => error.origin.file.replace(/\\/g, '/')));
-  return { graphs, errors, failures: failures.filter((failure) => !found.has(failure.file)) };
+  return { graphs, errors, failures: failures.filter((failure) => !found.has(failure.file)), viewOf: (file) => entries.get(file) ?? view };
 }
 
 function serialized({ graphs, errors, failures }: Findings): SerializableGraph[] {
@@ -265,7 +282,8 @@ function analysed(host: PluginHost, project: ResolvedProject): ProjectReading {
     if (missing !== undefined) throw new Error(`${project.configPath} lists a file that cannot be read: ${missing}.`);
     noteAnalysisBuilt(host.state);
     const context: AnalysisContext = { root: project.root, validation: 'strict' };
-    const findings = withRefusals(analyse(session, context), refusalsOfTransforms(session, project, context));
+    const read = analyse(session, context);
+    const findings = withRefusals(read, refusalsOfTransforms(read, session.view(), project, context));
     // The transforms are strict, and the check of the resolve calls of a `compatible` project only warns here.
     if (host.options.validation === 'compatible') findings.errors = findings.errors.filter((error) => error.code !== 'NEO_UNKNOWN_CONTAINER');
     return { graphs: serialized(findings), folders: [...configFolders(project.configPath), ...programFolders(session, findings.errors)] };
