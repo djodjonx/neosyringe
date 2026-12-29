@@ -44,7 +44,9 @@ function run(code: string, names: string[]): Record<string, RuntimeContainer> {
 }
 
 function createMultiFileProgram(files: Record<string, string>): ts.Program {
-  const host = ts.createCompilerHost({});
+  // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+  const options: ts.CompilerOptions = { lib: ['lib.es5.d.ts'] };
+  const host = ts.createCompilerHost(options);
   const original = host.getSourceFile;
   host.getSourceFile = (name, version) => {
     const key = Object.keys(files).find((candidate) => name === candidate);
@@ -53,7 +55,7 @@ function createMultiFileProgram(files: Record<string, string>): ts.Program {
   };
   host.fileExists = (file) => file in files || ts.sys.fileExists(file);
   host.directoryExists = (dir) => dir === '/virtual/t23-names' || ts.sys.directoryExists(dir);
-  return ts.createProgram(Object.keys(files), {}, host);
+  return ts.createProgram(Object.keys(files), options, host);
 }
 
 const TWO_CONTAINERS: Record<string, string> = {

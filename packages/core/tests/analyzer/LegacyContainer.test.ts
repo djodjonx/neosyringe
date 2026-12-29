@@ -327,6 +327,8 @@ function project(files: Record<string, string>): Analyzer {
     if (name.endsWith('.ts') && !name.startsWith('node_modules/')) sources.push(full);
   }
   const program = ts.createProgram(sources, {
+    // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+    lib: ['lib.es5.d.ts'],
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
