@@ -4,6 +4,7 @@ import type { LocatedError, ConfigGraph, AnyGraph, DependencyNode, ServiceDefini
 import type { IValidator, ValidationContext } from './Validator';
 import type { CompilerTable } from '../compilerTable';
 import type { EndRegistrations } from './partialDuplicates';
+import { listedPartials } from '../shared/extendedPartials';
 import { getSimpleName } from '../utils/TokenUtils';
 
 const MESSAGE =
@@ -159,10 +160,14 @@ export class DisposableTransientCaptureValidator implements IValidator {
         if (!outside.has(tokenId) && !nested.has(tokenId)) nested.set(tokenId, list);
       }
     }
-    // An old container and a scope give their tokens too.
+    // An old container, a scope and a listed partial give their tokens too.
     for (const level of levels) {
       for (const tokenId of level.legacyParentTokens ?? []) nested.delete(tokenId);
       for (const input of level.scopeInputs ?? []) nested.delete(input.tokenId);
+      // By identity: `outside` looks a partial up by its variable name, which an import may change.
+      for (const { partial } of listedPartials(level, all)) {
+        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) nested.delete(tokenId);
+      }
     }
     return nested;
   }

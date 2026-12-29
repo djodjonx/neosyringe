@@ -54,6 +54,11 @@ function infosOf(config: ConfigGraph): InjectionInfo[] {
   return [...config.localInjections.values(), ...[...(config.multiInjections?.values() ?? [])].flat()];
 }
 
+/** A config and the partials it lists: what the two spelling rules read. A partial of a partial is not judged. */
+function listedSources(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): ConfigGraph[] {
+  return [config, ...listedPartials(config, allConfigs).map(({ partial }) => partial)];
+}
+
 /** How the registrations `view` reads write `tokenId`. `undefined` for a token of no registration. */
 function spellingsOf({ spellings: { single, multi } }: ContainerTokenView, tokenId: TokenId): ReadonlySet<TokenSpelling> | undefined {
   if (!single.has(tokenId) && !multi.has(tokenId)) return undefined;
@@ -275,7 +280,7 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /**
-   * The factories a builder builds, its own and those of its partials: a class none of its keys answers, written in
+   * The factories of a builder and of the partials it lists: a class none of its keys answers, written in
    * `dependencies` or read on the factory context. The file of the container says it, not the one of the factory.
    */
   private factorySpellingErrors(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): LocatedError[] {
@@ -285,7 +290,7 @@ export class MissingDependencyValidator implements IValidator {
       view ??= buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
       return this.spellingError(tokenId, expression, spellingsOf(view, tokenId), { config, allConfigs });
     };
-    for (const source of [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)]) {
+    for (const source of listedSources(config, allConfigs)) {
       for (const info of infosOf(source)) {
         if (info.definition.type !== 'factory') continue;
         for (const expression of takenExpressionsOf(this.syntax, info.node)) {
@@ -334,15 +339,17 @@ export class MissingDependencyValidator implements IValidator {
   }
 
   /**
-   * Every registration a builder reads for a class with type parameters, its own, its partials' and its parents', writes the
+   * Every registration a builder lists for a class with type parameters, its own, its partials' and its parents', writes the
    * token one way: the built container has one key for it, and a second spelling is read by none of them or by some only.
    */
   private mixedSpellingErrors(config: ConfigGraph, { allConfigs }: ValidationContext): LocatedError[] {
     // The one rule for a token that is already reported: `DuplicateValidator` says these, so they are not said twice.
     const duplicates = refusedDuplicates(this.syntax, config, { allConfigs });
     const reported = new Set<TokenId>(duplicates.map(({ info }) => info.definition.tokenId));
-    const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
-    const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
+    const sources = listedSources(config, allConfigs);
+    // No partial of a partial: the build reads one key for both spellings there.
+    const lookup = { semantics: this.semantics, root: this.context.root, listedOnly: true };
+    const view = buildContainerTokenView(this.syntax, config, allConfigs, lookup);
     const reads = { syntax: this.syntax, semantics: this.semantics, tokens: this.tokens };
     const errors: LocatedError[] = [];
     for (const source of sources) {

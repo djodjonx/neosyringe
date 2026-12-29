@@ -8,6 +8,7 @@ import { literalTokenList } from '../shared/literalTokenList';
 import { NEO_SYRINGE_SPECIFIER, resolveNeoMarkerOf } from '../shared/markerProvenance';
 import { DEFAULT_EXPORT_CONTAINER_NAME } from '../shared/constants';
 import { TokenResolverService } from '../shared/TokenResolverService';
+import type { PartialReach } from '../resolvers/TokenResolver';
 import { child, children, parent as parentOf, textOfName } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import type { ConfigGraph, ConfigType, TokenId } from '../types';
@@ -145,12 +146,13 @@ export function collectResolutionUsagesWith(
 /**
  * Local injections, partials in `extends`, parent containers, and legacy parent tokens.
  * Keyed by `containerKey`, not by the variable name. `expects` are not included.
+ * `listedOnly` reads the partials a builder lists, and none that a partial extends.
  */
 export function buildContainerTokenView(
   syntax: Syntax,
   config: ConfigGraph,
   allConfigs: Map<string, ConfigGraph>,
-  lookup?: ViewLookup,
+  lookup?: ViewLookup & PartialReach,
 ): ContainerTokenView {
   const view: ContainerTokenView = {
     single: new Set(),
@@ -491,7 +493,7 @@ function isNeoContainerType(
 interface ViewWalk {
   syntax: Syntax;
   allConfigs: Map<string, ConfigGraph>;
-  lookup: ViewLookup | undefined;
+  lookup: (ViewLookup & PartialReach) | undefined;
   view: ContainerTokenView;
   seen: Set<string>;
 }
@@ -529,7 +531,9 @@ function addView(config: ConfigGraph, walk: ViewWalk): void {
   if (config.legacyParentTokens) {
     for (const tokenId of config.legacyParentTokens) single.add(tokenId);
   }
-  for (const partial of listedPartials(config, walk)) addView(partial, walk);
+  if (config.type === 'builder' || !lookup?.listedOnly) {
+    for (const partial of listedPartials(config, walk)) addView(partial, walk);
+  }
   if (config.type !== 'builder') return;
   const parent = config.useContainerRef
     ? findNamedConfig(syntax, config, { name: config.useContainerRef, type: 'builder' }, allConfigs, lookup)
