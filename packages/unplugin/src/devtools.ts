@@ -154,7 +154,7 @@ function foldersOf(root: string, tree: SourceFolder, found: Set<string>): void {
   }
   for (const entry of entries) {
     const folder = join(tree.path, entry.name);
-    if (!entry.isDirectory() || found.has(folder) || !takes(tree, folder) || isInside(root, folder)) continue;
+    if (!entry.isDirectory() || !takes(tree, folder) || isInside(root, folder)) continue;
     found.add(folder);
     foldersOf(root, { ...tree, path: folder }, found);
   }
@@ -182,7 +182,9 @@ function unwatched(root: string, folders: readonly SourceFolder[], wholeTrees: b
   }
   if (!wholeTrees) for (const tree of trees) foldersOf(root, tree, alone);
   const whole = wholeTrees ? trees : [];
-  const covered = (path: string): boolean => whole.some((tree) => takes(tree, path));
+  // The watch of a tree follows no link: a folder reached through one is watched alone.
+  const covered = (path: string): boolean => whole.some((tree) =>
+    takes(tree, path) && canonicalPath(path) === join(canonicalPath(tree.path), relative(tree.path, path)));
   const wanted = new Map<string, boolean>();
   for (const path of alone) if (!covered(path)) wanted.set(path, whole.some((tree) => tree.path === path));
   return {
