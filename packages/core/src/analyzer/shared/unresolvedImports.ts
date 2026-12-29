@@ -30,6 +30,12 @@ const NO_SUCH_NAME = 'The module exports no such name.';
 /** The reason for a name that stands for nothing. */
 const NOT_DECLARED = 'The name is not declared or imported here.';
 
+/**
+ * The codes of "Cannot find name", with each of its hints. A name that is declared as the other kind has another code: an
+ * interface written as a value, a value written as a type.
+ */
+const CANNOT_FIND_NAME: ReadonlySet<number> = new Set([2304, 2552, 2580, 2581, 2582, 2583, 2584, 2591, 2592, 2593, 2867, 2868]);
+
 /** The refusals of a token whose name says nothing to the compiler. */
 const UNNAMED_REFUSALS: ReadonlySet<string> = new Set(['NEO_TOKEN_UNSUPPORTED: anonymous-object', 'NEO_TOKEN_UNSUPPORTED: any']);
 
@@ -41,6 +47,8 @@ interface Read {
   readonly reasonOf: (specifier: ts.Node) => string | undefined;
   /** What is said of a name its module does not export. Absent: the names of the token calls are not followed. */
   readonly nameReasonOf?: (name: ts.Node) => string;
+  /** Whether the compiler finds nothing of that name, as a value or as a type. */
+  readonly cannotFind: (name: ts.Node) => boolean;
   readonly root: string;
   /** `useInterface` and `useProperty` are walked for what they are given, never for their own import. */
   readonly skipsMarkers: boolean;
@@ -258,21 +266,23 @@ function siteFailures(read: Read, file: SourceFileRef): LocatedError[] {
   return found;
 }
 
-/** Whether a node is the value of the `token` property of a registration. */
-function isTokenValue(syntax: Syntax, node: NodeRef): boolean {
+/** Whether a node is the value of that property of a registration. */
+function isValueOf(syntax: Syntax, node: NodeRef, key: 'token' | 'provider'): boolean {
   const property = parent(syntax, node);
   if (property === undefined || !syntax.is(property, 'PropertyAssignment')) return false;
   const name = child(syntax, property, 'name');
-  return name !== undefined && syntax.textOf(name) === 'token';
+  return name !== undefined && syntax.textOf(name) === key;
 }
 
 /** The names behind the refusal of a registration: its token, the `T` of its `useInterface<T>()`, or its provider. */
 function namesBehind(read: Read, tokens: TokenResolverService, error: LocatedError): NodeRef[] {
-  // The parser says it of a provider that stands for nothing.
-  if (error.context?.reason === 'undeclared-name') return [error.node];
   const written = error.causedAt;
   if (written === undefined || isKind(read.syntax, written, 'Parameter')) return [];
-  if (!UNNAMED_REFUSALS.has(error.message) || !isTokenValue(read.syntax, written)) return [];
+  // The parser refuses a provider that stands for no symbol at the provider itself.
+  if (written === error.node && isValueOf(read.syntax, written, 'provider')) {
+    return read.syntax.is(written, 'Identifier') ? [written] : [];
+  }
+  if (!UNNAMED_REFUSALS.has(error.message) || !isValueOf(read.syntax, written, 'token')) return [];
   if (read.syntax.is(written, 'Identifier')) return [written];
   const resolved = tokens.resolveToInitializer(written) ?? written;
   if (!tokens.isUseInterfaceCall(resolved)) return [];
@@ -282,11 +292,9 @@ function namesBehind(read: Read, tokens: TokenResolverService, error: LocatedErr
 
 /** What stops a name: nothing declares it, or the module it is imported from does not export it. */
 function nameFailure(read: Read, name: NodeRef): LocatedError | undefined {
-  // A value that is not written at all is an empty identifier.
-  if (read.syntax.textOf(name) === '') return undefined;
   const symbol = read.semantics.symbolAt(name);
   if (symbol === undefined || read.semantics.declarationsOf(symbol).length === 0) {
-    return isKind(read.syntax, name, 'Identifier') && isUntyped(read, name) ? errorAt(read, name, NOT_DECLARED) : undefined;
+    return isKind(read.syntax, name, 'Identifier') && read.cannotFind(name) ? errorAt(read, name, NOT_DECLARED) : undefined;
   }
   return brokenName(read, name, new Set())[0];
 }
@@ -627,7 +635,12 @@ interface Reading {
 function readOf(view: ProgramView, rule: Rule | undefined, root: string): Read {
   const { syntax, semantics } = view;
   const { reasonOf, nameReasonOf, skipsMarkers } = rule ?? { reasonOf: () => undefined, skipsMarkers: true };
-  return { syntax, semantics, reasonOf, nameReasonOf, root, skipsMarkers, ahead: new Set() };
+  const cannotFind = (name: ts.Node): boolean => {
+    const file = syntax.sourceFileOf(name);
+    const { line, character } = syntax.positionOf(file, syntax.spanOf(name).start);
+    return (view.compilerErrors?.(file) ?? []).some((error) => error.line === line && error.character === character && CANNOT_FIND_NAME.has(error.code));
+  };
+  return { syntax, semantics, reasonOf, nameReasonOf, cannotFind, root, skipsMarkers, ahead: new Set() };
 }
 
 /** One error for each import: the first one. */
