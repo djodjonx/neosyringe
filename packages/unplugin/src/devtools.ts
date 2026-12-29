@@ -1,9 +1,10 @@
+import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { buildStandaloneHtml } from '@djodjonx/neosyringe-ui';
 import type { SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
 import { canonicalPath } from './analysisCache';
-import { readProject, type ProjectReading } from './devtoolsGraphs';
+import { readProject, type ProjectReading, type SourceFolder } from './devtoolsGraphs';
 import type { PluginHost } from './hostState';
 
 type Next = () => void;
@@ -14,7 +15,6 @@ type FileEvent = 'add' | 'change' | 'unlink';
 interface Watcher {
   on(event: FileEvent, listener: (file: string) => void): unknown;
   off(event: FileEvent, listener: (file: string) => void): unknown;
-  add(paths: string[]): unknown;
 }
 
 /** What the devtools read of a Vite dev server. */
@@ -25,8 +25,8 @@ export interface DevtoolsServer {
 }
 
 const FILE_EVENTS: readonly FileEvent[] = ['add', 'change', 'unlink'];
-/** A file whose save can change the graphs: a TypeScript module, a configuration or a lock. */
-const SOURCE = /\.(?:[cm]?tsx?|jsonc?|lock)$/;
+/** A file whose save can change the graphs: a module, a configuration or a lock. */
+const SOURCE = /\.(?:[cm]?[tj]sx?|jsonc?|lock)$/;
 /** Saves that come together are read once. */
 const SETTLE_MS = 50;
 /** How long the watcher takes to read a folder it is given: a save made before is read after it. */
@@ -36,11 +36,27 @@ function slash(root: string, filePath: string): string {
   return relative(canonicalPath(root), canonicalPath(filePath)).replace(/\\/g, '/');
 }
 
-/** A message names files too. The longer name of the root goes first: it may hold the shorter one. */
+/** `base` and every folder above it but the root of the disk. */
+function upTo(base: string): string[] {
+  const parent = dirname(base);
+  return parent === base ? [] : [base, ...upTo(parent)];
+}
+
+/**
+ * A message names files too: each path becomes the path from the root. A folder is replaced whole: `app` is not the start
+ * of `app-shared`.
+ */
 function withoutRoot(root: string, message: string): string {
-  return [canonicalPath(root), root.replace(/\\/g, '/')]
-    .sort((left, right) => right.length - left.length)
-    .reduce((text, base) => text.split(`${base}/`).join('').split(base).join('.'), message);
+  const folders = [...new Set([canonicalPath(root), root.replace(/\\/g, '/')].flatMap(upTo))]
+    // The longer name goes first: it may hold the shorter one.
+    .sort((left, right) => right.length - left.length);
+  const named = folders.reduce((text, folder) => {
+    const from = slash(root, folder);
+    const whole = new RegExp(`(?<![\\w.\\-/])${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|(?=$|[\\s'"():;,]|\\.(?:\\s|$)))`, 'gm');
+    return text.replace(whole, (_, inside: string) => (from === '' ? (inside === '' ? '.' : '') : `${from}${inside}`));
+  }, message);
+  // What is left shares no folder with the root.
+  return named.replace(/(?<![\w.\-/:])(?:[A-Za-z]:)?(?:\/[^\s'"():;,/]+){2,}/g, (file) => slash(root, file));
 }
 
 /** Paths in the response are relative to the Vite root. Stored graphs stay absolute. */
@@ -110,15 +126,81 @@ function pageState(graphs: SerializableGraph[]): string {
   return `{"projects":${data('neosyringe-data')},"errors":${data('neosyringe-errors')}}`;
 }
 
-/** What the watcher is given so that it reports the saves of `file`. Nothing for a file of the root: it is watched. */
-function watchedFor(root: string, file: string): string[] {
-  const inside = relative(canonicalPath(root), canonicalPath(file));
-  if (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return [];
-  // The file itself: a read may take it before the watcher of its folder knows it, and its deletion would not be reported.
-  // Its folder, so that a file added beside it is reported. A folder that holds the root would be watched whole.
-  const folder = dirname(file);
-  const holdsRoot = canonicalPath(root).startsWith(`${canonicalPath(folder)}/`);
-  return holdsRoot || /\.(?:jsonc?|lock)$/.test(file) ? [file] : [folder, file];
+function isInside(root: string, folder: string): boolean {
+  const from = relative(canonicalPath(root), canonicalPath(folder));
+  return from !== '..' && !from.startsWith(`..${sep}`) && !isAbsolute(from);
+}
+
+/**
+ * The folders to watch for `folders`: those the watcher of the root does not see. A folder that is not there yet is the
+ * nearest one above it, where it appears.
+ */
+function unwatched(root: string, folders: readonly SourceFolder[]): Set<string> {
+  const wanted = new Set<string>();
+  const walked = new Set<string>();
+  const add = (folder: string, deep: boolean): void => {
+    if (!existsSync(folder)) {
+      if (dirname(folder) !== folder) add(dirname(folder), false);
+      return;
+    }
+    if (isInside(root, folder)) return;
+    wanted.add(folder);
+    if (!deep || walked.has(folder)) return;
+    walked.add(folder);
+    let entries;
+    try {
+      entries = readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) add(join(folder, entry.name), true);
+    }
+  };
+  for (const folder of folders) add(folder.path, folder.deep);
+  return wanted;
+}
+
+/**
+ * The folders outside the root, each watched alone: the watcher of Vite reads a folder with all it holds, so it cannot take
+ * one that holds the root.
+ */
+function folderWatch(root: string, saved: (file: string) => void) {
+  const open = new Map<string, { watcher: FSWatcher; inode: number }>();
+  const drop = (folder: string): void => {
+    open.get(folder)?.watcher.close();
+    open.delete(folder);
+  };
+  return {
+    /** Watches the folders of `folders` and no other. True when one was not watched yet. */
+    follow(folders: readonly SourceFolder[]): boolean {
+      const wanted = unwatched(root, folders);
+      for (const folder of open.keys()) if (!wanted.has(folder)) drop(folder);
+      let opened = false;
+      for (const folder of wanted) {
+        try {
+          const inode = statSync(folder).ino;
+          // A folder deleted and made again is another one.
+          if (open.get(folder)?.inode === inode) continue;
+          drop(folder);
+          const watcher = watch(folder, (_, name) => {
+            const file = join(folder, name ?? '');
+            // A folder that comes or goes is a change too.
+            if (SOURCE.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) saved(file);
+          });
+          watcher.on('error', () => watcher.close());
+          open.set(folder, { watcher, inode });
+          opened = true;
+        } catch {
+          // A folder that cannot be watched: the next save that is seen reads it.
+        }
+      }
+      return opened;
+    },
+    close(): void {
+      for (const folder of open.keys()) drop(folder);
+    },
+  };
 }
 
 /**
@@ -127,7 +209,6 @@ function watchedFor(root: string, file: string): string[] {
  */
 function liveStream(read: () => ProjectReading, root: string, watcher: Watcher | undefined) {
   const pages = new Set<ServerResponse>();
-  const followed = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sent = '';
   let closed = false;
@@ -136,16 +217,10 @@ function liveStream(read: () => ProjectReading, root: string, watcher: Watcher |
     clearTimeout(timer);
     timer = setTimeout(() => publish(current()), delay);
   };
-  const follow = (files: readonly string[]): void => {
-    const added = [...new Set(files.flatMap((file) => watchedFor(root, file)))].filter((entry) => !followed.has(entry));
-    if (added.length === 0 || !watcher) return;
-    for (const entry of added) followed.add(entry);
-    watcher.add(added);
-    later(WATCH_MS);
-  };
   const current = (): string => {
     const reading = read();
-    follow(reading.files);
+    // A save made while a folder was not watched yet is read after it.
+    if (outside.follow(reading.folders)) later(WATCH_MS);
     return pageState(relativeGraphs(reading.graphs, root));
   };
   /** Sends what changed to every page, and the whole of it to a page that just came. */
@@ -156,8 +231,10 @@ function liveStream(read: () => ProjectReading, root: string, watcher: Watcher |
   const saved = (file: string): void => {
     if (SOURCE.test(file)) later(SETTLE_MS);
   };
+  const outside = folderWatch(root, () => later(SETTLE_MS));
   const idle = (): void => {
     clearTimeout(timer);
+    outside.close();
     sent = '';
     for (const event of FILE_EVENTS) watcher?.off(event, saved);
   };

@@ -7,22 +7,30 @@ import {
   type AnalysisError,
   type DependencyGraph,
 } from '@djodjonx/neosyringe-core/analyzer';
+import { planFileTransform, type TransformState } from '@djodjonx/neosyringe-core/app';
 import { diskFiles, type CompilerSession, type ResolvedProject } from '@djodjonx/neosyringe-core/context';
 import { serializeGraphWithErrors, type SerializableDiagnostic, type SerializableGraph } from '@djodjonx/neosyringe-ui/serialize';
-import { configChainOf, noteAnalysisBuilt } from './analysisCache';
+import { noteAnalysisBuilt } from './analysisCache';
 import { bindingOf } from './compilerBinding';
 import { blockingConfigMessage } from './configMessage';
 import type { PluginHost } from './hostState';
+import { callsCanReachNeoSyringe, type FilterMemo } from './markerUtils';
 import { missingImportFiles } from './missingImports';
-import { closeSession, openProjectSession } from './session';
+import { closeSession, moduleExtension, openProjectSession, plainJavaScriptExtension, refusedScriptExtension } from './session';
 
 // What the devtools show: the project as the disk has it now, not the modules the application happened to load.
+
+/** A folder whose saves can change the answer; with `deep`, its subfolders too. */
+export interface SourceFolder {
+  path: string;
+  deep: boolean;
+}
 
 export interface ProjectReading {
   /** One graph per container, then one entry with no box per file whose errors no container holds. Paths are absolute. */
   graphs: SerializableGraph[];
-  /** The files the reading was computed from: a change of one of them asks for another reading. */
-  files: string[];
+  /** Where a file the reading was computed from can be saved, added or deleted. */
+  folders: SourceFolder[];
 }
 
 /** An entry that draws nothing: it holds the errors of `file` that no container of the answer holds. */
@@ -59,6 +67,73 @@ interface Findings {
   errors: AnalysisError[];
   /** What was thrown in place of an answer. */
   failures: SerializableDiagnostic[];
+}
+
+const isDeclaration = (file: string): boolean => /\.d\.[cm]?ts$/.test(file);
+
+/**
+ * What the transform of a file refuses and the analysis does not say: a token call, and a script the plugin does not read.
+ * Each file a call can reach a marker from is planned as its transform plans it.
+ */
+function refusalsOfTransforms(session: CompilerSession, project: ResolvedProject, context: AnalysisContext): Pick<Findings, 'errors' | 'failures'> {
+  const errors: AnalysisError[] = [];
+  const failures: SerializableDiagnostic[] = [];
+  const state: TransformState = { registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() };
+  const memo: FilterMemo = { entries: new Map() };
+  const view = session.view();
+  for (const source of view.sourceFiles()) {
+    const file = view.syntax.fileNameOf(source).replace(/\\/g, '/');
+    if (file.includes('/node_modules/') || isDeclaration(file)) continue;
+    const code = diskFiles.read(file) ?? '';
+    const extension = moduleExtension(file);
+    const refused = refusedScriptExtension(extension);
+    if (refused && plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) continue;
+    attempt(() => {
+      const options = refused ? {} : project.options;
+      if (!callsCanReachNeoSyringe(code, file, { binding: bindingOf(), files: diskFiles, project: { options }, memo })) return;
+      // The words of the transform (`refuseScript`, hostHooks.ts).
+      if (refused) throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
+      const plan = planFileTransform({
+        view: session.view({ entry: file }),
+        file,
+        context,
+        options: {
+          debugHelpers: false,
+          testOverrides: false,
+          tsconfig: project.configPath,
+          dependenciesOf: () => [],
+          state,
+          graphsOf: (build) => build(),
+        },
+      });
+      if (plan.kind === 'transform') errors.push(...plan.diagnostics);
+    }, (error) => {
+      failures.push(failureOf(error, file));
+    });
+  }
+  return { errors, failures };
+}
+
+/** Where an error is: two readings of one refusal give it twice. */
+function placeOf(error: AnalysisError): string {
+  const { code, file, line, column } = toStableDiagnostic(error);
+  return JSON.stringify([code, file, line, column]);
+}
+
+/** `findings` with what the transforms refuse and it does not hold yet. */
+function withRefusals(findings: Findings, refusals: Pick<Findings, 'errors' | 'failures'>): Findings {
+  const places = new Set(findings.errors.map(placeOf));
+  const errors = [...findings.errors];
+  for (const error of refusals.errors) {
+    const place = placeOf(error);
+    if (!places.has(place)) errors.push(error);
+    places.add(place);
+  }
+  // A thrown refusal of a file that has its findings says the same thing again, with no position.
+  const found = new Set(errors.map((error) => error.origin.file.replace(/\\/g, '/')));
+  const said = new Set(findings.failures.map((failure) => failure.file));
+  const failures = refusals.failures.filter((failure) => !found.has(failure.file) && !said.has(failure.file));
+  return { graphs: findings.graphs, errors, failures: [...findings.failures, ...failures] };
 }
 
 /**
@@ -107,16 +182,79 @@ function refusalOf({ configPath, fileNames, parseErrors, references }: ResolvedP
     : `${configPath} includes no file.`;
 }
 
-/** The files a change of which changes the answer: the configuration, the files of the program and those a broken import could be. */
-function filesOf(session: CompilerSession, errors: readonly AnalysisError[]): string[] {
-  const view = session.view();
-  return [...view.sourceFiles().map((source) => view.syntax.fileNameOf(source)), ...missingImportFiles(errors)]
-    .filter((file) => !file.includes('/node_modules/'));
+/** A `tsconfig.json` as TypeScript reads it: comments and trailing commas. `undefined` for a text that is no object. */
+function configOf(text: string): Record<string, unknown> | undefined {
+  const bare = text
+    .replace(/^\uFEFF/, '')
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string: string | undefined) => string ?? '')
+    .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string: string | undefined) => string ?? '');
+  return attempt(() => Object(JSON.parse(bare)) as Record<string, unknown>, () => undefined);
 }
 
-/** The configuration and what it extends. A configuration that does not parse names no chain. */
-function chainOf(configPath: string): string[] {
-  return attempt(() => configChainOf(configPath), () => [configPath]);
+/** The files `extends` can name, one that is missing included. A package is not followed. */
+function basesOf(file: string, config: Record<string, unknown> | undefined): string[] {
+  return [config?.extends].flat()
+    .filter((base): base is string => typeof base === 'string' && (base.startsWith('.') || path.isAbsolute(base)))
+    .flatMap((base) => {
+      const named = path.resolve(path.dirname(file), base);
+      return named.endsWith('.json') ? [named] : [named, `${named}.json`];
+    });
+}
+
+/** The value of `key` in `file` or in what it extends, the last base first, with the folder of the file that writes it. */
+function declared(
+  configs: ReadonlyMap<string, Record<string, unknown> | undefined>,
+  file: string,
+  key: 'include' | 'files',
+  seen = new Set<string>(),
+): { folder: string; value: unknown[] } | undefined {
+  if (seen.has(file)) return undefined;
+  seen.add(file);
+  const config = configs.get(file);
+  const value = config?.[key];
+  if (Array.isArray(value)) return { folder: path.dirname(file), value };
+  for (const base of basesOf(file, config).reverse()) {
+    const found = declared(configs, base, key, seen);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The folder an `include` pattern searches: what comes before its first wildcard. */
+function folderOfPattern(pattern: string): SourceFolder {
+  const parts = pattern.replace(/\\/g, '/').split('/');
+  const wild = parts.findIndex((part) => /[*?]/.test(part));
+  if (wild !== -1) return { path: parts.slice(0, wild).join('/') || '/', deep: parts.length - wild > 1 || parts[wild] === '**' };
+  return path.extname(pattern) === '' ? { path: pattern, deep: true } : { path: path.dirname(pattern), deep: false };
+}
+
+/**
+ * The folders of the configuration: of each file it reads, a base that is missing included, and of its `include`. A
+ * `deno.json` takes every file of its folder.
+ */
+function configFolders(configPath: string): SourceFolder[] {
+  const root = path.resolve(configPath);
+  const reads = attempt(() => bindingOf().configChain(configPath), () => []);
+  const configs = new Map(reads.map(({ file, text }) => [path.resolve(file), configOf(text)]));
+  const files = [root, ...configs.keys(), ...[...configs].flatMap(([file, config]) => basesOf(file, config))];
+  const folders = files.map((file) => ({ path: path.dirname(file), deep: false }));
+  if (/^deno\.jsonc?$/.test(path.basename(root))) return [...folders, { path: path.dirname(root), deep: true }];
+  const include = declared(configs, root, 'include');
+  if (include === undefined) {
+    return declared(configs, root, 'files') === undefined ? [...folders, { path: path.dirname(root), deep: true }] : folders;
+  }
+  const patterns = include.value.filter((pattern): pattern is string => typeof pattern === 'string');
+  // `${configDir}` is the folder of the configuration that is read, not of the one that writes it.
+  return [...folders, ...patterns.map((pattern) =>
+    folderOfPattern(path.resolve(include.folder, pattern.replace('${configDir}', path.dirname(root)))))];
+}
+
+/** The folders of the files of the program and of those a broken import could be. */
+function programFolders(session: CompilerSession, errors: readonly AnalysisError[]): SourceFolder[] {
+  const view = session.view();
+  return [...view.sourceFiles().map((source) => view.syntax.fileNameOf(source)), ...missingImportFiles(errors)]
+    .filter((file) => !file.includes('/node_modules/'))
+    .map((file) => ({ path: path.dirname(file), deep: false }));
 }
 
 function analysed(host: PluginHost, project: ResolvedProject): ProjectReading {
@@ -126,10 +264,11 @@ function analysed(host: PluginHost, project: ResolvedProject): ProjectReading {
     const missing = project.fileNames.find((name) => view.sourceFile(name) === undefined);
     if (missing !== undefined) throw new Error(`${project.configPath} lists a file that cannot be read: ${missing}.`);
     noteAnalysisBuilt(host.state);
-    const findings = analyse(session, { root: project.root, validation: 'strict' });
+    const context: AnalysisContext = { root: project.root, validation: 'strict' };
+    const findings = withRefusals(analyse(session, context), refusalsOfTransforms(session, project, context));
     // The transforms are strict, and the check of the resolve calls of a `compatible` project only warns here.
     if (host.options.validation === 'compatible') findings.errors = findings.errors.filter((error) => error.code !== 'NEO_UNKNOWN_CONTAINER');
-    return { graphs: serialized(findings), files: [...chainOf(project.configPath), ...filesOf(session, findings.errors)] };
+    return { graphs: serialized(findings), folders: [...configFolders(project.configPath), ...programFolders(session, findings.errors)] };
   } finally {
     closeSession(host.state, session);
   }
@@ -147,6 +286,6 @@ export function readProject(host: PluginHost, root: string): ProjectReading {
     return analysed(host, project);
   }, (error) => {
     const file = configPath ?? path.join(root, 'tsconfig.json');
-    return { graphs: [errorEntry(file, [failureOf(error, file)])], files: configPath === undefined ? [] : [configPath] };
+    return { graphs: [errorEntry(file, [failureOf(error, file)])], folders: configPath === undefined ? [] : configFolders(configPath) };
   });
 }
