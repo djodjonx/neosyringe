@@ -583,6 +583,23 @@ describe('the graph page of the Vite dev server', () => {
     expect(page.tabs()).toEqual(['bad']);
   }, SLOW);
 
+  it('a resolve call the terminal refuses', async () => {
+    const at = project({
+      'good.ts': container('good', 'One'),
+      'use.ts': "import { good } from './good';\nexport class Absent {}\nexport const absent = good.resolve(Absent);\n",
+    });
+    const server = await serve(at);
+    const terminal = await server.vite.transformRequest('/use.ts').then(() => '', (error: unknown) => String(error));
+
+    const page = await openPage(server);
+
+    const { containers, errors } = told((await data(server)).graphs);
+    expect(containers).toEqual(['good']);
+    expect(errors.map(({ code, file, line }) => ({ code, file, line }))).toEqual([{ code: 'NEO_MISSING_PROVIDER', file: 'use.ts', line: 3 }]);
+    expect(fromRoot(terminal, at.root)).toContain(errors[0]?.message);
+    expect(page.errors()).toContain('use.ts:3');
+  }, SLOW);
+
   it('a script the terminal does not read', async () => {
     const at = project({ 'good.ts': container('good', 'One'), 'other.mts': container('other', 'Two') }, ['*.ts', '*.mts']);
     const server = await serve(at);
