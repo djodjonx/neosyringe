@@ -104,17 +104,26 @@ function planErrors(project: ResolvedProject, view: ProgramView, file: string, s
 
 const newState = (): TransformState => ({ registeredTokens: new Set(), usedTokens: new Map(), generatedContainerVars: new Set() });
 
-/** The coded errors of a file whose containers give no graph: what the check reports where a transform only throws. */
-function errorsWithoutGraphs(project: ResolvedProject, view: ProgramView, file: string): AnalysisError[] {
-  return attempt(() => planErrors(project, view, file, newState(), () => []), () => []);
+/**
+ * The error the check codes at the place an analysis stopped, where a transform only throws. The other errors of that file
+ * are not the terminal's: its transform stops there.
+ */
+function errorsWhereStopped(project: ResolvedProject, view: ProgramView, stop: SerializableDiagnostic): AnalysisError[] {
+  return attempt(() => planErrors(project, view, stop.file, newState(), () => []), () => []).filter((error) => {
+    const { file, line, column } = toStableDiagnostic(error);
+    return file === stop.file && line === stop.line && column === stop.column;
+  });
 }
 
 /**
  * What the transforms and the end of a build say of `files` on `view`: each file planned as its transform plans it, then its
  * `resolve` calls checked. The graphs are those of the one analysis the plans share: planning each file on what it imports
  * would analyse a container once for every file that reaches it. `thrown` holds what stopped that analysis.
+ *
+ * `refusal`: the files import one the analysis cannot read, and are planned with no graph. The transform of a file that declares
+ * a container stops at what was thrown for that one, which is said for the file it names: nothing of such a file is kept.
  */
-function planned(host: PluginHost, project: ResolvedProject, view: ProgramView, files: readonly string[]): Findings & { thrown?: { error: unknown } } {
+function planned(host: PluginHost, project: ResolvedProject, view: ProgramView, files: readonly string[], refusal?: { error: unknown }): Findings & { thrown?: { error: unknown } } {
   const errors: AnalysisError[] = [];
   const failures: SerializableDiagnostic[] = [];
   const texts = new Map<string, string>();
@@ -124,12 +133,16 @@ function planned(host: PluginHost, project: ResolvedProject, view: ProgramView, 
   let thrown: { error: unknown } | undefined;
   for (const file of files) {
     const code = diskFiles.read(file) ?? '';
+    // A plan asks for the graphs of a file that declares a container, and of no other.
+    let refused = false;
     attempt(() => {
       // A script the plugin does not read is refused by its transform, in the words of the terminal.
       if (refusedScriptExtension(moduleExtension(file))) return void transformModule(host, {}, code, file);
-      if (textCallsResolve(code) || code.includes('defineBuilderConfig')) texts.set(file, code);
-      if (!callsCanReachNeoSyringe(code, file, { binding: bindingOf(), files: diskFiles, project, memo })) return;
-      errors.push(...planErrors(project, view, file, state, (build) => {
+      if (callsCanReachNeoSyringe(code, file, { binding: bindingOf(), files: diskFiles, project, memo })) errors.push(...planErrors(project, view, file, state, (build) => {
+        if (refusal) {
+          refused = true;
+          throw refusal.error;
+        }
         graphs ??= attempt(build, (error) => {
           thrown = { error };
           throw error;
@@ -137,8 +150,10 @@ function planned(host: PluginHost, project: ResolvedProject, view: ProgramView, 
         // A plan writes into the graphs it gets, and reads those of its file alone: a copy of each for each file is quadratic.
         return graphs.filter((graph) => graph.sourceFileName === file).map(cloneGraph);
       }));
+      // A transform that throws checks no `resolve` call.
+      if (textCallsResolve(code) || code.includes('defineBuilderConfig')) texts.set(file, code);
     }, (error) => {
-      failures.push(failureOf(error, file));
+      if (!refused) failures.push(failureOf(error, file));
     });
     if (thrown) return { graphs: [], errors: [], failures: [], thrown };
   }
@@ -151,16 +166,17 @@ function oneByOne(host: PluginHost, session: CompilerSession, project: ResolvedP
   const reads = sourcesOf(session.view()).map((file): Findings => {
     const view = session.view({ entry: file });
     const read = planned(host, project, view, [file]);
-    if (read.thrown) return { graphs: [], errors: errorsWithoutGraphs(project, view, file), failures: [failureOf(read.thrown.error, file)] };
-    return { ...read, graphs: read.graphs.filter((graph) => graph.sourceFileName === file) };
+    if (!read.thrown) return { ...read, graphs: read.graphs.filter((graph) => graph.sourceFileName === file) };
+    const stop = failureOf(read.thrown.error, file);
+    return { graphs: [], errors: errorsWhereStopped(project, view, stop), failures: [stop] };
   });
   return { graphs: reads.flatMap((read) => read.graphs), errors: reads.flatMap((read) => read.errors), failures: reads.flatMap((read) => read.failures) };
 }
 
 /**
  * The containers and the errors of every file of the session. A container the analyzer cannot read throws for the whole
- * project: the file the throw names is left out, with every file that imports it, as their transforms refuse them. A child of
- * a container left out would miss what its parent gives it. The rest is then read again.
+ * project: the file the throw names is left out of the graphs, with every file that imports it, as a child of a container left
+ * out would miss what its parent gives it. The rest is then read again, and the files left out are planned without graphs.
  */
 function analyse(host: PluginHost, session: CompilerSession, project: ResolvedProject): Findings {
   const whole = session.view();
@@ -170,9 +186,14 @@ function analyse(host: PluginHost, session: CompilerSession, project: ResolvedPr
   const failures: SerializableDiagnostic[] = [];
   let imports: { file: string; reaches: Set<string> }[] | undefined;
   let view = whole;
+  let refusal: { error: unknown } | undefined;
   for (;;) {
     const read = planned(host, project, view, sourcesOf(view));
-    if (!read.thrown) return { graphs: read.graphs, errors: [...errors, ...read.errors], failures: [...failures, ...read.failures] };
+    if (!read.thrown) {
+      // The whole program: a `resolve` call is checked with every container it can name.
+      const others = planned(host, project, whole, sourcesOf(whole).filter((file) => left.has(file)), refusal);
+      return { graphs: read.graphs, errors: [...errors, ...read.errors, ...others.errors], failures: [...failures, ...read.failures, ...others.failures] };
+    }
     const { fileName } = Object(read.thrown.error) as { fileName?: string };
     if (fileName === undefined) return oneByOne(host, session, project);
     imports ??= whole.sourceFiles().map((source) => ({
@@ -183,8 +204,10 @@ function analyse(host: PluginHost, session: CompilerSession, project: ResolvedPr
     for (const { file, reaches } of imports) if (reaches.has(slashes(fileName))) left.add(file);
     // Nothing more to leave out: the same throw would come back.
     if (left.size === before) return oneByOne(host, session, project);
-    errors.push(...errorsWithoutGraphs(project, view, slashes(fileName)));
-    failures.push(failureOf(read.thrown.error, slashes(fileName)));
+    refusal = read.thrown;
+    const stop = failureOf(read.thrown.error, slashes(fileName));
+    errors.push(...errorsWhereStopped(project, whole, stop));
+    failures.push(stop);
     view = Object.create(whole, {
       sourceFiles: { value: () => whole.sourceFiles().filter((source) => !left.has(nameOf(source))) },
     }) as ProgramView;
