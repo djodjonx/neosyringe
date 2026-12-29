@@ -210,24 +210,43 @@ describe('the devtools of a live dev server', () => {
     await page.leave();
   }, 30_000);
 
-  it('containers that import each other are collected once for a reading', async () => {
+  /** A project of `count` containers, each the child of the one it imports, and `more` beside them. */
+  function chained(count: number, more: Readonly<Record<string, string>> = {}): string {
     const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
     const files: Record<string, string> = {
       'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths }, include: ['*.ts'] }),
       'c0.ts': container('c0', 'S0'),
+      ...more,
     };
-    for (let n = 1; n < 8; n += 1) {
+    for (let n = 1; n < count; n += 1) {
       files[`c${n}.ts`] = `${IMPORT}import { c${n - 1} } from './c${n - 1}';\nexport class S${n} {}\n`
         + `export const c${n} = defineBuilderConfig({ useContainer: c${n - 1}, injections: [{ token: S${n} }] });\n`;
     }
-    const { root } = folder(files);
+    return folder(files).root;
+  }
+
+  /** `data.json` of `root`, and how many times the analyzer collected its containers to answer. */
+  async function collected(root: string): Promise<{ containers: string[]; errors: string[]; collections: number }> {
     const { origin } = await serve(root);
     const before = analysisCounters().collections;
+    const graphs = (await (await fetch(`${origin}/__neosyringe/data.json`)).json()) as { exportedVariableName?: string; diagnostics?: { file: string }[] }[];
+    return {
+      containers: graphs.flatMap((graph) => graph.exportedVariableName ?? []).sort(),
+      errors: graphs.flatMap((graph) => graph.diagnostics ?? []).map((error) => error.file),
+      collections: analysisCounters().collections - before,
+    };
+  }
 
-    const graphs = (await (await fetch(`${origin}/__neosyringe/data.json`)).json()) as { exportedVariableName?: string }[];
+  const EIGHT = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'];
 
-    expect(graphs.map((graph) => graph.exportedVariableName).sort()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']);
-    expect(analysisCounters().collections - before).toBe(1);
+  it('containers that import each other are collected once for a reading', async () => {
+    expect(await collected(chained(8))).toEqual({ containers: EIGHT, errors: [], collections: 1 });
+  });
+
+  it('a container with no graph costs one more collection, not one per file', async () => {
+    const noGraph = `${IMPORT}export class Held {}\nexport function build() { return defineBuilderConfig({ injections: [{ token: Held }] }); }\n`;
+
+    expect(await collected(chained(8, { 'bad.ts': noGraph }))).toEqual({ containers: EIGHT, errors: ['bad.ts'], collections: 2 });
   });
 
   it('a message names a path from the root only at a folder boundary', () => {
