@@ -9,6 +9,8 @@ describe('Multi-Container per File', () => {
       target: ts.ScriptTarget.ES2020,
       module: ts.ModuleKind.ESNext,
       strict: true,
+      // The smallest lib: parsing the default one, DOM included, was most of the cost of a program here.
+      lib: ['lib.es5.d.ts'],
     };
 
     const host = ts.createCompilerHost(compilerOptions);

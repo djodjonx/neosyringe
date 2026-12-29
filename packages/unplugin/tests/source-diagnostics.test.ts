@@ -52,6 +52,8 @@ describe('source diagnostics', () => {
       strict: true,
       types: [],
       skipLibCheck: true,
+      // No DOM: parsing it was most of the cost of the two programs. The generated code needs more than ES5.
+      lib: ['lib.es2017.d.ts'],
       baseUrl: dir,
       paths: { '@djodjonx/neosyringe': [syringeTypes] },
     };

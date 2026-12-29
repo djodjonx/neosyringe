@@ -932,6 +932,9 @@ interface Gate {
 
 const opened: RuntimeContainer[] = [];
 
+/** The lib files are parsed once for the whole file: every program here has the same options. */
+const parsedLibs = new Map<string, ts.SourceFile>();
+
 function createProgram(sources: Map<string, string>): ts.Program {
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2020,
@@ -945,7 +948,9 @@ function createProgram(sources: Map<string, string>): ts.Program {
   host.getSourceFile = (fileName, languageVersion) => {
     const text = textAt(sources, fileName);
     if (text !== undefined) return ts.createSourceFile(fileName, text, languageVersion, true);
-    return originalGetSourceFile(fileName, languageVersion);
+    const parsed = parsedLibs.get(fileName) ?? originalGetSourceFile(fileName, languageVersion);
+    if (parsed) parsedLibs.set(fileName, parsed);
+    return parsed;
   };
   host.fileExists = (fileName) => hasText(sources, fileName) || originalFileExists(fileName);
   return ts.createProgram([...sources.keys()], options, host);

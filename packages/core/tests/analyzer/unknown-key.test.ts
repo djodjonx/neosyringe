@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { Analyzer } from '../../src/analyzer';
 import type { AnalysisError } from '../../src/analyzer/types';
@@ -7,6 +7,14 @@ import { analysisContext } from '../helpers/analysisContext';
 import { spanTextOf } from '../helpers/spanText';
 
 const FILE = 'unknown-key.ts';
+
+/** The smallest lib: parsing the default one, DOM included, was most of the cost of a program here. */
+const OPTIONS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2020,
+  module: ts.ModuleKind.CommonJS,
+  strict: true,
+  lib: ['lib.es5.d.ts'],
+};
 
 /** The ten keys of the `Injection` union, in the order the message lists them. */
 const KNOWN_KEYS = ['token', 'useExisting', 'scoped', 'provider', 'useFactory', 'useValue', 'lifecycle', 'ownership', 'multi', 'dependencies'];
@@ -26,7 +34,7 @@ interface Paths {
 
 /** `extractAllErrors()` and the errors of the graphs the build reads, restricted to one predicate. */
 function bothPaths(source: string, keep: (error: AnalysisError) => boolean = isUnsupported): Paths {
-  const program: ts.Program = createVirtualProgram(FILE, `${HEADER}\n${source}`);
+  const program: ts.Program = createVirtualProgram(FILE, `${HEADER}\n${source}`, OPTIONS);
   const analyzer = new Analyzer(program, analysisContext());
   return {
     all: analyzer.extractAllErrors().filter(keep),

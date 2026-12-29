@@ -175,6 +175,8 @@ function transformedProgram(options: ts.CompilerOptions, host?: ts.CompilerHost)
     strict: true,
     types: [],
     skipLibCheck: true,
+    // As the tsconfig of the project: these tests read the emit, and parsing the lib was most of their cost.
+    noLib: true,
     outDir: path.join(root, 'out'),
     ...options,
   };
