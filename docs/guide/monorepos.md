@@ -27,7 +27,7 @@ In the application folder, beside `tokens`:
 npm install ../tokens/acme-tokens-1.0.0.tgz
 ```
 
-Set the application up with [TypeScript](/guide/setup/tsc), [esbuild](/guide/setup/esbuild) or [Vite](/guide/setup/vite). Register with `useInterface<Logger>()` and resolve with the imported const:
+Set the application up with [TypeScript](/guide/setup/tsc), [esbuild](/guide/setup/esbuild) or [Vite](/guide/setup/vite). Register with `useInterface<Logger>()` and resolve with the imported const. The imported const also works as the `token` of a registration.
 
 `src/main.ts`:
 

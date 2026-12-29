@@ -32,6 +32,8 @@ export class NeoTokenError extends Error {
   readonly node?: ts.Node;
   /** The expression a registration was reading when the refusal was raised, when {@link readingAt} ran the read. */
   causedAt?: ts.Expression;
+  /** Set on a boundary refusal whose fix is not the tokens manifest. Not {@link reason}: the error stays at the registration. */
+  boundaryReason?: 'workspace-link' | 'contract-version';
 
   constructor(code: NeoTokenErrorCode, message: string, at?: { reason: string; node?: ts.Node }) {
     super(message);

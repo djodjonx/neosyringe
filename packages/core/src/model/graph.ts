@@ -620,6 +620,7 @@ export interface ErrorContext {
  *   `other-spelling` (a class with type parameters registered by `useInterface<Box>()` and written `Box`, which the container
  *   cannot name; also `NEO_UNDECLARED_FACTORY_DEP` for a factory context call that writes it, and `NEO_DUPLICATE_PROVIDER`
  *   when both spellings register the class).
+ * - `NEO_TOKEN_BOUNDARY_UNSUPPORTED`: `workspace-link`, `contract-version`. The other reasons keep the fix of the code.
  * - `type-mismatch`, a type with no `NEO_*` code: `provider-type` (a provider that is not assignable to the type of its token).
  * - `NEO_UNDECLARED_FACTORY_DEP`: `undeclared-token` (a literal call on the factory context for a token outside
  *   `dependencies`), `captured-container` (a call on another container the factory captured,
@@ -667,7 +668,9 @@ export type DiagnosticReason =
   | 'provider-type'
   | 'unnamed-type'
   | 'type-only-class'
-  | 'other-spelling';
+  | 'other-spelling'
+  | 'workspace-link'
+  | 'contract-version';
 
 /** Machine-readable diagnostic codes this analyzer emits. */
 export type DiagnosticCode =

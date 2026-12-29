@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import * as path from 'node:path';
 import { textCallsResolve, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { diskFiles, SUPPORTED_TYPESCRIPT, type CompilerSession, type ParsedFile } from '@djodjonx/neosyringe-core/context';
@@ -238,12 +239,37 @@ interface SourceFileRead {
   readonly parsed: ParsedFile;
 }
 
+/** The folder of the package a path belongs to: the nearest one at or above `dir` whose `package.json` names a package. */
+function packageFolderOf(dir: string): string | undefined {
+  const manifest = path.join(dir, 'package.json');
+  if (existsSync(manifest)) {
+    try {
+      const { name } = JSON.parse(readFileSync(manifest, 'utf8')) as { name?: unknown };
+      if (typeof name === 'string' && name !== '') return realpathSync(dir);
+    } catch {
+      // A package.json that does not parse names no package: the walk goes on.
+    }
+  }
+  const parent = path.dirname(dir);
+  return parent === dir ? undefined : packageFolderOf(parent);
+}
+
+/** Why a script is refused: a JavaScript file of another package is compiled by the transformer, not read by the build. */
+function scriptRefusal(root: string, file: string, extension: string): string {
+  const owner = packageFolderOf(path.dirname(path.resolve(root, file)));
+  const elsewhere = plainJavaScriptExtension(extension) && owner !== undefined && owner !== packageFolderOf(path.resolve(root));
+  const remedy = elsewhere
+    ? 'It belongs to another package: compile the package with the transformer.'
+    : 'Supported extensions: .ts, .tsx.';
+  return `[NeoSyringe] ${extension} is not supported: ${file}. ${remedy}`;
+}
+
 /** A script extension the plugin does not support: refused when a call can reach NeoSyringe, left alone otherwise. */
 function refuseScript(host: PluginHost, code: string, id: string, extension: string): undefined {
   if (plainJavaScriptExtension(extension) && !code.includes('@djodjonx/neosyringe')) return undefined;
   const lone = { binding: bindingOf(), files: diskFiles, project: { options: {} }, memo: ensureFilterMemo(host.state) };
   if (callsCanReachNeoSyringe(code, programFileName(id), lone)) {
-    throw new Error(`[NeoSyringe] ${extension} is not supported. Supported extensions: .ts, .tsx.`);
+    throw new Error(scriptRefusal(rootDir(host), programFileName(id), extension));
   }
   return undefined;
 }

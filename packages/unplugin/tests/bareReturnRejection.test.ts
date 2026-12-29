@@ -74,7 +74,7 @@ describe('Plugin — rejects unsupported defineBuilderConfig() shapes', () => {
     }
     expect(caught).toBeInstanceOf(Error);
     expect((caught as Error).message).toBe(
-      `[NeoSyringe] ${ext} is not supported. Supported extensions: .ts, .tsx.`,
+      `[NeoSyringe] ${ext} is not supported: ${id}. Supported extensions: .ts, .tsx.`,
     );
   });
 
