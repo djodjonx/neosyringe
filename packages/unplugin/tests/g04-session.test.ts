@@ -17,6 +17,19 @@ import { programOfState } from './helpers/session-harness';
  * a session module or reads a session field: a row is true or false by what a bundler can observe.
  */
 
+/** The names whose real path the plugin reads: each read is noted, then made as always. */
+const realPathReads = vi.hoisted((): string[] => []);
+vi.mock('../src/analysisCache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/analysisCache')>();
+  return {
+    ...actual,
+    canonicalPath: (file: string): string => {
+      realPathReads.push(file);
+      return actual.canonicalPath(file);
+    },
+  };
+});
+
 const ROOT = repoRoot();
 const dirs: string[] = [];
 const opened: object[] = [];
@@ -764,5 +777,32 @@ describe('G04 incremental compilation session', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('G04-P25 a rebuild reads the real path of a shared dependency once, and again for the next program', () => {
+    const dir = tempDir('g04-p25-');
+    chdir(dir);
+    writeTsconfig(dir);
+    // Three containers reach extra.ts through dep.ts: each of them records it.
+    const apps = ['one.ts', 'two.ts', 'three.ts'];
+    const dep = "import { Extra } from './extra';\nexport class Dep { constructor() {} extra?: Extra; }\n";
+    writeFiles(dir, { ...Object.fromEntries(apps.map((name) => [name, APP_DEP])), 'dep.ts': dep, 'extra.ts': 'export class Extra {}\n' });
+    const hooks = new Hooks(path.join(dir, 'tsconfig.json'));
+    const transformAll = (): void => {
+      for (const name of apps) expect(hooks.transform(path.join(dir, name)), name).toContain('new Dep()');
+    };
+    /** The reads of the real path of extra.ts, which no edit touches, over the rebuild of an edit of dep.ts. */
+    const readsOfRebuild = (edit: number): number => {
+      writeFileSync(path.join(dir, 'dep.ts'), `${dep}// edit ${edit}\n`);
+      hooks.watchChange(path.join(dir, 'dep.ts'), 'update');
+      realPathReads.length = 0;
+      transformAll();
+      return realPathReads.filter((file) => file.endsWith('/extra.ts')).length;
+    };
+    transformAll();
+
+    expect(readsOfRebuild(1)).toBe(1);
+    // The next edit makes another program: what was read for the one before is read again.
+    expect(readsOfRebuild(2)).toBe(1);
   });
 });
