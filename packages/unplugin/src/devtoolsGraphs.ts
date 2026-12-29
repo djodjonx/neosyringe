@@ -152,20 +152,27 @@ function withRefusals(findings: Findings, refusals: Pick<Findings, 'errors' | 'f
 const slashes = (file: string): string => file.replace(/\\/g, '/');
 
 /**
- * The graphs when a container the analyzer cannot read throws for the whole project: the file the throw names is left out
- * and the rest is read again, once. `undefined` when a throw names no file that can be left out.
+ * The graphs when a container the analyzer cannot read throws for the whole project. The file the throw names is left out,
+ * with every file that imports it, as their transforms refuse them: a child of a container left out would miss what its
+ * parent gives it. The rest is read again, once. `undefined` when a throw names no file that can be left out.
  */
-function graphsWithout(view: ProgramView, context: AnalysisContext, thrown: unknown): { graphs: DependencyGraph[]; failures: SerializableDiagnostic[] } | undefined {
+function graphsWithout(session: CompilerSession, context: AnalysisContext, thrown: unknown): { graphs: DependencyGraph[]; failures: SerializableDiagnostic[] } | undefined {
+  const view = session.view();
+  const nameOf = (source: Parameters<typeof view.syntax.fileNameOf>[0]): string => slashes(view.syntax.fileNameOf(source));
+  const imports = view.sourceFiles().map((source) => ({
+    file: nameOf(source),
+    reaches: new Set(session.view({ entry: nameOf(source) }).sourceFiles().map(nameOf)),
+  }));
   const left = new Set<string>();
   const failures: SerializableDiagnostic[] = [];
   let error = thrown;
   for (;;) {
     const { fileName } = Object(error) as { fileName?: string };
     if (fileName === undefined || left.has(slashes(fileName))) return undefined;
-    left.add(slashes(fileName));
+    for (const { file, reaches } of imports) if (reaches.has(slashes(fileName))) left.add(file);
     failures.push(failureOf(error, slashes(fileName)));
     const rest = Object.create(view, {
-      sourceFiles: { value: () => view.sourceFiles().filter((source) => !left.has(slashes(view.syntax.fileNameOf(source)))) },
+      sourceFiles: { value: () => view.sourceFiles().filter((source) => !left.has(nameOf(source))) },
     }) as ProgramView;
     try {
       return { graphs: new Analyzer(rest, context).extractAll(), failures };
@@ -199,7 +206,7 @@ function analyse(session: CompilerSession, context: AnalysisContext): Analysed {
     }));
   const errors = attempt(() => analyzer.extractAllErrors(), () => perFile((own, file) => own.extractForFile(file).errors));
   const graphs = attempt(() => analyzer.extractAll(), (thrown) => {
-    const rest = graphsWithout(view, context, thrown);
+    const rest = graphsWithout(session, context, thrown);
     if (rest === undefined) return perFile((own, file) => own.extractAll().filter((graph) => graph.sourceFileName === file));
     failures.push(...rest.failures);
     return rest.graphs;
