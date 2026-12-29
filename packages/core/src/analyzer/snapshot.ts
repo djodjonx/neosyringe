@@ -13,6 +13,7 @@ import {
   TypeValidator,
   type ValidationContext,
 } from './validators';
+import { endRegistrations, type EndRegistrations } from './validators/partialDuplicates';
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { createOtherSpellings, type OtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
@@ -130,8 +131,8 @@ function siteOf(syntax: Syntax, error: AnalysisError | LocatedError): string {
 }
 
 /**
- * One diagnostic per file, registration and captured token, per refused import, and per duplicate registration of a partial,
- * when errors are listed together.
+ * One diagnostic per file, registration and captured token, per refused import, per duplicate registration of a partial and
+ * per cycle that closes in a partial, when errors are listed together.
  */
 export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: Syntax, errors: readonly E[]): E[] {
   const seen = new Set<string>();
@@ -139,12 +140,13 @@ export function listedCaptures<E extends AnalysisError | LocatedError>(syntax: S
   for (const error of errors) {
     // A refused import is one error too, however many configurations name it, as is a factory context call of a partial.
     const contextSpelling = error.code === 'NEO_UNDECLARED_FACTORY_DEP' && error.context?.reason === 'other-spelling';
-    const partialDuplicate = error.code === 'NEO_DUPLICATE_PROVIDER' && error.neededBy !== undefined;
+    const partialDuplicate = (error.code === 'NEO_DUPLICATE_PROVIDER' || error.code === 'NEO_CYCLE') && error.neededBy !== undefined;
     if (error.code !== 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' && error.context?.reason !== 'unresolved-import' && !contextSpelling && !partialDuplicate) {
       kept.push(error);
       continue;
     }
-    const key = `${siteOf(syntax, error)}\0${error.context?.tokenText ?? ''}`;
+    // A cycle names no token: its message says which one it is.
+    const key = `${siteOf(syntax, error)}\0${error.context?.tokenText ?? error.message}`;
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push(error);
@@ -188,12 +190,13 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
   const spelled = createOtherSpellings(view, context.root, registrationReads(syntax, tokens));
   const missingDeps = new MissingDependencyValidator(syntax, dependencyAnalyzer, checker, context, spelled);
   const tokenResolver = new TokenResolver();
+  const endsUpWith: EndRegistrations = (config, allConfigs) => endRegistrations(syntax, config, allConfigs);
   const validator = new CompositeValidator([
     new DuplicateValidator(errorFormatter, syntax),
     new TypeValidator(syntax, checker, errorFormatter, tokens, table),
     missingDeps,
-    new CycleValidator(dependencyAnalyzer),
-    new DisposableTransientCaptureValidator(syntax, validation, table),
+    new CycleValidator(dependencyAnalyzer, endsUpWith),
+    new DisposableTransientCaptureValidator(syntax, validation, table, endsUpWith),
   ]);
   const env = { semantics: checker, tokens, validation, root: context.root, table };
 

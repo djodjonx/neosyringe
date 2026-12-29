@@ -23,6 +23,7 @@ import {
 import { INTERFACE_TOKEN_UNFOLLOWED, UNNAMED_TYPE } from '../errors/NeoTokenError';
 import { DependencyAnalyzer } from './DependencyAnalyzer';
 import { refusedDuplicates } from './partialDuplicates';
+import { everyPartial, listedPartials, type ExtendedPartial } from '../shared/extendedPartials';
 import { listCallError, listDependencyErrors, type ListReadReach } from './listReads';
 import { findTokenAssignment } from '../utils/PropertyFinder';
 import { getSimpleName } from '../utils/TokenUtils';
@@ -336,9 +337,9 @@ export class MissingDependencyValidator implements IValidator {
    * Every registration a builder reads for a class with type parameters, its own, its partials' and its parents', writes the
    * token one way: the built container has one key for it, and a second spelling is read by none of them or by some only.
    */
-  private mixedSpellingErrors(config: ConfigGraph, { allConfigs, inheritedTokens }: ValidationContext): LocatedError[] {
+  private mixedSpellingErrors(config: ConfigGraph, { allConfigs }: ValidationContext): LocatedError[] {
     // The one rule for a token that is already reported: `DuplicateValidator` says these, so they are not said twice.
-    const duplicates = refusedDuplicates(this.syntax, config, { allConfigs, inheritedTokens });
+    const duplicates = refusedDuplicates(this.syntax, config, { allConfigs });
     const reported = new Set<TokenId>(duplicates.map(({ info }) => info.definition.tokenId));
     const sources = [config, ...this.extendedPartials(config, allConfigs).map(({ partial }) => partial)];
     const view = buildContainerTokenView(this.syntax, config, allConfigs, { semantics: this.semantics, root: this.context.root });
@@ -740,11 +741,15 @@ export class MissingDependencyValidator implements IValidator {
 
   /**
    * The tokens a required constructor parameter would leave `undefined`: multi registrations of this container or of a
-   * partial it extends, and no single provider anywhere in its reach. A token in a rejected mixed registration is not
+   * partial it extends, and no single provider anywhere in its reach. A container reads its partials at every depth; a
+   * partial, the ones it lists. A token in a rejected mixed registration is not
    * multi-only: the mixed error stays alone. A multi token of a parent container is not listed here.
    */
   private multiOnlyTokens(config: ConfigGraph, context: ValidationContext): Set<TokenId> {
-    const sources = [config, ...this.extendedPartials(config, context.allConfigs).map(({ partial }) => partial)];
+    const partials = config.type === 'builder'
+      ? this.extendedPartials(config, context.allConfigs)
+      : listedPartials(config, context.allConfigs);
+    const sources = [config, ...partials.map(({ partial }) => partial)];
     const multi = new Set<TokenId>();
     const single = new Set<TokenId>();
     for (const source of sources) {
@@ -855,38 +860,9 @@ export class MissingDependencyValidator implements IValidator {
     return errors;
   }
 
-  /**
-   * The partials a builder extends, by configuration identity. The label is the text the user wrote in
-   * `extends` (`shared`, `B.basePart`), the one they can search for. A builder without links keeps the names it wrote.
-   */
-  private extendedPartials(
-    config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>,
-  ): { partial: ConfigGraph; label: string }[] {
-    const found: { partial: ConfigGraph; label: string }[] = [];
-    if (config.extendsLinks) {
-      for (const link of config.extendsLinks) {
-        const partial = allConfigs.get(link.key);
-        if (partial) found.push({ partial, label: link.binding });
-      }
-      return found;
-    }
-    for (const name of config.extendsRefs) {
-      const partial = this.findPartialConfigByName(name, allConfigs);
-      if (partial) found.push({ partial, label: name });
-    }
-    return found;
-  }
-
-  /** Finds a partial ConfigGraph by its variable name across all collected configs. */
-  private findPartialConfigByName(
-    name: string,
-    allConfigs: Map<string, ConfigGraph>
-  ): ConfigGraph | undefined {
-    for (const cfg of allConfigs.values()) {
-      if (cfg.name === name && cfg.type === 'partial') return cfg;
-    }
-    return undefined;
+  /** The partials a builder reads, at every depth. */
+  private extendedPartials(config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): ExtendedPartial[] {
+    return everyPartial(config, (from) => listedPartials(from, allConfigs));
   }
 }
 

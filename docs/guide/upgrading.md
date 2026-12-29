@@ -29,6 +29,10 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # useProperty<T>(Class, 'name') that does not fit its class fails the build, in a registration or in
 # scopeInputs: type-mismatch. The name is a constructor parameter, and T fits its type.
 # Give the token the type of the parameter, or correct the name the error shows.
+
+# The expects of a nested partial, one that another partial extends, is checked: a container that
+# provides none of it fails the build, NEO_MISSING_PROVIDER, even when no service uses the token.
+# Provide the token, or remove it from `expects`.
 ```
 
 ## 0.6 → 0.7

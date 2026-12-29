@@ -21,6 +21,6 @@ A partial often depends on tokens that live in a shared kernel or a parent conta
 `Login` needs an `ICache`, and `userPartial` expects it. `appContainer` takes the kernel as its parent with `useContainer`, so `attempt()` returns `cache hit`.
 
 - The partial is valid on its own: `expects` tells the build those tokens are external.
-- The container that extends the partial must provide every token in `expects`. A missing token is an error on that container.
+- The container that extends the partial, directly or through another partial, must provide every token in `expects`. A missing token is an error on that container.
 
 See [Parent Container](./parent-container.md) for `useContainer` and [Multiple Containers](./multi-containers.md) for several containers in one project.

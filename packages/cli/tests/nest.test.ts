@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NEO, removeProjects, writeProject } from '../../core/tests/helpers/unresolvedProject';
 
-// #629, A10 on the command line: a cycle of nested partials is one error per place. Needs `pnpm build`.
+// #629 (MG-66), A10 on the command line: a cycle of nested partials is one error per place. Needs `pnpm build`.
 
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/index.mjs');
 

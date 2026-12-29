@@ -2,6 +2,7 @@ import type { Syntax } from '../../compiler';
 import { arrayElements, configObjectOf } from '../collectors/objectReaders';
 import { TokenResolver } from '../resolvers';
 import type { ConfigGraph, ErrorContext, InheritedToken, InjectionInfo, LocatedError, TokenId, TokenSource } from '../types';
+import { originOf } from '../shared/plainFacts';
 import type { ValidationContext } from './Validator';
 
 /** A registration the build reads for a builder, the config that writes it, and what brings it into the builder. */
@@ -11,6 +12,17 @@ interface Replayed {
   /** The element of the builder's `extends` it comes through, by index. Absent for a registration of the builder itself. */
   through?: number;
 }
+
+/** A registration a container ends up with, the config that writes it and, for one of a partial, what brings it there. */
+export interface EndRegistration {
+  info: InjectionInfo;
+  config: ConfigGraph;
+  /** The element of the container's `extends`, where the editor shows the error. */
+  neededBy?: LocatedError['neededBy'];
+}
+
+/** What a container ends up with, its partials at every depth included: none for a config that does not give it. */
+export type EndRegistrations = (config: ConfigGraph, allConfigs: Map<string, ConfigGraph>) => EndRegistration[];
 
 /** The cause of a token registered with and without `multi: true`, as the context of its diagnostic holds it. */
 export type MixedMulti = Pick<ErrorContext, 'reason' | 'useValue'>;
@@ -69,21 +81,46 @@ function buildOrder(syntax: Syntax, config: ConfigGraph, allConfigs: Map<string,
 
 /**
  * The rule of the graph the build makes (`GraphAdapter`): a token is multi or single, never both, and a second single
- * registration needs `scoped: true`, a `useValue` excepted. `single` is what the container ends up with for each token.
+ * registration needs `scoped: true`, a `useValue` excepted. `single` is what the container ends up with for each token, and
+ * `every` each contribution of a multi token.
  */
-function replay(registrations: readonly Replayed[]): { single: Map<TokenId, Replayed>; refused: Array<[Replayed, ConfigGraph]> } {
+function replay(registrations: readonly Replayed[]) {
   const single = new Map<TokenId, Replayed>();
   const multi = new Map<TokenId, Replayed>();
+  const every = new Map<TokenId, Map<InjectionInfo, Replayed>>();
   const refused: Array<[Replayed, ConfigGraph]> = [];
   for (const registration of registrations) {
     const { isMulti, isScoped, definition: { tokenId, type } } = registration.info;
     const first = isMulti
       ? single.get(tokenId)
       : multi.get(tokenId) ?? (isScoped || type === 'value' ? undefined : single.get(tokenId));
-    if (first) refused.push([registration, first.config]);
-    else (isMulti ? multi : single).set(tokenId, registration);
+    if (first) {
+      refused.push([registration, first.config]);
+      continue;
+    }
+    (isMulti ? multi : single).set(tokenId, registration);
+    if (isMulti) every.set(tokenId, (every.get(tokenId) ?? new Map()).set(registration.info, registration));
   }
-  return { single, refused };
+  return { single, every, refused };
+}
+
+/** The elements of the `extends` of a container, by index. */
+function extendsElements(syntax: Syntax, config: ConfigGraph) {
+  const argument = configObjectOf(syntax, config.node);
+  return argument ? arrayElements(syntax, argument, 'extends') : undefined;
+}
+
+/**
+ * What a builder ends up with, in the order of the graph the build makes: the single registration of each token, then every
+ * multi one. One that `scoped: true` replaces is not there.
+ */
+export function endRegistrations(syntax: Syntax, config: ConfigGraph, allConfigs: Map<string, ConfigGraph>): EndRegistration[] {
+  const { single, every } = replay(buildOrder(syntax, config, allConfigs, new Set([config.containerKey ?? ''])));
+  const elements = extendsElements(syntax, config);
+  return [...single.values(), ...[...every.values()].flatMap((list) => [...list.values()])].map(({ info, config: written, through }) => {
+    const element = through === undefined ? undefined : elements?.[through];
+    return { info, config: written, neededBy: element ? originOf(syntax, element) : undefined };
+  });
 }
 
 /** A registration the validation of its own config already reports. */
@@ -104,12 +141,13 @@ function mixedMultiOf(registrations: readonly Replayed[], token: TokenId): Dupli
  * Every registration the build refuses a builder as a duplicate, its own and those of its partials: each one once, with
  * what provides its token first. A token of the parent is the parent's, whatever else registers it.
  */
-export function refusedDuplicates(syntax: Syntax, config: ConfigGraph, { allConfigs, inheritedTokens }: ValidationContext): Duplicate[] {
+export function refusedDuplicates(syntax: Syntax, config: ConfigGraph, { allConfigs }: ValidationContext): Duplicate[] {
   const found = new Map<InjectionInfo, Duplicate>();
-  for (const duplicate of inheritedDuplicates(config, inheritedTokens ?? new Map())) found.set(duplicate.info, duplicate);
+  // A nested partial is left to the replay below: a `useValue` over its token is accepted, as the build reads it.
+  const listed = new TokenResolver().resolveInheritedTokens(config, allConfigs, { listedOnly: true });
+  for (const duplicate of inheritedDuplicates(config, listed)) found.set(duplicate.info, duplicate);
 
-  const argument = configObjectOf(syntax, config.node);
-  const elements = argument ? arrayElements(syntax, argument, 'extends') : undefined;
+  const elements = extendsElements(syntax, config);
   const add = ({ info, through }: Replayed, source: TokenSource): void => {
     found.set(info, { info, source, element: through === undefined ? undefined : elements?.[through] });
   };

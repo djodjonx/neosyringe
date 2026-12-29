@@ -5,10 +5,14 @@ import { CycleError } from '../errors/CycleError';
  * Interface for resolving inherited tokens.
  */
 export interface ITokenResolver {
-  /** Resolve all inherited tokens for a builder config */
+  /**
+   * Resolve all inherited tokens for a builder config, those of the partials at every depth. `listedOnly`: of the partials
+   * each `extends` lists only, what the duplicates of a builder are judged on.
+   */
   resolveInheritedTokens(
     config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>
+    allConfigs: Map<string, ConfigGraph>,
+    reach?: PartialReach
   ): Map<TokenId, InheritedToken>;
 
   /**
@@ -30,8 +34,13 @@ export interface ITokenResolver {
   ): Set<TokenId>;
 }
 
+/** How far the partials of `extends` are read. */
+export interface PartialReach {
+  listedOnly?: boolean;
+}
+
 /** Where configs are found: by identity, and by variable name. */
-interface ConfigLookup {
+interface ConfigLookup extends PartialReach {
   allConfigs: Map<string, ConfigGraph>;
   nameIndex: Map<string, ConfigGraph>;
 }
@@ -54,10 +63,11 @@ interface TokenOrigin {
 export class TokenResolver implements ITokenResolver {
   resolveInheritedTokens(
     config: ConfigGraph,
-    allConfigs: Map<string, ConfigGraph>
+    allConfigs: Map<string, ConfigGraph>,
+    reach: PartialReach = {}
   ): Map<TokenId, InheritedToken> {
     // Build name index once for O(1) lookups in findConfigByName
-    const lookup = this.lookupOf(allConfigs);
+    const lookup: ConfigLookup = { ...this.lookupOf(allConfigs), ...reach };
 
     const inherited = new Map<TokenId, InheritedToken>();
     const visited = new Set<string>();
@@ -149,7 +159,7 @@ export class TokenResolver implements ITokenResolver {
       }
     };
     take(config);
-    for (const partial of this.partialsOf(config, lookup)) take(partial);
+    for (const partial of this.inheritedPartials(config, lookup)) take(partial);
     if (closed || !config.useContainerRef) return;
     const parent = this.parentOf(config, lookup);
     if (parent) this.collectMulti(parent, lookup, found, visited, true);
@@ -192,10 +202,17 @@ export class TokenResolver implements ITokenResolver {
     }
 
     // 2. extends (in array order)
-    for (const partial of this.partialsOf(config, lookup)) {
-      // Partials don't have extends/useContainer, so just add their tokens
+    for (const partial of this.inheritedPartials(config, lookup)) {
+      // A partial has no useContainer: its own tokens are all it adds.
       this.addTokensFromConfig(partial, inherited, { type: 'extends', chain });
     }
+  }
+
+  /** The partials whose tokens a config inherits: at every depth, unless the reach says the listed ones. */
+  private inheritedPartials(config: ConfigGraph, lookup: ConfigLookup): ConfigGraph[] {
+    if (lookup.listedOnly) return this.partialsOf(config, lookup);
+    // The first one `foldedInto` gives is the config.
+    return [...this.foldedInto(config, lookup, new Set())].slice(1);
   }
 
   /**
@@ -268,7 +285,7 @@ export class TokenResolver implements ITokenResolver {
   ): void {
     const exported = new Set<TokenId>([...(parent.publicRoots ?? []), ...(parent.publicMultiRoots ?? [])]);
     this.addTokensFromConfig(parent, inherited, { type: 'parent', chain, only: exported });
-    for (const partial of this.partialsOf(parent, lookup)) {
+    for (const partial of this.inheritedPartials(parent, lookup)) {
       this.addTokensFromConfig(partial, inherited, { type: 'parent', chain, only: exported, sourceName: parent.name });
     }
   }

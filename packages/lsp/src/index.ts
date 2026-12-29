@@ -61,14 +61,15 @@ function analysisFailedDiagnostic(
 }
 
 /**
- * The errors of a file that writes a partial, with the duplicates that containers of other files find at a registration it
- * writes: tsserver shows a position of the requested file only. The list of the whole program has one per place.
+ * The errors of a file that writes a partial, with the duplicates and the cycles that containers of other files find at a
+ * registration it writes: tsserver shows a position of the requested file only. The list of the whole program has one per place.
  */
 function errorsShownIn(analyzer: Analyzer, fileName: string, own: readonly AnalysisError[]): AnalysisError[] {
-  const placeOf = (error: AnalysisError): string => `${error.origin.start}\0${error.context?.tokenText}`;
+  const placeOf = (error: AnalysisError): string => `${error.origin.start}\0${error.context?.tokenText ?? error.message}`;
   const shown = new Set(own.map(placeOf));
   const elsewhere = analyzer.extractAllErrors().filter((error) => (
-    error.type === 'duplicate' && error.neededBy !== undefined && error.origin.file === fileName && !shown.has(placeOf(error))
+    (error.type === 'duplicate' || error.type === 'cycle') && error.neededBy !== undefined
+      && error.origin.file === fileName && !shown.has(placeOf(error))
   ));
   return [...own, ...elsewhere];
 }

@@ -36,15 +36,21 @@ function withStableCode(error: AnalysisError): string {
   return `${code}: ${error.message}`;
 }
 
+/** What the place in the other file is. */
+function hereLineOf(error: AnalysisError): string {
+  if (error.type === 'duplicate') return 'The duplicate registration is here.';
+  return error.type === 'cycle' ? 'The cycle closes here.' : 'The import is here.';
+}
+
 /**
  * Converts an analysis error into a TypeScript diagnostic.
  * `ts.Diagnostic.code` is a number, so it keeps the 9994-9999 family.
  * The stable NEO_ code travels in the message. Severity is never changed.
  * The dependency chain and the fix of the shared `ActionableDiagnostic` are the related information of the diagnostic,
  * as the same two lines the CLI prints.
- * `imported` is the file of an import that names no module, or of a duplicate registration of a partial, when the diagnostic is
- * asked for another file: the diagnostic is then drawn on `neededBy` (the registration that needs the import, or the element of
- * `extends` that brings the duplicate), and the import or the duplicate is its first related information.
+ * `imported` is the file of an import that names no module, or of a registration of a partial that a duplicate or a cycle
+ * sits on, when the diagnostic is asked for another file: the diagnostic is then drawn on `neededBy` (the registration that
+ * needs the import, or the element of `extends` that brings the other one), and that place is its first related information.
  */
 export function toTsDiagnostic(
   ts: typeof import('typescript'),
@@ -64,7 +70,7 @@ export function toTsDiagnostic(
       file: imported,
       start: error.origin.start,
       length: error.origin.length,
-      messageText: error.type === 'duplicate' ? 'The duplicate registration is here.' : 'The import is here.',
+      messageText: hereLineOf(error),
     }];
   const relatedInformation = [...importLine, ...lines].map((line) => ({ ...line, category: ts.DiagnosticCategory.Message, code }));
   return {

@@ -3,6 +3,7 @@ import type { NodeRef, Syntax, SourceFileRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, AnyGraph, DependencyNode, ServiceDefinition, TokenId } from '../types';
 import type { IValidator, ValidationContext } from './Validator';
 import type { CompilerTable } from '../compilerTable';
+import type { EndRegistrations } from './partialDuplicates';
 import { getSimpleName } from '../utils/TokenUtils';
 
 const MESSAGE =
@@ -10,12 +11,15 @@ const MESSAGE =
 
 interface Edge {
   tokenId: TokenId;
+  optional?: boolean;
 }
 
 /** What the walk from one captor carries: the captor, the views by token, the errors found and the captures already reported. */
 interface CaptureWalk {
   captor: View;
   registry: Map<TokenId, View[]>;
+  /** The tokens only a nested partial provides. */
+  nested: ReadonlyMap<TokenId, View[]>;
   errors: LocatedError[];
   reported: Set<string>;
 }
@@ -74,7 +78,7 @@ function captureSite(graph: AnyGraph, node: ts.Node): CaptureSite {
 export function captureEdgesOf(service: ServiceDefinition): Edge[] {
   const edges: Edge[] = [];
   for (const edge of service.dependencyEdges ?? []) {
-    edges.push({ tokenId: edge.tokenId });
+    edges.push({ tokenId: edge.tokenId, optional: edge.optional });
   }
   for (const dep of service.factoryDependencies ?? []) {
     edges.push({ tokenId: dep.tokenId });
@@ -109,6 +113,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     private readonly syntax: Syntax,
     private readonly validation: 'strict' | 'compatible',
     private readonly table: CompilerTable,
+    private readonly endsUpWith: EndRegistrations = () => [],
   ) {}
 
   validate(config: ConfigGraph, context: ValidationContext): LocatedError[] {
@@ -132,7 +137,34 @@ export class DisposableTransientCaptureValidator implements IValidator {
         this.addViews(this.viewsOf(partial, true), registry, captors, true);
       }
     }
-    return this.collect(captors, registry);
+    const nested = config.type === 'builder' ? this.nestedOnly(config, context.allConfigs, registry) : new Map();
+    return this.collect(captors, registry, nested);
+  }
+
+  /**
+   * The tokens nothing provides but a nested partial, with what the container, or a parent, ends up with for each. A
+   * required take of one had no provider before the nested partials were read: the others are judged as before.
+   */
+  private nestedOnly(config: ConfigGraph, all: Map<string, ConfigGraph>, outside: ReadonlyMap<TokenId, View[]>): Map<TokenId, View[]> {
+    const nested = new Map<TokenId, View[]>();
+    const levels = [config, ...this.parentsOf(config, all)];
+    for (const level of levels) {
+      const roots = level !== config && level.optimizationMode === 'closed'
+        ? new Set([...(level.publicRoots ?? []), ...(level.publicMultiRoots ?? [])])
+        : undefined;
+      const found = new Map<TokenId, View[]>();
+      const views = this.endsUpWith(level, all).map(({ info }) => this.viewFromService(info.definition, level !== config));
+      this.addViews(views.filter(({ tokenId }) => roots?.has(tokenId) !== false), found, [], false);
+      for (const [tokenId, list] of found) {
+        if (!outside.has(tokenId) && !nested.has(tokenId)) nested.set(tokenId, list);
+      }
+    }
+    // An old container and a scope give their tokens too.
+    for (const level of levels) {
+      for (const tokenId of level.legacyParentTokens ?? []) nested.delete(tokenId);
+      for (const input of level.scopeInputs ?? []) nested.delete(input.tokenId);
+    }
+    return nested;
   }
 
   validateGraph(
@@ -157,7 +189,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
       }
     }
     this.addViews(locals, registry, captors, false);
-    return this.collect(captors, registry);
+    // The graph of the build holds every registration: nothing more is looked up.
+    return this.collect(captors, registry, new Map());
   }
 
   private viewsOf(config: ConfigGraph, fromParent: boolean): View[] {
@@ -255,28 +288,36 @@ export class DisposableTransientCaptureValidator implements IValidator {
     this.addViews(views, registry, [], true);
   }
 
-  private collect(captors: readonly View[], registry: Map<TokenId, View[]>): LocatedError[] {
+  private collect(captors: readonly View[], registry: Map<TokenId, View[]>, nested: ReadonlyMap<TokenId, View[]>): LocatedError[] {
     const errors: LocatedError[] = [];
     const reported = new Set<string>();
     this.armParent(captors, registry);
     for (const captor of captors) {
       if (!isCaptor(captor)) continue;
       const seen = new Set<TokenId>([captor.tokenId]);
-      const walk: CaptureWalk = { captor, registry, errors, reported };
-      for (const edge of captor.edges) this.descend(walk, edge.tokenId, [captor.name], seen);
+      const walk: CaptureWalk = { captor, registry, nested, errors, reported };
+      for (const edge of captor.edges) this.descend(walk, edge, [captor.name], seen);
     }
     return errors;
   }
 
-  private descend(walk: CaptureWalk, tokenId: TokenId, names: string[], seen: Set<TokenId>): void {
-    const { captor, registry, errors, reported } = walk;
+  /** The registrations an edge reaches. `inNested`: the walk is already past a required take of a nested token. */
+  private targetsOf(walk: CaptureWalk, { tokenId, optional }: Edge, inNested: boolean): { targets: View[]; inNested: boolean } {
+    const { registry, nested } = walk;
     let targets = registry.get(tokenId);
     if ((!targets || targets.length === 0) && this.parentTokens?.has(tokenId)) {
       this.pullAncestors(registry);
       targets = registry.get(tokenId);
     }
-    if (!targets || targets.length === 0) return;
-    for (const target of targets) {
+    if (targets && targets.length > 0) return { targets, inNested };
+    if (optional && !inNested) return { targets: [], inNested };
+    return { targets: nested.get(tokenId) ?? [], inNested: true };
+  }
+
+  private descend(walk: CaptureWalk, edge: Edge, names: string[], seen: Set<TokenId>, inNested = false): void {
+    const { captor, errors, reported } = walk;
+    const reached = this.targetsOf(walk, edge, inNested);
+    for (const target of reached.targets) {
       if (seen.has(target.tokenId)) continue;
       if (target.lifecycle === 'singleton' && !target.isAlias) continue;
       const chain = [...names, target.name];
@@ -287,7 +328,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
       const next = new Set(seen);
       next.add(target.tokenId);
       for (const child of target.edges) {
-        this.descend(walk, child.tokenId, chain, next);
+        this.descend(walk, child, chain, next, reached.inNested);
       }
     }
   }
