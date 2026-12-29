@@ -126,9 +126,18 @@ describe('the devtools of a live dev server', () => {
     const page = await follow(origin);
     expect(names(await page.next())).toEqual(['first', 'kept']);
 
-    write('../shared/added.ts', container('added', 'Three'));
-
-    expect(names(await page.next())).toEqual(['added', 'first', 'kept']);
+    // The first save may be read by the follow-up of the connection: only the watcher can report the second.
+    write('../shared/kept.ts', container('renamed', 'Two'));
+    expect(names(await page.next())).toEqual(['first', 'renamed']);
+    let sent: Sent | undefined;
+    const received = page.next().then((state) => {
+      sent = state;
+    }, () => {});
+    await vi.waitFor(() => {
+      if (sent === undefined) write('../shared/kept.ts', container('again', 'Two'));
+      expect(names(sent)).toEqual(['again', 'first']);
+    }, { timeout: 10_000, interval: 500 });
+    await received;
     await page.leave();
     await vi.waitFor(() => expect(vite.watcher.listenerCount('change')).toBe(idle), { timeout: 10_000 });
   }, 30_000);
@@ -141,7 +150,12 @@ describe('the devtools of a live dev server', () => {
 
     await vite.close();
 
-    while ((await page.next()) !== undefined);
+    let ended = false;
+    void (async () => {
+      while ((await page.next()) !== undefined);
+      ended = true;
+    })().catch(() => {});
+    await vi.waitFor(() => expect(ended).toBe(true), { timeout: 10_000 });
     expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
   }, 30_000);
 

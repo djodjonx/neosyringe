@@ -402,6 +402,10 @@ describe('the graph page of the Vite dev server', () => {
     const page = await openPage(server);
     expect(page.boxes()).toEqual(['Service']);
 
+    // The connection reads once more after 250 ms. A save made after that is one only the watcher can report.
+    await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+
     at.write('../shared/service.ts', service('readonly dependency: Dependency'));
 
     await vi.waitFor(() => expect(page.boxes()).toEqual(['Dependency', 'Service']), WAIT);
