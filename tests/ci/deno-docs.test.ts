@@ -47,3 +47,13 @@ it('deno limit of a new release', () => {
   expect(limits()).toContain('For 24 hours after a release, the install gives the previous version: wait a day, or set `"minimumDependencyAge": "0"` in `deno.json` and run `deno install`.');
   expect(readFileSync(path.join(root, 'docs/guide/setup/deno.md'), 'utf8'), 'no exclude list').not.toContain('exclude');
 });
+
+it('doctor table, Deno without node_modules', () => {
+  const doctor = sectionOf('docs/api/cli.md', '## `neosyringe-check doctor`').split('\n');
+  const missing = ['typescript', 'neosyringe-packages'].flatMap((check) => {
+    const row = doctor.find((line) => line.startsWith(`| \`${check}\` |`)) ?? '';
+    return ['deno.json', 'node_modules', 'deno.lock'].filter((word) => !row.includes(word)).map((word) => `${check}: ${word}`);
+  });
+
+  expect(missing).toEqual([]);
+});

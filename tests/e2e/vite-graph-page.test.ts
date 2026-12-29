@@ -1,0 +1,595 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * #591: the graph page of the Vite dev server follows the source. A real dev server with the built plugin (needs
+ * `pnpm build`), real files and its real watcher. The script of the page runs on a small document: no browser.
+ */
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const pluginRequire = createRequire(path.join(repo, 'packages/unplugin/package.json'));
+const SLOW = 90_000;
+const WAIT = { timeout: 30_000, interval: 50 };
+const EVENTS = ['add', 'change', 'unlink'] as const;
+
+interface Watcher {
+  listenerCount: (event: string) => number;
+  once: (event: 'change', listener: () => void) => void;
+}
+
+interface ViteServer {
+  middlewares: (req: http.IncomingMessage, res: http.ServerResponse) => void;
+  watcher: Watcher;
+  transformRequest: (url: string) => Promise<unknown>;
+  close: () => Promise<void>;
+}
+
+const closers: (() => Promise<void> | void)[] = [];
+
+afterEach(async () => {
+  for (const close of closers.splice(0).reverse()) await close();
+});
+
+// ---------------------------------------------------------------------------
+// The project
+// ---------------------------------------------------------------------------
+
+const IMPORT = "import { defineBuilderConfig } from '@djodjonx/neosyringe';\n";
+
+/** A container `name` that registers the class `service`. */
+const container = (name: string, service: string): string =>
+  `${IMPORT}export class ${service} {}\nexport const ${name} = defineBuilderConfig({ injections: [{ token: ${service} }] });\n`;
+
+/** A container whose service takes a class nobody registers. */
+const REFUSED = `${IMPORT}export class Absent {}
+export class Needs { constructor(readonly absent: Absent) {} }
+export const refused = defineBuilderConfig({ injections: [{ token: Needs }] });
+`;
+
+/** A call no variable holds: the analysis builds no graph for it. */
+const NO_GRAPH = `${IMPORT}export class Held {}
+export function build() { return defineBuilderConfig({ injections: [{ token: Held }] }); }
+`;
+
+const tsconfig = (include: readonly string[]): string => JSON.stringify({
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'bundler',
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    types: [],
+    lib: ['ES2022'],
+    paths: { '@djodjonx/neosyringe': [path.join(repo, 'packages/neosyringe/src/index.ts')] },
+  },
+  include,
+});
+
+interface Project {
+  /** The folder above the Vite root: what is outside the root lives here. */
+  readonly base: string;
+  readonly root: string;
+  /** Writes a file, its name relative to the Vite root. */
+  readonly write: (name: string, text: string) => void;
+  readonly remove: (name: string) => void;
+}
+
+function project(files: Readonly<Record<string, string>>, include: readonly string[] = ['*.ts']): Project {
+  const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'neo-graph-page-')));
+  const root = path.join(base, 'app');
+  mkdirSync(root);
+  closers.push(() => rmSync(base, { recursive: true, force: true }));
+  const write = (name: string, text: string): void => {
+    const file = path.join(root, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+  for (const [name, text] of Object.entries({ 'tsconfig.json': tsconfig(include), ...files })) write(name, text);
+  return { base, root, write, remove: (name) => rmSync(path.join(root, name)) };
+}
+
+// ---------------------------------------------------------------------------
+// The dev server
+// ---------------------------------------------------------------------------
+
+interface Server {
+  readonly origin: string;
+  readonly vite: ViteServer;
+  /** The answers of the stream of events that are still open. */
+  readonly streams: () => number;
+  /** Listeners of the watcher, over the three file events. */
+  readonly listeners: () => number;
+  readonly state: () => { analysesBuilt?: number; openSessions?: number };
+  /** Closes the dev server only: the HTTP server is the application's. */
+  readonly closeVite: () => Promise<void>;
+}
+
+/** A dev server in middleware mode behind an HTTP server of the test: Vite then owns no socket. */
+async function serve(at: Project): Promise<Server> {
+  assertBuilt();
+  const vite = pluginRequire('vite') as { createServer: (config: object) => Promise<ViteServer> };
+  const { neoSyringePlugin } = pluginRequire('./dist/index.cjs') as { neoSyringePlugin: { vite: (options: object) => object } };
+  const plugin = neoSyringePlugin.vite({ devtools: true });
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  let server: ViteServer;
+  try {
+    server = await vite.createServer({
+      configFile: false,
+      root: at.root,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, ws: false },
+      optimizeDeps: { noDiscovery: true },
+      plugins: [plugin],
+    });
+  } finally {
+    log.mockRestore();
+  }
+  let open = 0;
+  const host = http.createServer((req, res) => {
+    if (req.url === '/__neosyringe/events') {
+      open += 1;
+      res.once('close', () => {
+        open -= 1;
+      });
+    }
+    server.middlewares(req, res);
+  });
+  await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', () => resolve()));
+  const address = host.address();
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  let closed = false;
+  const closeVite = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await server.close();
+  };
+  closers.push(async () => {
+    await closeVite();
+    host.closeAllConnections();
+    await new Promise<void>((resolve) => host.close(() => resolve()));
+  });
+  // No test writes before the watcher reports.
+  await reported({ vite: server }, () => at.write('probe.txt', String(Date.now())));
+  const key = Object.getOwnPropertySymbols(plugin).find((symbol) => symbol.description === 'neoSyringe.sessionState');
+  if (key === undefined) throw new Error('missing session state key');
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    vite: server,
+    streams: () => open,
+    listeners: () => EVENTS.reduce((sum, event) => sum + server.watcher.listenerCount(event), 0),
+    state: () => Reflect.get(plugin, key) as { analysesBuilt?: number; openSessions?: number },
+    closeVite,
+  };
+}
+
+function assertBuilt(): void {
+  if (!existsSync(path.join(repo, 'packages/unplugin/dist/index.cjs'))) throw new Error('run pnpm build');
+}
+
+/** Waits for the watcher of the dev server to report a change. `edit` is done again until it does: a new watcher reads its folders first. */
+async function reported(server: Pick<Server, 'vite'>, edit: () => void): Promise<void> {
+  let seen = false;
+  server.vite.watcher.once('change', () => {
+    seen = true;
+  });
+  edit();
+  await vi.waitFor(() => {
+    if (seen) return;
+    edit();
+    throw new Error('the watcher reports no change yet');
+  }, { timeout: WAIT.timeout, interval: 250 });
+}
+
+interface Diagnostic {
+  code?: string;
+  severity: string;
+  message: string;
+  file: string;
+  line: number;
+}
+
+interface Graph {
+  exportedVariableName?: string;
+  sourceFileName?: string;
+  nodes: unknown[];
+  diagnostics?: Diagnostic[];
+}
+
+async function data(server: Server): Promise<{ status: number; text: string; graphs: Graph[] }> {
+  const answer = await fetch(`${server.origin}/__neosyringe/data.json`);
+  const text = await answer.text();
+  return { status: answer.status, text, graphs: JSON.parse(text) as Graph[] };
+}
+
+/** The containers `data.json` draws, and every diagnostic it holds. */
+function told(graphs: readonly Graph[]): { containers: string[]; errors: Diagnostic[] } {
+  return {
+    containers: graphs.filter((graph) => graph.nodes.length > 0).map((graph) => graph.exportedVariableName ?? '').sort(),
+    errors: graphs.flatMap((graph) => graph.diagnostics ?? []).filter((diagnostic) => diagnostic.severity === 'error'),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------
+
+interface Element {
+  innerHTML: string;
+  textContent: string;
+  classList: { add: () => void; remove: () => void };
+}
+
+interface Drawn {
+  data: { id: string; label?: string; isGroup?: boolean; source?: string; target?: string };
+}
+
+interface Page {
+  readonly html: string;
+  /** The URLs the script of the page opened a stream on. */
+  readonly streamed: string[];
+  readonly tabs: () => string[];
+  /** The container whose graph is shown. */
+  readonly selected: () => string | undefined;
+  /** The labels of the boxes of the shown graph. */
+  readonly boxes: () => string[];
+  /** The text of the error panel, with no tag. */
+  readonly errors: () => string;
+  readonly text: (selector: string) => string;
+  readonly select: (tab: number) => void;
+  readonly close: () => void;
+}
+
+const unescaped = (html: string): string =>
+  html.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
+/** Opens the page as a browser does: its HTML, then its scripts, the graph library excepted. */
+async function openPage(server: Server, url = '/__neosyringe/'): Promise<Page> {
+  const html = await (await fetch(`${server.origin}${url}`)).text();
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].map((match) => ({ attributes: match[1] ?? '', body: match[2] ?? '' }));
+  const elements = new Map<string, Element>();
+  const element = (name: string): Element => {
+    const known = elements.get(name) ?? { innerHTML: '', textContent: '', classList: { add() {}, remove() {} } };
+    elements.set(name, known);
+    return known;
+  };
+  for (const script of scripts) {
+    const id = /\bid="([^"]+)"/.exec(script.attributes)?.[1];
+    if (id !== undefined) element(id).textContent = script.body;
+  }
+  const byId = (id: string): Element | null =>
+    html.includes(`id="${id}"`) || [...elements.values()].some((known) => known.innerHTML.includes(`id="${id}"`)) ? element(id) : null;
+  let clicked: ((event: unknown) => void) | undefined;
+  let drawn: Drawn[] = [];
+  const streamed: string[] = [];
+  const aborts: AbortController[] = [];
+
+  class Events {
+    onmessage: ((event: { data: string }) => void) | null = null;
+
+    constructor(target: string) {
+      streamed.push(target);
+      const abort = new AbortController();
+      aborts.push(abort);
+      void this.read(new URL(target, `${server.origin}${url}`), abort.signal).catch(() => {});
+    }
+
+    private async read(target: URL, signal: AbortSignal): Promise<void> {
+      const answer = await fetch(target, { signal });
+      const decoder = new TextDecoder();
+      let pending = '';
+      for await (const chunk of answer.body ?? []) {
+        pending += decoder.decode(chunk as Uint8Array, { stream: true });
+        const events = pending.split('\n\n');
+        pending = events.pop() ?? '';
+        for (const event of events) {
+          if (event.startsWith('data: ')) this.onmessage?.({ data: event.slice('data: '.length) });
+        }
+      }
+    }
+  }
+
+  const graph = { destroy() {}, one() {}, on() {}, fit() {}, edges: () => ({ style() {}, length: 0 }), elements: () => ({ removeClass() {} }) };
+  const context = {
+    document: {
+      getElementById: byId,
+      querySelector: (selector: string) => element(selector),
+      addEventListener: (_type: string, listener: (event: unknown) => void) => {
+        clicked = listener;
+      },
+    },
+    window: { addEventListener() {} },
+    cytoscape: (options: { elements: Drawn[] }) => {
+      drawn = options.elements;
+      return graph;
+    },
+    location: { reload() {} },
+    EventSource: Events,
+  };
+  const code = scripts.slice(1).filter((script) => !script.attributes.includes('application/json')).map((script) => script.body);
+  runInNewContext(code.join('\n;\n'), context);
+  const close = (): void => {
+    for (const abort of aborts) abort.abort();
+  };
+  closers.push(close);
+  const shown = (name: string): string => elements.get(name)?.innerHTML ?? '';
+  return {
+    html,
+    streamed,
+    tabs: () => [...shown('tabs').matchAll(/data-tab="\d+">([^<]*)</g)].map((match) => match[1] ?? ''),
+    selected: () => /class="varname">([^<]*)</.exec(shown('graph-area'))?.[1],
+    boxes: () => drawn.filter((entry) => entry.data.source === undefined && !entry.data.isGroup).map((entry) => entry.data.label ?? '').sort(),
+    errors: () => unescaped(shown('live-errors')),
+    text: (selector) => elements.get(selector)?.textContent ?? '',
+    select: (tab) => clicked?.({ target: { closest: () => ({ dataset: { tab: String(tab) } }) } }),
+    close,
+  };
+}
+
+/** Waits until `page` shows exactly these tabs. */
+async function showsTabs(page: Page, names: readonly string[]): Promise<void> {
+  await vi.waitFor(() => expect(page.tabs().sort()).toEqual([...names].sort()), WAIT);
+}
+
+// ---------------------------------------------------------------------------
+// The tests
+// ---------------------------------------------------------------------------
+
+describe('the graph page of the Vite dev server', () => {
+  it('every container, tsconfig', async () => {
+    const at = project({ 'first.ts': container('first', 'One'), 'second.ts': container('second', 'Two') });
+    const server = await serve(at);
+
+    const page = await openPage(server);
+
+    expect(page.tabs().sort()).toEqual(['first', 'second']);
+    expect(told((await data(server)).graphs).containers).toEqual(['first', 'second']);
+  }, SLOW);
+
+  it('analyses only while asked', async () => {
+    const at = project({ 'first.ts': container('first', 'One') });
+    const server = await serve(at);
+    const analyses = (): number => server.state().analysesBuilt ?? 0;
+    await reported(server, () => at.write('first.ts', container('renamed', 'One')));
+    expect(analyses(), 'no request yet').toBe(0);
+
+    const page = await openPage(server);
+    expect(analyses(), 'the page asked').toBeGreaterThan(0);
+    await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
+    page.close();
+    await vi.waitFor(() => expect(server.streams()).toBe(0), WAIT);
+
+    const before = analyses();
+    await reported(server, () => at.write('first.ts', container('later', 'One')));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(analyses(), 'no page is open').toBe(before);
+    expect(told((await data(server)).graphs).containers).toEqual(['later']);
+  }, SLOW);
+
+  it('a save, selection kept', async () => {
+    const at = project({ 'b.ts': container('beta', 'Two'), 'c.ts': container('gamma', 'Three') });
+    const server = await serve(at);
+    const page = await openPage(server);
+    page.select(page.tabs().indexOf('gamma'));
+    expect(page.selected()).toBe('gamma');
+
+    at.write('a.ts', container('alpha', 'One'));
+
+    await showsTabs(page, ['alpha', 'beta', 'gamma']);
+    expect(page.selected()).toBe('gamma');
+    expect(page.text('.topbar-meta')).toBe('1 package · 3 containers');
+
+    at.write('c.ts', container('delta', 'Three'));
+
+    await showsTabs(page, ['alpha', 'beta', 'delta']);
+    expect(page.selected(), 'the selected one is gone').toBe(page.tabs()[0]);
+  }, SLOW);
+
+  it('a dependency outside the root', async () => {
+    const service = (parameter: string): string => `export class Dependency {}\nexport class Service { constructor(${parameter}) {} }\n`;
+    const at = project({
+      '../shared/service.ts': service(''),
+      'app.ts': `${IMPORT}import { Service } from '../shared/service';\nexport const app = defineBuilderConfig({ injections: [{ token: Service }] });\n`,
+    });
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.boxes()).toEqual(['Service']);
+
+    at.write('../shared/service.ts', service('readonly dependency: Dependency'));
+
+    await vi.waitFor(() => expect(page.boxes()).toEqual(['Dependency', 'Service']), WAIT);
+  }, SLOW);
+
+  it('added and deleted files', async () => {
+    const at = project({ 'first.ts': container('first', 'One'), '../shared/kept.ts': container('kept', 'Kept') }, ['*.ts', '../shared/*.ts']);
+    const server = await serve(at);
+    const page = await openPage(server);
+    expect(page.tabs().sort()).toEqual(['first', 'kept']);
+
+    at.write('inside.ts', container('inside', 'Two'));
+    await showsTabs(page, ['first', 'inside', 'kept']);
+    at.write('../shared/outside.ts', container('outside', 'Three'));
+    await showsTabs(page, ['first', 'inside', 'kept', 'outside']);
+    at.remove('../shared/outside.ts');
+    await showsTabs(page, ['first', 'inside', 'kept']);
+    at.remove('inside.ts');
+    await showsTabs(page, ['first', 'kept']);
+  }, SLOW);
+
+  it('a refused container', async () => {
+    const at = project({ 'good.ts': container('good', 'One'), 'bad.ts': REFUSED });
+    const server = await serve(at);
+    const terminal = await server.vite.transformRequest('/bad.ts').then(() => '', (error: unknown) => String(error));
+    const [, line, code] = /bad\.ts:(\d+):\d+ error (NEO_\w+)/.exec(terminal) ?? [];
+    expect(code, terminal).toBeDefined();
+
+    const page = await openPage(server);
+
+    expect(page.tabs().sort()).toEqual(['good', 'refused']);
+    const [error] = told((await data(server)).graphs).errors;
+    expect({ code: error?.code, file: error?.file, line: error?.line }).toEqual({ code, file: 'bad.ts', line: Number(line) });
+    expect(page.errors()).toContain(`bad.ts:${line}`);
+    expect(page.errors()).toContain(code);
+    expect(page.errors()).toContain(error?.message);
+
+    at.write('bad.ts', container('refused', 'Needs'));
+
+    await vi.waitFor(() => expect(page.errors().trim()).toBe(''), WAIT);
+    expect(page.tabs().sort()).toEqual(['good', 'refused']);
+  }, SLOW);
+
+  it('a refusal with no graph', async () => {
+    const at = project({ 'good.ts': container('good', 'One'), 'bad.ts': NO_GRAPH });
+    const server = await serve(at);
+
+    const page = await openPage(server);
+
+    expect(page.tabs()).toEqual(['good']);
+    expect(page.errors()).toContain('bad.ts:3');
+    expect(page.errors()).toContain('must be assigned to a variable');
+    const answer = await data(server);
+    const entry = answer.graphs.find((graph) => graph.nodes.length === 0);
+    expect(entry?.diagnostics?.map(({ code, file, line }) => ({ code, file, line }))).toEqual([{ code: 'NEO_CONFIG_UNSUPPORTED', file: 'bad.ts', line: 3 }]);
+
+    at.write('bad.ts', container('fixed', 'Held'));
+
+    await showsTabs(page, ['fixed', 'good']);
+    expect(page.errors().trim()).toBe('');
+  }, SLOW);
+
+  it('an unreadable project', async () => {
+    const at = project({ 'tsconfig.json': '{ "compilerOptions": ', 'good.ts': container('good', 'One') });
+    const server = await serve(at);
+    const messages = async (): Promise<{ status: number; messages: string }> => {
+      const answer = await data(server);
+      return { status: answer.status, messages: told(answer.graphs).errors.map((error) => error.message).join('\n') };
+    };
+
+    const page = await openPage(server);
+
+    const unreadable = await messages();
+    expect(unreadable.status).toBe(200);
+    expect(unreadable.messages).toContain('tsconfig.json');
+    expect(unreadable.messages).not.toContain(at.root);
+    expect(page.errors()).toContain('tsconfig.json');
+
+    at.write('tsconfig.json', tsconfig(['*.ts']));
+    await showsTabs(page, ['good']);
+    expect(page.errors().trim()).toBe('');
+
+    at.write('tsconfig.json', tsconfig(['nothing/*.ts']));
+    await vi.waitFor(() => expect(page.errors()).toContain('includes no file'), WAIT);
+    expect(page.tabs()).toEqual([]);
+
+    at.remove('tsconfig.json');
+    const missing = await messages();
+    expect(missing.status).toBe(200);
+    expect(missing.messages).toContain('Could not find tsconfig.json');
+  }, SLOW);
+
+  it('page and data.json agree', async () => {
+    const at = project({ 'good.ts': container('good', 'One'), '../shared/other.ts': container('other', 'Two') }, ['*.ts', '../shared/*.ts']);
+    const server = await serve(at);
+    const page = await openPage(server);
+
+    at.write('../shared/bad.ts', REFUSED);
+    await showsTabs(page, ['good', 'other', 'refused']);
+
+    const answer = await data(server);
+    const { containers, errors } = told(answer.graphs);
+    expect(page.tabs().sort()).toEqual(containers);
+    expect(errors.map((error) => error.file)).toEqual(['../shared/bad.ts']);
+    for (const error of errors) {
+      expect(page.errors()).toContain(`${error.file}:${error.line}`);
+      expect(page.errors()).toContain(error.message);
+    }
+    const reloaded = await openPage(server);
+    expect(reloaded.tabs().sort()).toEqual(containers);
+    expect(reloaded.errors()).toBe(page.errors());
+    expect(answer.graphs.map((graph) => graph.sourceFileName).sort()).toEqual(['../shared/bad.ts', '../shared/other.ts', 'good.ts']);
+    for (const text of [answer.text, reloaded.html]) expect(text).not.toContain(at.base);
+  }, SLOW);
+
+  it('the live policy', async () => {
+    const at = project({ 'good.ts': container('good', 'One') });
+    const server = await serve(at);
+    const { buildStandaloneHtml } = pluginRequire('@djodjonx/neosyringe-ui') as { buildStandaloneHtml: (graphs: unknown[]) => string };
+    const policy = (html: string): string[] =>
+      (/http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1] ?? '')
+        .replace(/'nonce-[^']+'/, "'nonce'").split(';').map((directive) => directive.trim()).filter(Boolean).sort();
+
+    const page = await openPage(server, '/__neosyringe');
+
+    expect(policy(page.html)).toEqual([...policy(buildStandaloneHtml([])), "connect-src 'self'"].sort());
+    const nonce = /script-src 'nonce-([^']+)'/.exec(page.html)?.[1];
+    for (const tag of page.html.match(/<script\b[^>]*>/g) ?? []) expect(tag).toContain(`nonce="${nonce}"`);
+    expect(page.streamed).toEqual(['/__neosyringe/events']);
+  }, SLOW);
+
+  it('two pages', async () => {
+    const at = project({ 'first.ts': container('first', 'One') });
+    const server = await serve(at);
+    const one = await openPage(server);
+    const two = await openPage(server, '/__neosyringe');
+
+    at.write('second.ts', container('second', 'Two'));
+
+    await showsTabs(one, ['first', 'second']);
+    await showsTabs(two, ['first', 'second']);
+  }, SLOW);
+
+  it('closing leaves nothing open', async () => {
+    const at = project({ 'first.ts': container('first', 'One') });
+    const server = await serve(at);
+    const idle = server.listeners();
+    const one = await openPage(server);
+    const two = await openPage(server);
+    await vi.waitFor(() => expect(server.streams()).toBe(2), WAIT);
+    expect(server.listeners(), 'the open pages listen').toBeGreaterThan(idle);
+
+    one.close();
+    two.close();
+
+    await vi.waitFor(() => expect({ streams: server.streams(), listeners: server.listeners() }).toEqual({ streams: 0, listeners: idle }), WAIT);
+
+    await openPage(server);
+    await vi.waitFor(() => expect(server.streams()).toBe(1), WAIT);
+    // A save that waits for its read when the server closes.
+    await reported(server, () => at.write('first.ts', container('renamed', 'One')));
+    const before = server.state().analysesBuilt;
+
+    await server.closeVite();
+
+    await vi.waitFor(() => expect(server.streams()).toBe(0), WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(server.state().analysesBuilt, 'no timer is left').toBe(before);
+    expect(server.state().openSessions ?? 0).toBe(0);
+    const late = await fetch(`${server.origin}/__neosyringe/events`);
+    expect(late.status, 'a page that asks again is told to stop').toBe(204);
+  }, SLOW);
+
+  it('the docs match', () => {
+    const read = (file: string, heading: string): string => {
+      const text = readFileSync(path.join(repo, file), 'utf8');
+      const start = text.indexOf(heading);
+      expect(start, `${file}: ${heading}`).toBeGreaterThanOrEqual(0);
+      const end = text.indexOf('\n## ', start + heading.length);
+      return text.slice(start, end === -1 ? undefined : end);
+    };
+    const guide = read('docs/tools/graph.md', '## Vite dev server');
+    const option = read('docs/api/plugin-options.md', '## `devtools`');
+    const missing = [
+      ...['every container', 'deno.json', 'a file a container reads', 'add or delete', 'error', 'No page open', 'connects to its own origin only'].filter((words) => !guide.includes(words)),
+      ...['updates', 'errors'].filter((words) => !option.includes(words)),
+    ];
+
+    expect(missing).toEqual([]);
+  });
+});
