@@ -22,6 +22,8 @@ export interface DevtoolsServer {
   config: { root: string };
   middlewares: { use(middleware: Middleware): unknown };
   watcher?: Watcher;
+  /** Whether one watch holds a whole tree: the platform's answer when absent. A test sets it to run the other path. */
+  neoSyringeWatchesTrees?: boolean;
 }
 
 const FILE_EVENTS: readonly FileEvent[] = ['add', 'change', 'unlink'];
@@ -168,7 +170,7 @@ interface Watched {
  * The watcher of the root sees the root: the folders outside it are left. A folder that is not there yet is the nearest one
  * above it, where it appears.
  */
-function unwatched(root: string, folders: readonly SourceFolder[]): Watched {
+function unwatched(root: string, folders: readonly SourceFolder[], wholeTrees: boolean): Watched {
   const alone = new Set<string>();
   const trees: SourceFolder[] = [];
   for (const folder of folders) {
@@ -178,8 +180,8 @@ function unwatched(root: string, folders: readonly SourceFolder[]): Watched {
     alone.add(path);
     if (folder.deep && path === folder.path) trees.push(folder);
   }
-  if (!WATCHES_TREES) for (const tree of trees) foldersOf(root, tree, alone);
-  const whole = WATCHES_TREES ? trees : [];
+  if (!wholeTrees) for (const tree of trees) foldersOf(root, tree, alone);
+  const whole = wholeTrees ? trees : [];
   const covered = (path: string): boolean => whole.some((tree) => takes(tree, path));
   const wanted = new Map<string, boolean>();
   for (const path of alone) if (!covered(path)) wanted.set(path, whole.some((tree) => tree.path === path));
@@ -193,7 +195,7 @@ function unwatched(root: string, folders: readonly SourceFolder[]): Watched {
  * The folders outside the root. The watcher of Vite reads a folder with all it holds, one watch each, so it cannot take one
  * that holds the root.
  */
-function folderWatch(root: string, saved: (file: string) => void) {
+function folderWatch(root: string, saved: (file: string) => void, wholeTrees: boolean) {
   const open = new Map<string, { watcher: FSWatcher; inode: number; whole: boolean }>();
   let counts: Watched['counts'] = () => false;
   const drop = (folder: string): void => {
@@ -203,7 +205,7 @@ function folderWatch(root: string, saved: (file: string) => void) {
   return {
     /** Watches the folders of `folders` and no other. True when one was not watched yet. */
     follow(folders: readonly SourceFolder[]): boolean {
-      const wanted = unwatched(root, folders);
+      const wanted = unwatched(root, folders, wholeTrees);
       counts = wanted.counts;
       for (const folder of open.keys()) if (!wanted.folders.has(folder)) drop(folder);
       let opened = false;
@@ -238,7 +240,7 @@ function folderWatch(root: string, saved: (file: string) => void) {
  * The stream the open pages follow. The watcher is listened to while a page is open, and the project is read again after a
  * save: with no page open nothing is analysed and no timer runs.
  */
-function liveStream(read: () => ProjectReading, root: string, watcher: Watcher | undefined) {
+function liveStream(read: () => ProjectReading, { config: { root }, watcher, neoSyringeWatchesTrees = WATCHES_TREES }: DevtoolsServer) {
   const pages = new Set<ServerResponse>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sent = '';
@@ -262,7 +264,7 @@ function liveStream(read: () => ProjectReading, root: string, watcher: Watcher |
   const saved = (file: string): void => {
     if (SOURCE.test(file)) later(SETTLE_MS);
   };
-  const outside = folderWatch(root, () => later(SETTLE_MS));
+  const outside = folderWatch(root, () => later(SETTLE_MS), neoSyringeWatchesTrees);
   const idle = (): void => {
     clearTimeout(timer);
     outside.close();
@@ -301,7 +303,7 @@ function liveStream(read: () => ProjectReading, root: string, watcher: Watcher |
 export function openDevtools(host: PluginHost, server: DevtoolsServer): { close(): void } {
   const { root } = server.config;
   const read = () => readProject(host, root);
-  const live = liveStream(read, root, server.watcher);
+  const live = liveStream(read, server);
   server.middlewares.use(createDevtoolsMiddleware(() => read().graphs, root, (res) => live.connect(res)));
   return live;
 }
