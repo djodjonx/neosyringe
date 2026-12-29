@@ -211,6 +211,7 @@ interface Diagnostic {
   message: string;
   file: string;
   line: number;
+  column?: number;
 }
 
 interface Graph {
@@ -237,6 +238,32 @@ function told(graphs: readonly Graph[]): { containers: string[]; errors: Diagnos
 /** A message of the terminal with the files of the root named from it, as the page names them. */
 function fromRoot(message: string, root: string): string {
   return message.replace(/\\/g, '/').replaceAll(`${root.replace(/\\/g, '/')}/`, '');
+}
+
+/** What a transform throws: the errors of the analysis, or the place of the container it cannot read. */
+interface Thrown {
+  name?: string;
+  analysisErrors?: { code: string; origin: { file: string }; line: number; character: number }[];
+  fileName?: string;
+  line?: number;
+  character?: number;
+}
+
+/** The place of every error the terminal says of `files`, once each: `code file:line:column`. */
+async function terminalPlaces(server: Server, at: Project, files: readonly string[]): Promise<string[]> {
+  const said = new Set<string>();
+  const place = (code: string, file: string, line: number, character: number): string =>
+    `${code} ${path.relative(at.root, path.resolve(at.root, file)).replace(/\\/g, '/')}:${line + 1}:${character + 1}`;
+  for (const name of files) {
+    const thrown = await server.vite.transformRequest(`/${name}`).then(() => undefined, (error: unknown) => error as Thrown);
+    if (thrown === undefined) continue;
+    for (const error of thrown.analysisErrors ?? []) said.add(place(error.code, error.origin.file, error.line, error.character));
+    if (thrown.analysisErrors !== undefined) continue;
+    // A container shape the build cannot read throws with its place and no code: the check names it `NEO_CONFIG_UNSUPPORTED`.
+    const code = thrown.name === 'UnsupportedContainerShapeError' ? 'NEO_CONFIG_UNSUPPORTED' : String(thrown);
+    said.add(place(code, thrown.fileName ?? name, thrown.line ?? 0, thrown.character ?? 0));
+  }
+  return [...said].sort();
 }
 
 // ---------------------------------------------------------------------------
@@ -691,6 +718,44 @@ describe('the graph page of the Vite dev server', () => {
     for (const error of errors) expect(terminal.get(error.file)).toContain(error.message);
     expect(page.errors()).not.toContain('NEO_MISSING_PROVIDER');
     expect(page.tabs()).toEqual(['other']);
+  }, SLOW);
+
+  /** A file of a container that cannot be read, with a readable one, one that misses a dependency, and a partial. */
+  const UNREADABLE = "import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';\n"
+    + 'export class K {}\nexport interface T { a: string }\nexport class P {}\nexport class Needy { constructor(readonly k: K) {} }\n'
+    + 'export const root = defineBuilderConfig({ injections: [{ token: P }] });\n'
+    + 'export const short = defineBuilderConfig({ injections: [{ token: Needy }] });\n'
+    + 'export const part = definePartialConfig({ injections: [{ token: K }] });\n'
+    + 'export function build() { return defineBuilderConfig({ injections: [] }); }\n';
+  const own = (link: string): string => `export class Own {}\nexport const own = defineBuilderConfig({ ${link}, injections: [{ token: Own }] });\n`;
+  const OF_ITS_OWN = ['NEO_CONFIG_UNSUPPORTED bad.ts', 'NEO_MISSING_PROVIDER resolve.ts', 'NEO_TOKEN_UNSUPPORTED token.ts'];
+  const OF_THE_OTHER = ['NEO_CONFIG_UNSUPPORTED bad.ts'];
+
+  it.each([
+    ['imports a class', "import { K } from './bad';\nexport const held = K;\n", OF_ITS_OWN],
+    ['imports a type', "import type { T } from './bad';\nexport const held: T = { a: '' };\n", OF_ITS_OWN],
+    ['useContainer', `import { root } from './bad';\n${own('useContainer: root')}`, OF_THE_OTHER],
+    ['extends', `import { part } from './bad';\n${own('extends: [part]')}`, OF_THE_OTHER],
+    ['a grandchild', `import { child } from './mid';\n${own('useContainer: child')}`, OF_THE_OTHER],
+  ])('a file that depends on an unreadable one has the errors of the terminal: %s', async (_, depends, expected) => {
+    const marked = "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\n";
+    const files = {
+      'bad.ts': UNREADABLE,
+      'good.ts': container('good', 'One'),
+      'mid.ts': `${IMPORT}import { root } from './bad';\nexport class Mid {}\nexport const child = defineBuilderConfig({ useContainer: root, injections: [{ token: Mid }] });\n`,
+      'resolve.ts': `${marked}import { good } from './good';\n${depends}export class Absent {}\nexport const absent = good.resolve(Absent);\n`,
+      'token.ts': `${marked}${depends}export const token = useInterface<{ a: string }>();\n`,
+    };
+    const at = project(files);
+    const server = await serve(at);
+    const terminal = await terminalPlaces(server, at, Object.keys(files));
+    expect(terminal.map((place) => place.slice(0, place.indexOf(':')))).toEqual(expected);
+
+    await openPage(server);
+
+    const { containers, errors } = told((await data(server)).graphs);
+    expect(errors.map(({ code, file, line, column }) => `${code} ${file}:${line}:${column}`).sort()).toEqual(terminal);
+    expect(containers).toEqual(['good']);
   }, SLOW);
 
   describe.each(PATHS)('outside the root, %s', (_, whole) => {
