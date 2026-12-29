@@ -28,6 +28,9 @@ Two shapes of one project: `modules` services, one container that registers them
 - `token-calls`: each consumer calls `container.resolve(useInterface<I>())`.
 - `no-token-calls`: no consumer writes a token call.
 
+The published 0.9.0 is no base for `no-token-calls`: after an edit of a service it does not build the container again, so it does less
+work, and it serves the old container when the edit changes a constructor. The edit of the bench changes none, so a run does not fail.
+
 The copies take turns, run after run. Each run is a new process on a new project: a first load, then the edits, each followed by
 `ssrLoadModule` of the entry. The first load is not counted. A rebuild that serves the old value of the service fails the run.
 
