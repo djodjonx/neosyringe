@@ -266,6 +266,9 @@ export interface Shape { a: number }
 export interface P { n: number }
 `;
 const CALL_GONE_A = CALL_ABOVE_A.replace('return useInterface<P>();', 'return 0;'.padEnd('return useInterface<P>();'.length));
+/** `a.ts` before its first call: a comment in place of the import, so nothing moves when the call is added. */
+const NEVER_CALLED_A = CALL_GONE_A.replace("import { useInterface } from '@djodjonx/neosyringe';", (line) => '//'.padEnd(line.length));
+const EDITED_B = `${HELD_B}export const edited = 1;\n`;
 /** A rewritten file with one type error. */
 const HELD_CONTAINER = `import { defineBuilderConfig } from '@djodjonx/neosyringe';
 export class Db {}
@@ -297,8 +300,8 @@ function expectHeld(report: string, label: string): void {
 }
 
 /** The reports of a `--watch`: each one is read once its `Watching for file changes` line is out. */
-function watch(dir: string): () => Promise<string> {
-  const child = spawn(process.execPath, [TSPC, '-p', '.', '--watch', '--pretty', 'false', '--preserveWatchOutput'], { cwd: dir });
+function watch(dir: string, pretty = 'false'): () => Promise<string> {
+  const child = spawn(process.execPath, [TSPC, '-p', '.', '--watch', '--pretty', pretty, '--preserveWatchOutput'], { cwd: dir });
   children.push(child);
   let output = '';
   let read = 0;
@@ -471,6 +474,55 @@ export const Anon = class { private x = 1; };
       shown('the build after');
       write(dir, 'a.ts', CALL_ABOVE_A);
       shown('the call back');
+    }
+  });
+
+  /** Each step writes its files and builds: the related place of the error of `b.ts` is the one of the source. */
+  function expectRelatedThrough(first: Record<string, string>, steps: [string, Record<string, string>][]): void {
+    for (const { label, options, args } of HELD_MODES) {
+      const dir = project(first, options);
+      for (const [step, files] of [['first build', {}], ...steps] as [string, Record<string, string>][]) {
+        for (const [name, text] of Object.entries(files)) write(dir, name, text);
+        expect(framed(dir, args), `${label}: ${step}`).toContain('src/a.ts:3:26');
+      }
+    }
+  }
+
+  it('a related place cached beside a NeoSyringe error', { timeout: 2 * MINUTE }, () => {
+    expectRelatedThrough({ 'a.ts': CALL_ABOVE_A, 'b.ts': HELD_B, 'c.ts': SOUND_C }, [
+      ['b.ts edited beside a NeoSyringe error', { 'b.ts': EDITED_B, 'c.ts': BROKEN_C }],
+      ['the NeoSyringe error fixed', { 'c.ts': SOUND_C }],
+    ]);
+  });
+
+  it('a related place cached without the call', { timeout: 2 * MINUTE }, () => {
+    expectRelatedThrough({ 'a.ts': CALL_ABOVE_A, 'b.ts': HELD_B }, [
+      ['the call removed, b.ts edited', { 'a.ts': CALL_GONE_A, 'b.ts': EDITED_B }],
+      ['the call back', { 'a.ts': CALL_ABOVE_A }],
+    ]);
+  });
+
+  it('a related place cached before the first call', { timeout: 2 * MINUTE }, () => {
+    // `c.ts` brings the declarations of the package into the program, so the first call brings no new file: `b.ts` stays unchecked.
+    const types = "import type {} from '@djodjonx/neosyringe';\n" + SOUND_C;
+    expectRelatedThrough({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B, 'c.ts': types }, [['the first call added', { 'a.ts': CALL_ABOVE_A }]]);
+  });
+
+  it('a related place under --watch, the call added and removed', { timeout: 2 * MINUTE }, async () => {
+    const dir = project({ 'a.ts': NEVER_CALLED_A, 'b.ts': HELD_B, 'c.ts': SOUND_C }, { incremental: true, declaration: true });
+    const next = watch(dir, 'true');
+    const shown = async (step: string): Promise<void> => expect((await next()).replace(/\x1b\[[0-9;]*m/g, ''), step).toContain('src/a.ts:3:26');
+    await shown('first report');
+    const steps: [string, string, string][] = [
+      ['the first call added', 'a.ts', CALL_ABOVE_A],
+      ['a NeoSyringe error', 'c.ts', BROKEN_C],
+      ['the call removed beside it', 'a.ts', CALL_GONE_A],
+      ['the NeoSyringe error fixed', 'c.ts', SOUND_C],
+      ['the call back', 'a.ts', CALL_ABOVE_A],
+    ];
+    for (const [step, name, text] of steps) {
+      write(dir, name, text);
+      await shown(step);
     }
   });
 
