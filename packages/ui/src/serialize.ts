@@ -91,6 +91,24 @@ function unresolvedDependencies(graph: DependencyGraph): string[] {
 }
 
 /**
+ * The label of each token written with type arguments, by id: the one its registration writes, else the one the first
+ * reader of it writes (a constructor, a factory or an alias).
+ */
+function typeLabels(graph: DependencyGraph): Record<string, string> | undefined {
+  const services = [...graph.nodes.values(), ...[...(graph.multiNodes?.values() ?? [])].flat()].map((node) => node.service);
+  const readings = services.flatMap((service) => [
+    ...(service.dependencyEdges ?? []),
+    ...(service.factoryDependencies ?? []),
+    ...(service.aliasTarget ? [service.aliasTarget] : []),
+  ]);
+  const labels = new Map<string, string>();
+  for (const { tokenId, typeLabel } of [...services, ...readings]) {
+    if (typeLabel !== undefined && !labels.has(tokenId)) labels.set(tokenId, typeLabel);
+  }
+  return labels.size > 0 ? Object.fromEntries(labels) : undefined;
+}
+
+/**
  * Serializes a graph. Its diagnostics are the config-level `graph.errors`.
  * One parameter on purpose: it is safe to pass as an `Array.map` callback.
  */
@@ -128,6 +146,7 @@ export function serializeGraphWithErrors(graph: DependencyGraph, errors: readonl
 
   const diagnosticErrors = errors;
   const lookup = containerLookupFor(graph);
+  const labels = typeLabels(graph);
 
   return {
     containerId: graph.containerId,
@@ -146,6 +165,7 @@ export function serializeGraphWithErrors(graph: DependencyGraph, errors: readonl
       })),
     } : {}),
     unresolvedDependencies: unresolvedDependencies(graph),
+    ...(labels !== undefined ? { typeLabels: labels } : {}),
     // Causes come from the recorded retention. Nothing is recomputed and no node text is copied.
     ...(graph.retention !== undefined ? { retention: retentionEntries(graph) } : {}),
     ...(diagnosticErrors !== undefined ? { diagnostics: diagnosticErrors.map((error) => toStableDiagnostic(error, lookup)) } : {}),

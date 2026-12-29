@@ -12,6 +12,7 @@ import { NeoTokenError, UNNAMED_TYPE, isUnnamedType } from '../errors/NeoTokenEr
 import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
 import { parameterKindOf } from './parameterKind';
+import { typeLabelOf } from './tokenLabel';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
 import type { TokenResolverService } from './TokenResolverService';
@@ -479,7 +480,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
   walk.onParameter?.(name, tokenType, declaration);
   try {
     const tokenId = tokens.getTypeId(tokenType);
-    edges.push({ tokenId, paramIndex: index, paramName: name, optional, multi: false, origin });
+    edges.push({ tokenId, paramIndex: index, paramName: name, optional, multi: false, origin, ...typeLabelOfSlot(reading, declaration, tokenType, origin) });
   } catch (error) {
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
       diagnostics.push({
@@ -508,6 +509,33 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
   }
 }
 
+/** The type written on a parameter. */
+function annotationOf(syntax: Syntax, declaration: ts.ParameterDeclaration | undefined): ts.TypeNode | undefined {
+  return declaration && child<ts.TypeNode>(syntax, declaration, 'type');
+}
+
+/**
+ * The `typeLabel` of the edge of a parameter: `Repo<O>` for an interface written with type arguments. An inherited
+ * annotation that is not the type of its slot (`Repo<T>` of the base) names no argument, so it gives none.
+ */
+function typeLabelOfSlot(
+  { syntax, semantics }: Reading,
+  declaration: ts.ParameterDeclaration | undefined,
+  type: TypeRef,
+  origin: DependencyEdge['origin'],
+): { typeLabel?: string } {
+  const annotation = annotationOf(syntax, declaration);
+  const typeLabel = typeLabelOf(syntax, annotation);
+  if (annotation === undefined || typeLabel === undefined) return {};
+  const read = stripUndefined(semantics, type);
+  // A union has an id of its own, which the name of one of its members would hide.
+  if (semantics.typeIs(read, 'union')) return {};
+  const symbol = semantics.symbolOfType(read);
+  if (symbol !== undefined && semantics.symbolIs(symbol, 'class')) return {};
+  if (origin === 'inherited' && stripUndefined(semantics, semantics.typeFromTypeNode(annotation)) !== read) return {};
+  return { typeLabel };
+}
+
 /** What a refused slot was read from: its parameter, or the `extends` clause that gives the type of a generic one. */
 function causeOfSlot(
   reading: Reading,
@@ -516,7 +544,7 @@ function causeOfSlot(
 ): ts.ExpressionWithTypeArguments | ts.ParameterDeclaration | undefined {
   const { syntax, semantics } = reading;
   if (heritage === undefined || declaration === undefined) return declaration;
-  const annotation = child<ts.TypeNode>(syntax, declaration, 'type');
+  const annotation = annotationOf(syntax, declaration);
   return annotation !== undefined && semantics.typeFromTypeNode(annotation) !== type ? heritage : declaration;
 }
 

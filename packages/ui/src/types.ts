@@ -24,6 +24,11 @@ export interface SerializableGraph {
    * dependency is listed too. Absent in a graph written before this field: whether a parent provides a token is unknown.
    */
   unresolvedDependencies?: string[];
+  /**
+   * What a box calls a token written with type arguments (`Repo<Order>`), by token id: its id says `Repo` for every
+   * argument. Held or not by this container. Absent when no token has any.
+   */
+  typeLabels?: Record<string, string>;
   /** Why each registration is kept, read from the analyzer. Absent when the graph recorded none. Causes and paths only: no size. */
   retention?: SerializableRetentionEntry[];
   /** The stable diagnostics of this container. Same `code` and `severity` as the CLI JSON and the LSP. */

@@ -6,6 +6,7 @@ import { NeoTokenError, readingAt } from '../errors/NeoTokenError';
 import type { TokenResolverService } from '../shared/TokenResolverService';
 import { containerKeyFor } from '../shared/registrationGraph';
 import { resolveNeoMarkerOf } from '../shared/markerProvenance';
+import { typeLabelOfToken } from '../shared/tokenLabel';
 import { child, children, parent as optionalParent } from '../shared/syntaxReads';
 import { isKind } from '../shared/nodeKinds';
 import { eachChild, expressionOf, isFunctionLiteral, plainAssignment } from './syntaxReaders';
@@ -138,16 +139,21 @@ export class FactoryContractReader {
         if (refused) return refused;
         const tokenId = readingAt(tokenExpr, () => this.tokenResolverService.resolveTokenId(tokenExpr));
         if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
-        deps.push({ tokenId, all: true, source: this.syntax.textOf(tokenExpr), containerId });
+        deps.push({ tokenId, all: true, source: this.syntax.textOf(tokenExpr), containerId, ...this.typeLabelOfEntry(tokenExpr) });
         continue;
       }
       const refused = this.typeOnly?.refusal(element, obj, sourceFile);
       if (refused) return refused;
       const tokenId = readingAt(element, () => this.tokenResolverService.resolveTokenId(element));
       if (!tokenId) return this.unsupportedDependencies(tokenText, obj, sourceFile);
-      deps.push({ tokenId, all: false, source: this.syntax.textOf(element), containerId });
+      deps.push({ tokenId, all: false, source: this.syntax.textOf(element), containerId, ...this.typeLabelOfEntry(element) });
     }
     return { __deps: true, deps };
+  }
+
+  private typeLabelOfEntry(token: ts.Expression): { typeLabel?: string } {
+    const typeLabel = typeLabelOfToken(this.syntax, this.tokenResolverService, token);
+    return typeLabel === undefined ? {} : { typeLabel };
   }
 
   private allTokenExpression(element: ts.ObjectLiteralExpression): ts.Expression | undefined {

@@ -1,5 +1,5 @@
 import { boxEdges, multiBoxes, registrationBoxes, type RegistrationBox } from './multiRegistrations';
-import { tokenName } from './tokenName';
+import { boxName } from './tokenName';
 import type { SerializableGraph } from './types';
 
 /** Replaces characters that are invalid in Mermaid node IDs. */
@@ -18,6 +18,13 @@ function multiIds(graph: SerializableGraph, tokens: string[]): Map<string, strin
     taken.add(sid);
     return [id, sid];
   }));
+}
+
+/** `<` and `>` of a type label are an HTML tag to Mermaid, `"` ends the text and `#` starts an entity code. */
+const MERMAID_CODES: Record<string, string> = { '<': '#lt;', '>': '#gt;', '"': '#quot;', '#': '#35;' };
+
+function escapeLabel(label: string): string {
+  return label.replace(/[<>"#]/g, (character) => MERMAID_CODES[character]!);
 }
 
 function nodeClass(node: RegistrationBox['registration']): string {
@@ -43,7 +50,7 @@ export function graphToMermaid(graph: SerializableGraph): string {
     '  classDef value fill:#9E9E9E,color:#fff,stroke:#616161',
   ];
 
-  const boxes = registrationBoxes(graph);
+  const boxes = registrationBoxes(graph, escapeLabel);
   // A dependency this container does not hold has no box of its own: Mermaid would print its id.
   const held = new Set(boxes.map((box) => box.registration.tokenId));
   const outside = new Set(boxes.flatMap((box) => box.registration.dependencies).filter((dep) => !held.has(dep)));
@@ -56,7 +63,7 @@ export function graphToMermaid(graph: SerializableGraph): string {
     lines.push(`  ${idOf(id)}["${text}"]:::${nodeClass(node)}`);
   }
 
-  for (const dep of outside) lines.push(`  ${sanitizeId(dep)}["${tokenName(dep)}"]`);
+  for (const dep of outside) lines.push(`  ${sanitizeId(dep)}["${boxName(graph, dep, escapeLabel)}"]`);
 
   for (const { source, target, optional } of boxEdges(boxes)) {
     lines.push(`  ${idOf(source)} ${optional ? '-.->' : '-->'} ${idOf(target)}`);

@@ -19,6 +19,8 @@ export interface AliasTarget {
   tokenId: TokenId;
   /** True when the target is `useInterface<T>()`: its runtime key is its id. */
   isInterfaceToken?: boolean;
+  /** As {@link ServiceDefinition.typeLabel}, read from the `useExisting` expression. */
+  typeLabel?: string;
 }
 
 /**
@@ -329,6 +331,8 @@ export interface FactoryDependency {
   all: boolean;
   source: string;
   containerId: string;
+  /** As {@link ServiceDefinition.typeLabel}, read from this entry. */
+  typeLabel?: string;
 }
 
 /** `strict` requires a dependencies list. `compatible` keeps a historical factory and marks it opaque. */
@@ -343,6 +347,8 @@ export interface DependencyEdge {
   optional: boolean;
   multi: boolean;
   origin: 'declared' | 'inherited';
+  /** As {@link ServiceDefinition.typeLabel}, read from the annotation of the parameter. */
+  typeLabel?: string;
 }
 
 /** A parent registration borrowed by a child container. `containerId` holds the parent containerKey. */
