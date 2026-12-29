@@ -234,6 +234,11 @@ function told(graphs: readonly Graph[]): { containers: string[]; errors: Diagnos
   };
 }
 
+/** A message of the terminal with the files of the root named from it, as the page names them. */
+function fromRoot(message: string, root: string): string {
+  return message.replace(/\\/g, '/').replaceAll(`${root.replace(/\\/g, '/')}/`, '');
+}
+
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
@@ -588,8 +593,28 @@ describe('the graph page of the Vite dev server', () => {
 
     const { errors } = told((await data(server)).graphs);
     expect(errors.map((error) => error.file)).toEqual(['other.mts']);
-    expect(terminal).toContain(errors[0]?.message);
+    expect(fromRoot(terminal, at.root)).toContain(errors[0]?.message);
     expect(page.errors()).toContain(errors[0]?.message);
+  }, SLOW);
+
+  it('a script of another package the terminal does not read', async () => {
+    const whole = JSON.parse(tsconfig(['*.ts'])) as { compilerOptions: object };
+    const at = project({
+      'vendor/lib/package.json': JSON.stringify({ name: 'linked-lib' }),
+      'vendor/lib/held.js': "import { defineBuilderConfig } from '@djodjonx/neosyringe';\nexport class Held {}\nexport const held = defineBuilderConfig({ injections: [{ token: Held }] });\n",
+      'tsconfig.json': JSON.stringify({ ...whole, compilerOptions: { ...whole.compilerOptions, allowJs: true } }),
+      'app.ts': `${IMPORT}import { held } from './vendor/lib/held.js';\nexport const app = defineBuilderConfig({ useContainer: held, injections: [] });\n`,
+    });
+    const server = await serve(at);
+    const terminal = await server.vite.transformRequest('/vendor/lib/held.js')
+      .then(() => '', (error: unknown) => String(error));
+    expect(terminal).toContain('It belongs to another package: compile the package with the transformer.');
+
+    await openPage(server);
+
+    const { errors } = told((await data(server)).graphs);
+    const refused = errors.filter((error) => error.file === 'vendor/lib/held.js');
+    expect(refused.map((error) => error.message)).toEqual(['[NeoSyringe] .js is not supported: vendor/lib/held.js. It belongs to another package: compile the package with the transformer.']);
   }, SLOW);
 
   it('a saved JavaScript dependency', async () => {
@@ -778,7 +803,12 @@ describe('the graph page of the Vite dev server', () => {
       await repaired();
 
       at.write('../base.json', '{ "compilerOptions": ');
-      await vi.waitFor(() => expect(page.errors()).toContain("'}' expected"), WAIT);
+      await vi.waitFor(() => expect(page.errors()).toContain('Expression expected.'), WAIT);
+      // The words for a configuration cut short differ between TypeScript versions: a server started on it says them.
+      const terminal = await (await serve(at)).vite.transformRequest('/good.ts').then(() => '', (error: unknown) => String(error));
+      const said = told((await data(server)).graphs).errors.map((error) => error.message.slice(error.message.indexOf('tsconfig.json: ') + 'tsconfig.json: '.length));
+      expect(said).toHaveLength(1);
+      expect(terminal).toContain(said[0]);
       at.write('../base.json', base);
       await repaired();
     }, SLOW);

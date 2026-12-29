@@ -213,7 +213,7 @@ describe('the devtools of a live dev server', () => {
 
       const first = await page.next();
 
-      expect(first?.errors.map((error) => error.message.split(':')[0]).sort()).toEqual(['NEO_TOKEN_UNSUPPORTED', '[NeoSyringe] .mts is not supported. Supported extensions']);
+      expect(first?.errors.map((error) => error.message.split(':')[0]).sort()).toEqual(['NEO_TOKEN_UNSUPPORTED', '[NeoSyringe] .mts is not supported']);
       const next = awaited(page);
       write('lib/new/added.ts', container('added', 'Three'));
       await vi.waitFor(() => expect(names(next())).toEqual(['added', 'first', 'other']), { timeout: 20_000 });
