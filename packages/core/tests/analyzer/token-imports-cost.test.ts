@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -71,13 +71,27 @@ function counted(view: ProgramView, readsImports: boolean, tally: Tally): Progra
   });
 }
 
+/** What a project has besides its sources, by path from the root: packages, and the folders `node_modules` links to. */
+interface Around {
+  readonly files?: Record<string, string>;
+  readonly links?: Record<string, string>;
+  /** A session keeps the declaration files in a store of its host, as the plugin gives one, unless this says none. */
+  readonly store?: boolean;
+}
+
 /** One project held open, and the transforms and the watcher events a dev server gives its session. */
-function dev(files: Record<string, string>, readsImports: boolean) {
-  const root = writeProject(Object.fromEntries(Object.entries(files).map(([name, text]) => [`src/${name}.ts`, text])));
+function dev(files: Record<string, string>, readsImports: boolean, { files: outside = {}, links = {}, store = true }: Around = {}) {
+  const sources = Object.entries(files).map(([name, text]) => [`src/${name}.ts`, text] as const);
+  const root = writeProject({ ...Object.fromEntries(sources), ...outside });
+  for (const [link, target] of Object.entries(links)) {
+    mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
+    symlinkSync(path.join(root, target), path.join(root, link), 'junction');
+  }
   const resolve = () => binding.resolveProject({ cwd: root });
-  const session = binding.openSession(resolve(), diskFiles, { declarations: new Map() });
+  const session = binding.openSession(resolve(), diskFiles, store ? { declarations: new Map() } : {});
   sessions.push(session);
-  const at = (name: string): string => `${root}/src/${name}.ts`;
+  /** A name is one of `src/`, a path with a folder is from the root. */
+  const at = (name: string): string => (name.includes('/') ? `${root}/${name}` : `${root}/src/${name}.ts`);
   const tally: Tally = new Map();
   return {
     tally,
@@ -122,9 +136,9 @@ function dev(files: Record<string, string>, readsImports: boolean) {
 type Dev = ReturnType<typeof dev>;
 
 /** What reading the imports adds to the calls of `after`, once `before` has run: the calls with it minus the calls without. */
-function added(files: Record<string, string>, before: (project: Dev) => void, after: (project: Dev) => void): Record<string, number> {
+function added(files: Record<string, string>, before: (project: Dev) => void, after: (project: Dev) => void, around: Around = {}): Record<string, number> {
   const [without, read] = [false, true].map((readsImports) => {
-    const project = dev(files, readsImports);
+    const project = dev(files, readsImports, around);
     before(project);
     project.tally.clear();
     after(project);
@@ -151,22 +165,29 @@ const PORT = 'export interface ILog { log(): void }\n';
 const appFrom = (specifier: string): string =>
   [USE, `import type { ILog } from '${specifier}';`, "import './side.js';", "import './other.js';", 'export const T = useInterface<ILog>();', ''].join('\n');
 
-/** After a healthy edit of an ordinary module, reading the imports asks nothing of the side file again. */
-function expectSideKept(files: Record<string, string>): void {
+/** After a healthy edit of `edited`, an ordinary module by default, reading the imports asks nothing of the side file again. */
+function expectSideKept(files: Record<string, string>, around: Around = {}, edited: readonly [string, string] = ['other', OTHER]): void {
   const calls = added(
     files,
     (project) => expect(project.transform('app')).toEqual([]),
     (project) => {
-      project.edit('other', `${OTHER}// edited\n`);
+      project.edit(edited[0], `${edited[1]}// edited\n`);
       expect(project.transform('app')).toEqual([]);
     },
+    around,
   );
   expect(over(calls, 'side', 'clock')).toEqual([]);
 }
 
 /** In one session: healthy, broken by `breaks`, then healthy again after `repairs`. */
-function expectBrokenThenRepaired(files: Record<string, string>, breaks: (project: Dev) => void, repairs: (project: Dev) => void, error: string): void {
-  const project = dev(files, true);
+function expectBrokenThenRepaired(
+  files: Record<string, string>,
+  breaks: (project: Dev) => void,
+  repairs: (project: Dev) => void,
+  error: string,
+  around: Around = {},
+): void {
+  const project = dev(files, true, around);
   expect(project.transform('app')).toEqual([]);
   project.edit('other', `${OTHER}// edited\n`);
   expect(project.transform('app')).toEqual([]);
@@ -234,6 +255,47 @@ describe('reading the imports of the token calls on a dev rebuild', () => {
       (project) => project.edit('port', 'export interface Gone {}\n'),
       (project) => project.edit('port', PORT),
       noName('./port.js'),
+    );
+  }, TIMEOUT);
+
+  it.each(['mts', 'cts'])('break and repair in a linked package of .%s source', (extension) => {
+    const entry = `libs/p/index.${extension}`;
+    const around: Around = {
+      files: {
+        'libs/p/package.json': JSON.stringify({ name: 'p', version: '1.0.0', type: 'module', exports: `./index.${extension}` }),
+        [entry]: PORT,
+      },
+      links: { 'node_modules/p': 'libs/p' },
+    };
+    const files = { app: appFrom('p'), other: OTHER, ...SIDE };
+
+    // The package is source of the workspace: its importers are known, so its edit keeps the other files.
+    expectSideKept(files, around, [entry, PORT]);
+    expectBrokenThenRepaired(
+      files,
+      (project) => project.edit(entry, 'export interface Gone {}\n'),
+      (project) => project.edit(entry, PORT),
+      noName('p'),
+      around,
+    );
+  }, TIMEOUT);
+
+  it('break and repair in an installed declaration file, with no declaration store', () => {
+    const entry = 'node_modules/q/index.d.ts';
+    const around: Around = {
+      files: {
+        'node_modules/q/package.json': JSON.stringify({ name: 'q', version: '1.0.0', type: 'module', types: 'index.d.ts' }),
+        [entry]: PORT,
+      },
+      store: false,
+    };
+
+    expectBrokenThenRepaired(
+      { app: appFrom('q'), other: OTHER, ...SIDE },
+      (project) => project.edit(entry, 'export interface Gone {}\n'),
+      (project) => project.edit(entry, PORT),
+      noName('q'),
+      around,
     );
   }, TIMEOUT);
 
