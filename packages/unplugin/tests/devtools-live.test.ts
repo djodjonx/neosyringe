@@ -108,6 +108,15 @@ async function follow(origin: string): Promise<{ next: () => Promise<Sent | unde
 
 const names = (sent: Sent | undefined): string[] => (sent?.projects[0]?.containers ?? []).map((one) => one.name).sort();
 
+/** What the page is sent next, once it is: a test asserts on it, so a page that is sent nothing fails an assertion. */
+function awaited(page: { next: () => Promise<Sent | undefined> }): () => Sent | undefined {
+  let sent: Sent | undefined;
+  void page.next().then((state) => {
+    sent = state;
+  }, () => {});
+  return () => sent;
+}
+
 /** A project of a `tsconfig.json` in `app`, the Vite root, that also takes the files of the folder `shared` beside it. */
 function twoFolders(): { root: string; write: (name: string, text: string) => string } {
   const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
@@ -158,6 +167,46 @@ describe('the devtools of a live dev server', () => {
     })().catch(() => {});
     await vi.waitFor(() => expect(ended).toBe(true), { timeout: 10_000 });
     expect((await fetch(`${origin}/__neosyringe/events`)).status).toBe(204);
+  }, 30_000);
+
+  it('a project above the root is read with what its transforms refuse, and followed', async () => {
+    const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+    const call = "import { useInterface } from '@djodjonx/neosyringe';\nexport const token = useInterface<{ a: string }>();\n";
+    const { root, write } = folder({
+      // Read as TypeScript reads it: comments, trailing commas, and a base named without its extension.
+      'tsconfig.json': '// the whole repository\n{ "extends": "./base", "include": ["**/*.ts", "**/*.mts", "gone/*.ts",], }',
+      'base.json': JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }),
+      'app/first.ts': container('first', 'One'),
+      'lib/call.ts': call,
+      'lib/other.mts': container('other', 'Two'),
+    });
+    const { origin } = await serve(`${root}/app`);
+    const page = await follow(origin);
+
+    const first = await page.next();
+
+    expect(first?.errors.map((error) => error.message.split(':')[0]).sort()).toEqual(['NEO_TOKEN_UNSUPPORTED', '[NeoSyringe] .mts is not supported. Supported extensions']);
+    const next = awaited(page);
+    write('lib/new/added.ts', container('added', 'Three'));
+    await vi.waitFor(() => expect(names(next())).toEqual(['added', 'first', 'other']), { timeout: 20_000 });
+    await page.leave();
+  }, 30_000);
+
+  it('a configuration without its base is followed until the base is there', async () => {
+    const paths = { '@djodjonx/neosyringe': [fileURLToPath(new URL('../../neosyringe/src/index.ts', import.meta.url))] };
+    const { root, write } = folder({
+      'app/tsconfig.json': JSON.stringify({ extends: '../base.json', include: ['*.ts'] }),
+      'app/first.ts': container('first', 'One'),
+    });
+    const { origin } = await serve(`${root}/app`);
+    const page = await follow(origin);
+    expect((await page.next())?.errors.map((error) => error.message)).toEqual([expect.stringContaining("'../base.json'")]);
+
+    const next = awaited(page);
+    write('base.json', JSON.stringify({ compilerOptions: { strict: true, types: [], paths } }));
+
+    await vi.waitFor(() => expect([names(next()), next()?.errors]).toEqual([['first'], []]), { timeout: 20_000 });
+    await page.leave();
   }, 30_000);
 
   it('a message names a path from the root only at a folder boundary', () => {
