@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.3](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.2...neosyringe-ui-v0.4.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **core:** a union and a generic alias take no label of another token ([#586](https://github.com/djodjonx/neosyringe/issues/586)) ([b0d8d36](https://github.com/djodjonx/neosyringe/commit/b0d8d3688cfcca9e9c8acfb90dea4a9ce1131c16))
+* **plugin:** the Vite graph page follows the source ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([ce57c6b](https://github.com/djodjonx/neosyringe/commit/ce57c6b6db7e005d43bb2a06384a505585f56bc5))
+* **ui:** draw each multi registration in the graph page and in Mermaid ([#586](https://github.com/djodjonx/neosyringe/issues/586)) ([cf08231](https://github.com/djodjonx/neosyringe/commit/cf08231bf534410241b66c0090bd449e8da7f503))
+* **ui:** two generic interfaces have two labels on the pages and in Mermaid ([#586](https://github.com/djodjonx/neosyringe/issues/586)) ([c3ef0ed](https://github.com/djodjonx/neosyringe/commit/c3ef0edbdf8318228a754dfe3e0e1b2fe4dfc5fa))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.4.0
+
 ## [0.4.2](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.1...neosyringe-ui-v0.4.2) (2026-12-28)
 
 

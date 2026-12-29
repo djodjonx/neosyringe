@@ -1,5 +1,58 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.11.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.10.0...neosyringe-plugin-v0.11.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579))
+* **core:** [MG-61] refuse resolveAll of a token registered without multi
+
+### Bug Fixes
+
+* **core:** [MG-61] refuse resolveAll of a token registered without multi ([2d7e690](https://github.com/djodjonx/neosyringe/commit/2d7e690143f4f0474fc9d479778d38333878c2be))
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter ([783f780](https://github.com/djodjonx/neosyringe/commit/783f780802e981a251220a154301baf7f517f56b))
+* **core:** a mixed multi error of the build says its fix ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([9fc2f02](https://github.com/djodjonx/neosyringe/commit/9fc2f02c1b39a62b4050a1bbc41df67e934a1eff))
+* **core:** a project file under a monorepo root is not of another package ([41573b7](https://github.com/djodjonx/neosyringe/commit/41573b707980e99e7cccd09c826930c44568197a))
+* **core:** a token call over a broken import is refused at the import ([#583](https://github.com/djodjonx/neosyringe/issues/583)) ([efd3b55](https://github.com/djodjonx/neosyringe/commit/efd3b5598b4dce32df882e41f9e19073d9e86398))
+* **core:** carry the marks of generated text beside the edits of a plan ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([2db43b7](https://github.com/djodjonx/neosyringe/commit/2db43b790ad99ebf5ecefab7e258defe7d399ccf))
+* **core:** fitting messages for built packages, and their token constants register ([9c793b5](https://github.com/djodjonx/neosyringe/commit/9c793b52cd017bd2aa11dc088cc33dea846768c2))
+* **core:** the fix of a useValue list read says to register a factory ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([42e0dda](https://github.com/djodjonx/neosyringe/commit/42e0dda3ae1fb6b5c5686d287c8f026059a3744d))
+* **errors:** six messages give the right fix, and the errors page says them ([#588](https://github.com/djodjonx/neosyringe/issues/588)) ([3233b6d](https://github.com/djodjonx/neosyringe/commit/3233b6de1a478247da3d6375bb9735cc7cb3aead))
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579)) ([a128c72](https://github.com/djodjonx/neosyringe/commit/a128c721ba4c0f2a94f93c37f51ed07114440792))
+* **plugin:** follow what is outside the root and show each refusal of the terminal ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([82e8ea1](https://github.com/djodjonx/neosyringe/commit/82e8ea100f2a871681f9b1da2e46f59a00169544))
+* **plugin:** give each plan of the graph page the graphs of its file alone ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([e1b08cf](https://github.com/djodjonx/neosyringe/commit/e1b08cf8e1621f45214bfebfd4318667541da3b5))
+* **plugin:** leave out what imports a container that cannot be read, not the container alone ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([8aa46f8](https://github.com/djodjonx/neosyringe/commit/8aa46f8eb79fd33dee8caadb166899ad09480d86))
+* **plugin:** name the folders outside the root in one spelling, for Windows ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([b4eb2d0](https://github.com/djodjonx/neosyringe/commit/b4eb2d09590bc83a608b0a1a99fb1351100cf2f5))
+* **plugin:** plan the files left out of the graphs, so the page keeps their errors ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([552fab4](https://github.com/djodjonx/neosyringe/commit/552fab468a0ff4f1c50a3e10df8351c31d16b54b))
+* **plugin:** plan the transforms of the devtools on the analysis already made ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([d267b43](https://github.com/djodjonx/neosyringe/commit/d267b439c644ae318a1ec0735f2b518e245f3869))
+* **plugin:** read the graph page from each transform's plan and a build's check ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([8d10785](https://github.com/djodjonx/neosyringe/commit/8d10785c2c3cfaec24cc2e6261eb952bda4cccd3))
+* **plugin:** read the other containers once when one of them cannot be read ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([0cb5019](https://github.com/djodjonx/neosyringe/commit/0cb501953de47d155d588f7eefc03bf919a4f9fd))
+* **plugin:** the Vite graph page follows the source ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([ce57c6b](https://github.com/djodjonx/neosyringe/commit/ce57c6b6db7e005d43bb2a06384a505585f56bc5))
+* **plugin:** watch a tree outside the root with one handle and leave out what is excluded ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([4d5ec23](https://github.com/djodjonx/neosyringe/commit/4d5ec2335251cc3f2e8629c7d9625111ecd07a8a))
+* **plugin:** watch below a program folder, and a linked folder under a tree ([#591](https://github.com/djodjonx/neosyringe/issues/591)) ([1bb58d8](https://github.com/djodjonx/neosyringe/commit/1bb58d864f3344f0d3a647c77a08bdefa0fd8db7))
+* **unplugin:** a build that rewrites no file keeps the related places of the cache ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([6fb35fb](https://github.com/djodjonx/neosyringe/commit/6fb35fb3e96be1c072ce5bd9a0b14e57dd76c8f6))
+* **unplugin:** a related place is cached on the source text in every program ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([ddc2b35](https://github.com/djodjonx/neosyringe/commit/ddc2b35696684c58466c1d7249f26d04fc5025a1))
+* **unplugin:** a type error of a rewritten file is given at its source ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([797f0bc](https://github.com/djodjonx/neosyringe/commit/797f0bcced6e2be7b3879f167e7e64448b58e050))
+* **unplugin:** leave a program that reaches no marker untouched ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([32db1b3](https://github.com/djodjonx/neosyringe/commit/32db1b302896e88e4cdf2db093ebeb08dd51f57d))
+* **unplugin:** no type error lost or left at an old place by the cache of a build ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([98712fc](https://github.com/djodjonx/neosyringe/commit/98712fc1f3281f441cd795b38c52994a9400d2a6))
+
+
+### Performance Improvements
+
+* **core:** a dev rebuild asks the token imports of what an edit reaches, not of every module ([#597](https://github.com/djodjonx/neosyringe/issues/597)) ([50c82e1](https://github.com/djodjonx/neosyringe/commit/50c82e10e8a9b8a3d40a5ac685c67582bb773493))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.4.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.3
+  * peerDependencies
+    * @djodjonx/neosyringe bumped to 0.8.0
+
 ## [0.10.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.9.0...neosyringe-plugin-v0.10.0) (2026-12-28)
 
 

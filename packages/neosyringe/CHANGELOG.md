@@ -1,5 +1,17 @@
 # @djodjonx/neosyringe
 
+## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.7.0...neosyringe-v0.8.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-61] refuse resolveAll of a token registered without multi
+
+### Bug Fixes
+
+* **core:** [MG-61] refuse resolveAll of a token registered without multi ([2d7e690](https://github.com/djodjonx/neosyringe/commit/2d7e690143f4f0474fc9d479778d38333878c2be))
+* **core:** the fix of a useValue list read says to register a factory ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([42e0dda](https://github.com/djodjonx/neosyringe/commit/42e0dda3ae1fb6b5c5686d287c8f026059a3744d))
+
 ## [0.7.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.6.0...neosyringe-v0.7.0) (2026-12-28)
 
 

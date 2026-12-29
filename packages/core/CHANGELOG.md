@@ -1,5 +1,56 @@
 # @djodjonx/neosyringe-core
 
+## [4.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.3.0...neosyringe-core-v4.4.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-66] read the partials of a container at every depth (#629, #628)
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579))
+* **core:** [MG-63] resolve through the factory context, list the token in dependencies and, when another container registers it, make that container the parent with useContainer.
+* **core:** [MG-62] import the class as a value, and export it as a value when a module gives it as a type only.
+* **core:** [MG-61] refuse resolveAll of a token registered without multi
+
+### Bug Fixes
+
+* **cli:** ask the deno of the PATH and read deno.lock in doctor ([#594](https://github.com/djodjonx/neosyringe/issues/594)) ([4b1adf2](https://github.com/djodjonx/neosyringe/commit/4b1adf2b43078447a0b1f3947706830aafc13da0))
+* **core:** [MG-61] refuse resolveAll of a token registered without multi ([2d7e690](https://github.com/djodjonx/neosyringe/commit/2d7e690143f4f0474fc9d479778d38333878c2be))
+* **core:** [MG-62] refuse a class imported as a type only at its registration ([866800a](https://github.com/djodjonx/neosyringe/commit/866800aadedff56b1dfa5fe9c817e0724e1e3446))
+* **core:** [MG-63] refuse resolve on an imported container in a factory ([0b4df49](https://github.com/djodjonx/neosyringe/commit/0b4df49dd2502031df5c6b11ca54ebc4af6fd5c3))
+* **core:** [MG-65] refuse a property token that does not fit its constructor parameter ([783f780](https://github.com/djodjonx/neosyringe/commit/783f780802e981a251220a154301baf7f517f56b))
+* **core:** [MG-66] read the partials of a container at every depth ([#629](https://github.com/djodjonx/neosyringe/issues/629), [#628](https://github.com/djodjonx/neosyringe/issues/628)) ([5fdc081](https://github.com/djodjonx/neosyringe/commit/5fdc0812173bf17d90d11d2ba15660d0b8a52d29))
+* **core:** a build reads the token calls only when an import can be refused ([#583](https://github.com/djodjonx/neosyringe/issues/583)) ([19f6bd2](https://github.com/djodjonx/neosyringe/commit/19f6bd200cdf719a2a6b397fb8583f13ec56ccd9))
+* **core:** a generic class is a provider of a generic interface ([#589](https://github.com/djodjonx/neosyringe/issues/589)) ([523dd5e](https://github.com/djodjonx/neosyringe/commit/523dd5ee381f5a1c7ddb67ec248494e20d7f9a46))
+* **core:** a mixed multi duplicate says to add multi in both orders ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([f3e9b73](https://github.com/djodjonx/neosyringe/commit/f3e9b73d5b809dd7be1812163bee56d212c029b1))
+* **core:** a mixed multi error of the build says its fix ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([9fc2f02](https://github.com/djodjonx/neosyringe/commit/9fc2f02c1b39a62b4050a1bbc41df67e934a1eff))
+* **core:** a mock set or cleared on a parent reaches its children ([74e5f34](https://github.com/djodjonx/neosyringe/commit/74e5f342a2d878aec141537f2dd823f5e9633766))
+* **core:** a project file under a monorepo root is not of another package ([41573b7](https://github.com/djodjonx/neosyringe/commit/41573b707980e99e7cccd09c826930c44568197a))
+* **core:** a token call over a broken import is refused at the import ([#583](https://github.com/djodjonx/neosyringe/issues/583)) ([efd3b55](https://github.com/djodjonx/neosyringe/commit/efd3b5598b4dce32df882e41f9e19073d9e86398))
+* **core:** a type-only link in the middle of a const chain is refused too ([c000ed9](https://github.com/djodjonx/neosyringe/commit/c000ed9abaf79ecac398b245b2d52007c1d6cdb9))
+* **core:** a union and a generic alias take no label of another token ([#586](https://github.com/djodjonx/neosyringe/issues/586)) ([b0d8d36](https://github.com/djodjonx/neosyringe/commit/b0d8d3688cfcca9e9c8acfb90dea4a9ce1131c16))
+* **core:** carry the marks of generated text beside the edits of a plan ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([2db43b7](https://github.com/djodjonx/neosyringe/commit/2db43b790ad99ebf5ecefab7e258defe7d399ccf))
+* **core:** fitting messages for built packages, and their token constants register ([9c793b5](https://github.com/djodjonx/neosyringe/commit/9c793b52cd017bd2aa11dc088cc33dea846768c2))
+* **core:** leave listed partials and spelling rules as before ([#629](https://github.com/djodjonx/neosyringe/issues/629), [#628](https://github.com/djodjonx/neosyringe/issues/628)) ([f6b859a](https://github.com/djodjonx/neosyringe/commit/f6b859addee4c9dd08bfb2fa54c45f2f478bca46))
+* **core:** read a generic provider behind a type alias or keyof ([#589](https://github.com/djodjonx/neosyringe/issues/589)) ([c011000](https://github.com/djodjonx/neosyringe/commit/c011000a47fced4498efb85bd323d01793db5c70))
+* **core:** read a template held by a type parameter or an interface ([#579](https://github.com/djodjonx/neosyringe/issues/579)) ([9b5a12b](https://github.com/djodjonx/neosyringe/commit/9b5a12bd1eb7143030805f1824a0a47a89e22a7c))
+* **core:** read a type parameter inside an inferred shape ([#580](https://github.com/djodjonx/neosyringe/issues/580)) ([bdfef84](https://github.com/djodjonx/neosyringe/commit/bdfef84ed264641b0bfbcb2343338ade53d2dc1f))
+* **core:** report a break behind a .mts, .cts or installed declaration import ([#597](https://github.com/djodjonx/neosyringe/issues/597)) ([f074b6c](https://github.com/djodjonx/neosyringe/commit/f074b6c14ddada200387ed4e6d258fc87964f879))
+* **core:** the check reports the duplicates between partials that the build refuses ([5c92377](https://github.com/djodjonx/neosyringe/commit/5c92377da4903fb20ab15b1ca2094576f19edb0e))
+* **core:** the debug getters of a tsc build need no Node types ([#593](https://github.com/djodjonx/neosyringe/issues/593)) ([a634029](https://github.com/djodjonx/neosyringe/commit/a6340297172459419eb8d24d582f3ac2120f92d3))
+* **core:** the fix of a useValue list read says to register a factory ([#577](https://github.com/djodjonx/neosyringe/issues/577)) ([42e0dda](https://github.com/djodjonx/neosyringe/commit/42e0dda3ae1fb6b5c5686d287c8f026059a3744d))
+* **core:** the type-only read goes as far as the chain of consts does ([290dddf](https://github.com/djodjonx/neosyringe/commit/290dddf50819554775241b653a0ee1ba53017716))
+* **errors:** a name declared as a type only is not called undeclared ([#588](https://github.com/djodjonx/neosyringe/issues/588)) ([8677092](https://github.com/djodjonx/neosyringe/commit/86770929ee114beff45626364a14e5d1e0024997))
+* **errors:** six messages give the right fix, and the errors page says them ([#588](https://github.com/djodjonx/neosyringe/issues/588)) ([3233b6d](https://github.com/djodjonx/neosyringe/commit/3233b6de1a478247da3d6375bb9735cc7cb3aead))
+* **plugin:** [MG-64] a wrong scope value stops a tsc build and neosyringe-check build ([#579](https://github.com/djodjonx/neosyringe/issues/579)) ([a128c72](https://github.com/djodjonx/neosyringe/commit/a128c721ba4c0f2a94f93c37f51ed07114440792))
+* **ui:** two generic interfaces have two labels on the pages and in Mermaid ([#586](https://github.com/djodjonx/neosyringe/issues/586)) ([c3ef0ed](https://github.com/djodjonx/neosyringe/commit/c3ef0edbdf8318228a754dfe3e0e1b2fe4dfc5fa))
+* **unplugin:** a type error of a rewritten file is given at its source ([#592](https://github.com/djodjonx/neosyringe/issues/592)) ([797f0bc](https://github.com/djodjonx/neosyringe/commit/797f0bcced6e2be7b3879f167e7e64448b58e050))
+
+
+### Performance Improvements
+
+* **core:** a dev rebuild asks the token imports of what an edit reaches, not of every module ([#597](https://github.com/djodjonx/neosyringe/issues/597)) ([50c82e1](https://github.com/djodjonx/neosyringe/commit/50c82e10e8a9b8a3d40a5ac685c67582bb773493))
+
 ## [4.3.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.2.0...neosyringe-core-v4.3.0) (2026-12-28)
 
 
