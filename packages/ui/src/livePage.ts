@@ -19,9 +19,9 @@ function errorsOf(graphs: readonly SerializableGraph[]): SerializableDiagnostic[
   return [...found.values()];
 }
 
+/** The one project of the page. `buildProjectHtml` leaves out a project with no container. */
 function projectsOf(graphs: readonly SerializableGraph[]) {
-  const containers = graphs.filter(drawn);
-  return containers.length === 0 ? [] : [{ projectName: 'Containers', graphs: containers }];
+  return [{ projectName: 'Containers', graphs: graphs.filter(drawn) }];
 }
 
 /** The JSON of a script tag: no `<`, so a message never closes the tag. */
