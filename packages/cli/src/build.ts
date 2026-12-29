@@ -103,7 +103,7 @@ function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaite
     const extras: MapSource[] = plan.copies.map((copy) => ({ name: siblingSourceName(file, plan.file, copy.file), text: copy.text }));
     const edited = applyMappedEdits(ignored.get(file) ?? text, plan.edits, file, extras);
     planned.overlays.set(file, edited.code);
-    planned.maps.set(file, { map: edited.map, originalText: text });
+    planned.maps.set(file, { map: edited.map, originalText: text, code: edited.code, layout: edited.layout, copied: plan.copies });
   }
   for (const [file, text] of ignored) {
     if (!planned.overlays.has(file)) planned.overlays.set(file, text);
@@ -111,13 +111,15 @@ function planProject(view: ProgramView, project: ResolvedProject, plugin: Awaite
   return planned;
 }
 
-/** `file: error TS2322: text`. The position is the one of the text the compiler read: it is shown for a file the build did not edit. */
-function describeDiagnostic(diagnostic: EmitDiagnostic, planned: Planned, cwd: string): string {
+/** `file:line:column: error TS2322: text`, at the source: the compiler read the edited text of the files the build edited. */
+function describeDiagnostic(diagnostic: EmitDiagnostic, planned: Planned, plugin: Awaited<ReturnType<typeof loadPlugin>>, cwd: string): string {
   const { fileName, line, character, code, text } = diagnostic;
   if (fileName === undefined) return `error TS${code}: ${text}`;
-  const shown = slashed(path.relative(cwd, fileName));
-  const where = line !== undefined && character !== undefined && !planned.maps.has(fileName) ? `${shown}:${line + 1}:${character + 1}` : shown;
-  return `${where}: error TS${code}: ${text}`;
+  if (line === undefined || character === undefined) return `${slashed(path.relative(cwd, fileName))}: error TS${code}: ${text}`;
+  const record = planned.maps.get(fileName);
+  const at: ReturnType<typeof plugin.sourceLocationOf> = record ? plugin.sourceLocationOf(record, line, character) : { line, character };
+  const where = `${slashed(path.relative(cwd, at.file ?? fileName))}:${at.line + 1}:${at.character + 1}`;
+  return `${where}: error TS${code}: ${text}${at.note ? ` ${at.note}` : ''}`;
 }
 
 /** `file:line:column: error TS2322: text` of an error read on the source program, with the chain of its message under it. */
@@ -169,11 +171,12 @@ export async function buildProject(session: EmittingSession, view: ProgramView, 
       written.push(fileName);
     },
   });
-  // With `noEmitOnError`, the compiler gives each error of the program a second time, with the refused emit.
-  const diagnostics = [...new Map(outcome.diagnostics.map((diagnostic) => [JSON.stringify(diagnostic), diagnostic])).values()];
+  // With `noEmitOnError`, the compiler gives each error of the program a second time, with the refused emit. An error of a factory
+  // copied into a container is also the one of the file it is written in: both are the same line.
+  const diagnostics = [...new Set(outcome.diagnostics.map((diagnostic) => describeDiagnostic(diagnostic, planned, plugin, cwd)))];
   if (diagnostics.length > 0) {
     console.error('');
-    for (const diagnostic of diagnostics) console.error(describeDiagnostic(diagnostic, planned, cwd));
+    for (const diagnostic of diagnostics) console.error(diagnostic);
     console.error(`\n❌ Build failed — ${diagnostics.length} error(s) found${written.length > 0 ? ` (${written.length} file(s) written)` : ', no file written'}.`);
     return 1;
   }

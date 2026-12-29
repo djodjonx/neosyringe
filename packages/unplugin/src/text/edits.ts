@@ -14,6 +14,47 @@ export interface MappedEdit {
   end: number;
   text: string;
   copies?: MappedCopy[];
+  /** Set on the text generated for a container: its name and the offset of its `defineBuilderConfig` call. */
+  container?: ContainerMark;
+  /** The source ranges inside its copies that the build writes itself. */
+  replaced?: ReplacedRange[];
+}
+
+export interface ContainerMark {
+  name: string;
+  at: number;
+}
+
+/** A source range written by the build inside the copy of a user expression. `length` is that of the text written, when known. */
+export interface ReplacedRange {
+  source: number;
+  start: number;
+  end: number;
+  length?: number;
+}
+
+/** A range of the edited text copied from a source: `gen` in the edited text, `orig` in the source. */
+export interface PlacedCopy {
+  gen: number;
+  length: number;
+  source: number;
+  orig: number;
+}
+
+/** Where the text of an edit sits in the edited text (`gen`, `length`), and what it replaces (`start`, `end`). */
+export interface PlacedEdit {
+  gen: number;
+  length: number;
+  start: number;
+  end: number;
+  container?: ContainerMark;
+  replaced?: ReplacedRange[];
+}
+
+/** Where every part of an edited text comes from. What no copy covers is generated text. */
+export interface TextLayout {
+  copies: PlacedCopy[];
+  edits: PlacedEdit[];
 }
 
 /** A source of a map other than the transformed file. */
@@ -92,10 +133,12 @@ export function applyMappedEdits(
   sourceName: string,
   extras: readonly MapSource[] = [],
   options: { fold?: boolean } = {},
-): { code: string; map: SessionSourceMap; folded?: FoldedLayout } {
+): { code: string; map: SessionSourceMap; folded?: FoldedLayout; layout: TextLayout } {
   const chosen = chooseEdits(code, edits);
   const parts: string[] = [];
   const segments: MapSegment[] = [];
+  const layout: TextLayout = { copies: [], edits: [] };
+  let offset = 0;
   let genLine = 0;
   let genCol = 0;
   let mappedBefore = false;
@@ -106,6 +149,8 @@ export function applyMappedEdits(
     // Reset before the empty check: an empty generated text between two copies still ends the first one.
     if (from === null) mappedBefore = false;
     if (text.length === 0) return;
+    if (from !== null) layout.copies.push({ gen: offset, length: text.length, source: from.source, orig: from.at(0) });
+    offset += text.length;
     for (let index = 0; index < text.length; index += 1) {
       const codePoint = text.charCodeAt(index);
       if (isLineEnd(codePoint)) {
@@ -152,13 +197,16 @@ export function applyMappedEdits(
   for (const edit of chosen) {
     const kept = from;
     emit(code.slice(kept, edit.start), { source: 0, at: (index) => copiedOrigin(kept, index) });
+    const gen = offset;
     emitReplacement(edit);
+    const { start, end, container, replaced } = edit;
+    layout.edits.push({ gen, length: offset - gen, start, end, container, replaced });
     from = edit.end;
   }
   const tail = from;
   emit(code.slice(tail), { source: 0, at: (index) => copiedOrigin(tail, index) });
   const edited = parts.join('');
-  return { code: edited, ...mapOfEdit(code, segments, sourceName, extras, options.fold === true) };
+  return { code: edited, ...mapOfEdit(code, segments, sourceName, extras, options.fold === true), layout };
 }
 
 export { assertNoOverlappingContainerEdits } from '@djodjonx/neosyringe-core/app';

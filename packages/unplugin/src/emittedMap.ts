@@ -1,10 +1,16 @@
 import { TraceMap, decodedMappings, encodedMappings, originalPositionFor, type SourceMapSegment } from '@jridgewell/trace-mapping';
+import type { TextLayout } from './text/edits';
 import { siblingSourceName, type SessionSourceMap } from './text/mappings';
 
 /** Session map for one transformed file, plus the user's original text. */
 export interface SessionFileMap {
   map: SessionSourceMap;
   originalText: string;
+  /** The transformed text, and where each part of it comes from: what a position of an error is read with. */
+  code?: string;
+  layout?: TextLayout;
+  /** The other files a copy comes from: the sources 1, 2, ... of the layout. */
+  copied?: readonly { file: string; text: string }[];
 }
 
 export interface EmittedSourceMap {

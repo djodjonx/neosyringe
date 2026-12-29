@@ -13,6 +13,7 @@ import { selectBinding, TSContext } from '@djodjonx/neosyringe-core/context';
 import { resolveDebugFlag, resolveTestOverridesFlag } from '@djodjonx/neosyringe-core/generator';
 import { hasNeoSyringeMarkers } from './markerUtils';
 import { isResolutionUsageError } from './buildEndUsages';
+import { composeSourceDiagnostics, type CreateSource } from './sourceDiagnostics';
 import { blockingConfigMessage, rewriteEmittedOutput, runCompilationSession, sessionRoot, type SessionFileMap, type SessionState } from './session';
 
 /**
@@ -31,6 +32,16 @@ function withVersion(
   // The incremental host sets `version` on the same object; the public typings of SourceFile do not declare it.
   (sourceFile as ts.SourceFile & { version: string }).version = computeHash(sourceFile.text);
   return sourceFile;
+}
+
+/** A source file parsed as the compiler host parses one, its parents set. */
+function parsedSource(
+  tsInstance: typeof ts,
+  fileName: string,
+  text: string,
+  languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
+): ts.SourceFile {
+  return tsInstance.createSourceFile(fileName, text, languageVersion, true);
 }
 
 /**
@@ -73,7 +84,7 @@ function programWithHostTexts(
   host.readFile = (fileName) => texts.get(fileName) ?? readFile(fileName);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
     const text = texts.get(fileName);
-    if (text !== undefined) return withVersion(tsInstance.createSourceFile(fileName, text, languageVersion, true), host, tsInstance);
+    if (text !== undefined) return withVersion(parsedSource(tsInstance, fileName, text, languageVersion), host, tsInstance);
     return readSource(fileName, languageVersion, onError, shouldCreateNewSourceFile);
   };
   return tsInstance.createProgram(program.getRootFileNames(), options, host);
@@ -165,7 +176,8 @@ export default function neoSyringeTransformer(
       continue;
     }
     if (output.map) {
-      sessionMaps.set(sourceFile.fileName, { map: output.map, originalText: sourceFile.text });
+      const { code, map, layout, copied } = output;
+      sessionMaps.set(sourceFile.fileName, { map, originalText: sourceFile.text, code, layout, copied });
     }
     if (output.code !== sourceFile.text) transformedSources.set(sourceFile.fileName, output.code);
   }
@@ -179,15 +191,38 @@ export default function neoSyringeTransformer(
 
   if (canReachNeoSyringe) addScopeTypes(scopeTypes(), diagnostics, transformedSources);
 
+  return compiledProgram({ program, compilerOptions, host }, tsInstance, { diagnostics, transformedSources, sessionMaps });
+}
+
+/**
+ * The program the compiler is given: the one that reports the errors of NeoSyringe, the one it came with when no file is
+ * rewritten, else the one that reads the transformed texts. Its errors are those of the source. A program that reads no
+ * rewritten file is given that too: a builder program can hold, from an earlier build, errors that were kept out of its cache.
+ */
+function compiledProgram(
+  given: { program: ts.Program; compilerOptions: ts.CompilerOptions; host: ts.CompilerHost | undefined },
+  tsInstance: typeof ts,
+  made: { diagnostics: readonly ts.Diagnostic[]; transformedSources: ReadonlyMap<string, string>; sessionMaps: ReadonlyMap<string, SessionFileMap> },
+): ts.Program {
+  const { diagnostics, transformedSources, sessionMaps } = made;
   if (diagnostics.length > 0) {
-    return withNeoDiagnostics(program, compilerOptions, diagnostics);
+    return withSourcePositions(withNeoDiagnostics(given.program, given.compilerOptions, diagnostics), new Map(), tsInstance);
   }
-
   if (transformedSources.size === 0) {
-    return program;
+    return withSourcePositions(given.program, new Map(), tsInstance);
   }
+  const rewritten = programWithTransformedTexts(given, tsInstance, transformedSources, sessionMaps);
+  return withSourcePositions(rewritten, sessionMaps, tsInstance);
+}
 
-  return programWithTransformedTexts({ program, compilerOptions, host }, tsInstance, transformedSources, sessionMaps);
+/** `program`, its errors given in the source (`sourceDiagnostics.ts`). */
+function withSourcePositions(program: ts.Program, records: ReadonlyMap<string, SessionFileMap>, tsInstance: typeof ts): ts.Program {
+  const create: CreateSource = (like, text) => {
+    const { fileName, languageVersion } = like as ts.SourceFile;
+    return parsedSource(tsInstance, fileName, text, languageVersion);
+  };
+  composeSourceDiagnostics(program, records, create);
+  return program;
 }
 
 /** The scope check of the program the compiler gave, made at the first ask: once a file of it can reach NeoSyringe. */

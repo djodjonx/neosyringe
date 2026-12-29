@@ -16,7 +16,7 @@ import { keepLines } from './bunLines';
 import { directEdits, type DirectHost } from './directEdits';
 import { classifyWatchChange, isEnvironmentFile, type RevisionCache, type WatchEvent } from './invalidation';
 import type { FoldedLayout } from './foldedMap';
-import { applyMappedEdits, type MapSource } from './text/edits';
+import { applyMappedEdits, type MapSource, type TextLayout } from './text/edits';
 import { siblingSourceName, type SessionSourceMap } from './text/mappings';
 import { programFileName } from './moduleId';
 import { bindingOf } from './compilerBinding';
@@ -42,6 +42,7 @@ export {
 } from './moduleId';
 export { rewriteEmittedOutput } from './emittedMap';
 export type { SessionFileMap } from './emittedMap';
+export { sourceLocationOf, sourcePositionOf } from './sourceDiagnostics';
 
 export interface ResolvedSessionConfig {
   root: string;
@@ -180,6 +181,9 @@ export interface SessionOutput {
   map: SessionSourceMap | null;
   /** Set when the sources of a copied factory were folded into the map: where each one sits, to restore it in the chunk map. */
   folded?: FoldedLayout;
+  /** Set with a map: where each part of `code` comes from, and the other files a copy comes from. */
+  layout?: TextLayout;
+  copied?: readonly { file: string; text: string }[];
 }
 
 export { blockingConfigMessage } from './configMessage';
@@ -581,7 +585,7 @@ function applyPlan(input: SessionInput, plan: Extract<FilePlan, { kind: 'transfo
   let edits = input.keepLines ? keepLines(input.code, plan.edits, programFileName(input.id)) : plan.edits;
   if (input.direct !== undefined) edits = directEdits(edits, input.id, input.direct);
   const edited = applyMappedEdits(input.code, edits, input.id, extras, { fold: input.foldSources });
-  return { code: edited.code, map: edited.map, folded: edited.folded };
+  return { code: edited.code, map: edited.map, folded: edited.folded, layout: edited.layout, copied: plan.copies };
 }
 
 /**

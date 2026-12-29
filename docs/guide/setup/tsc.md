@@ -59,6 +59,8 @@ The last command prints `[LOG] Creating user: John Doe`.
 | `npm run build:ts7` | refused | refused | builds |
 | `tsc` | builds | builds | broken: exit 0, the program throws |
 
+A type error names your file, line and column, with `tsc` and with `neosyringe-check build`. An error in the code generated for a container has no line in your source: it is at the `defineBuilderConfig` call of that container, and says so.
+
 The imports the build adds to a file follow yours: `./logger.js` or `./logger`. With no relative import, they follow `moduleResolution`.
 
 The CLI, the bundler plugin, Vitest and the editor also work on the patched TypeScript.
