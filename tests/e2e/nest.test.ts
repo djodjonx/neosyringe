@@ -153,6 +153,13 @@ describe('a token of a nested partial', () => {
     );
     await refused(source, notRegistered('B', 'S'));
   });
+
+  // A closed parent gives a nested root to the services of a child, and to no `resolve` of the child, as before.
+  it('closed parent resolve', async () => {
+    const source = lines(...nested(ONE), CLOSED_K(EXTENDS_P), builder('c', '', 'useContainer: k, '), `${AT}c.resolve(A);`);
+    expect(check(source)).toEqual([expect.objectContaining({ ...marks(source)[0], code: 'NEO_MISSING_PROVIDER' })]);
+    expect(await executeFixture(source)).toMatchObject({ phase: 'build' });
+  });
 });
 
 describe('expects of a nested partial', () => {
@@ -354,5 +361,28 @@ describe('a disposable transient of a nested partial', () => {
       ),
       run('[c.resolve(Optional).e?.e, c.resolve(Many).n, c.resolve(A).tag].join()'),
     ), 'e,2,a');
+  });
+});
+
+// The build reads one key for both spellings. The rule that asks for one way reads the listed partials only, as before.
+describe('two spellings, one of them in a nested partial', () => {
+  const BOX = "class Box<T = string> { tag = 'box'; }\nclass Box2 { tag = 'box2'; }";
+
+  it('scoped override', async () => {
+    await accepted(lines(
+      BOX,
+      ...nested('{ token: Box }'),
+      builder('c', '{ token: useInterface<Box>(), provider: Box2, scoped: true }', EXTENDS_P),
+      run('c.resolve(useInterface<Box>()).tag'),
+    ), 'box2');
+  });
+
+  it('multi', async () => {
+    await accepted(lines(
+      BOX,
+      ...nested('{ token: Box, multi: true }'),
+      builder('c', '{ token: useInterface<Box>(), provider: Box2, multi: true }', EXTENDS_P),
+      run('c.resolveAll(useInterface<Box>()).length'),
+    ), 2);
   });
 });

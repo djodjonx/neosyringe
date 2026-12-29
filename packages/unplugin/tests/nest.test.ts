@@ -107,4 +107,52 @@ describe('nested partials in other files', () => {
 
     expect({ check: checked(root), x: built(root, 'src/x.ts'), y: built(root, 'src/y.ts') }).toEqual({ check: [cycle], x: [], y: [cycle] });
   }, 60_000);
+
+  const TRANSIENT = [
+    'export class D { d = 1; dispose() {} }',
+    'export class S { constructor(readonly d: D) {} }',
+    "export const part = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });",
+    'export default part;',
+  ];
+  const holder = (imported: string, name: string): string =>
+    file(imported, `export const c = defineBuilderConfig({ name: 'C', extends: [${name}], injections: [{ token: S }] });`);
+  // A listed partial is not a nested one, whatever name `extends` writes it under: its transients are taken as before.
+  const AS_LISTED: Array<[shape: string, files: Record<string, string>]> = [
+    ['renamed', { 'src/container.ts': holder("import { part as other, S } from './p.js';", 'other') }],
+    ['default import', { 'src/container.ts': holder("import other, { S } from './p.js';", 'other') }],
+    ['same name in two files', {
+      'src/a.ts': file('export const part = definePartialConfig({ injections: [] });'),
+      'src/container.ts': holder("import { part as empty } from './a.js';\nimport { part as other, S } from './p.js';", 'empty, other'),
+    }],
+    ['listed by the parent', {
+      'src/k.ts': file("import { part as other } from './p.js';", "export const k = defineBuilderConfig({ name: 'K', extends: [other], injections: [] });"),
+      'src/container.ts': file(
+        "import { k } from './k.js';",
+        "import { S } from './p.js';",
+        "export const c = defineBuilderConfig({ name: 'C', useContainer: k, injections: [{ token: S }] });",
+      ),
+    }],
+  ];
+
+  it.each(AS_LISTED)('listed partial, %s', (_, files) => {
+    const root = writeProject({ 'src/p.ts': file(...TRANSIENT), ...files });
+
+    expect({ check: checked(root), build: built(root, 'src/container.ts') }).toEqual({ check: [], build: [] });
+  }, 60_000);
+
+  it('nested factory', () => {
+    const root = writeProject({
+      'src/p.ts': file(
+        // `src/container.ts` cannot name `Foo`: the check of a listed factory refuses the class written here.
+        'class Foo {}',
+        'export class Bar { constructor(readonly foo: unknown) {} }',
+        'const p0 = definePartialConfig({ injections: [{ token: useInterface<Foo>(), provider: Foo },',
+        '  { token: Bar, useFactory: true, provider: (r) => new Bar(r.resolve(useInterface<Foo>())), dependencies: [Foo] }] });',
+        'export const p = definePartialConfig({ extends: [p0], injections: [] });',
+      ),
+      'src/container.ts': file("import { p } from './p.js';", "export const c = defineBuilderConfig({ name: 'C', extends: [p], injections: [] });"),
+    });
+
+    expect({ check: checked(root), build: built(root, 'src/container.ts') }).toEqual({ check: [], build: [] });
+  }, 60_000);
 });
