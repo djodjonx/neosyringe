@@ -486,7 +486,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
       diagnostics.push({
         code: 'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-        message: packageConstructorRefusal(syntax, declaration, error.message),
+        message: packageConstructorRefusal(syntax, declaration, error.message, { name: className, heritage: walk.heritage }),
         paramName: name,
         ...(error.boundaryReason === undefined ? {} : { reason: error.boundaryReason }),
       });
