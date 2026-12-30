@@ -365,8 +365,8 @@ class NeoContainer_fa2385242009d16aeebc2adc {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -687,8 +687,8 @@ class NeoContainer_dee338afe261c10664f4fa4a {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -987,8 +987,8 @@ class NeoContainer_39ac5da72946e10558b9abe6 {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -1269,8 +1269,8 @@ class NeoContainer_8ff11dc1f2cc7e2d069fd5b7 {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -1622,8 +1622,8 @@ class NeoContainer_038b1f08b35bb7848c34c499 {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -2126,8 +2126,8 @@ class NeoContainer_a159bf755bf75a502656c3ea {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -2463,8 +2463,8 @@ class NeoContainer_f2b0852b098cf0edd9ea359c {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -2848,8 +2848,8 @@ class NeoContainer_2e75c69ff3637a623945b9de {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);

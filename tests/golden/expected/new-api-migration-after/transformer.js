@@ -420,9 +420,9 @@ class NeoContainer_261b8f1592fe1feaf1d2c3b8 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -941,9 +941,9 @@ class NeoContainer_d0ee10c3163bc59c11fd98a6 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -1154,9 +1154,9 @@ class NeoContainer_faf4c4506fe14ff634f30b9f {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -1465,9 +1465,9 @@ class NeoContainer_d79b8e2bdc7abcc0631bc182 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
