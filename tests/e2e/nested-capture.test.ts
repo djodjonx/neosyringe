@@ -276,6 +276,55 @@ describe('a disposable transient captured by a nested partial', () => {
     ));
   });
 
+  // A listed captor walks a parent's transient: what the registry lacks, that parent may still keep in a nested partial.
+  const CLOSED_T = "optimization: { mode: 'closed', roots: [T] }, ";
+  const LISTED_CHILD = builder('c', CAPTOR, 'useContainer: k, ');
+
+  it('a listed captor, through a transient of a closed parent, D from the parent above', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...LOW(TRANSIENT),
+      builder('g', '', 'extends: [high], '),
+      builder('k', PLAIN_T, `useContainer: g, ${CLOSED_T}`),
+      LISTED_CHILD,
+      run('1'),
+    ));
+  });
+
+  it('a listed captor, through a transient of a closed parent, D in its nested partial', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...LOW(TRANSIENT),
+      builder('k', PLAIN_T, `extends: [high], ${CLOSED_T}`),
+      LISTED_CHILD,
+      run('1'),
+    ));
+  });
+
+  it('a listed captor, the D of the parent wins over a nested one of the child', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...LOW(TRANSIENT),
+      ...nested('{ token: D, scoped: true }'),
+      builder('k', PLAIN_T, 'extends: [high], '),
+      builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
+      run('1'),
+    ));
+  });
+
+  // The child builds the T its nested partial replaces: its D is the one S keeps.
+  it('a listed captor, a nested partial of the child replaces the transient of the parent', async () => {
+    await refused(lines(
+      'class T { constructor(readonly d?: D) {} }',
+      'class Mine { constructor(readonly d: D) {} }',
+      'class S { constructor(readonly t: T) {} }',
+      ...nested(`{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }, ${TRANSIENT}`),
+      builder('k', "{ token: T, lifecycle: 'transient' }"),
+      builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
+      run('1'),
+    ));
+  });
+
   // A8: the replaced singleton of the pair is not there any more, the other one is judged.
   it('replaced captor beside a judged one', async () => {
     await refused(lines(
@@ -375,6 +424,19 @@ describe('a nested partial that captures no disposable transient', () => {
       builder('c', `${CHILD_D}, { token: S }`, 'useContainer: k, '),
       bothClosed,
     ), true);
+  });
+
+  it('listed captor, a transient a closed parent keeps in a nested partial takes its own singleton D', async () => {
+    await accepted(lines(
+      'class V { constructor(readonly d: D) {} }',
+      'class T { constructor(readonly v: V) {} }',
+      'class S { constructor(readonly t: T) {} }',
+      partial('low', "{ token: D }, { token: V, lifecycle: 'transient' }"),
+      partial('high', '', 'extends: [low], '),
+      builder('k', "{ token: T, lifecycle: 'transient' }", "extends: [high], optimization: { mode: 'closed', roots: [T] }, "),
+      builder('c', `${CHILD_D}, { token: S }`, 'useContainer: k, '),
+      'export async function run() { const read = c.resolve(S).t.v.d.d; await c.destroy(); await k.destroy(); return [read, D.open]; }',
+    ), 'd');
   });
 
   it('nested captor takes what a closed parent does not export from its own parent', async () => {
