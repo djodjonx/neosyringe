@@ -11,6 +11,9 @@ import { containerFile, didYouMean, NO_SUCH_NAME, removeProjects, unresolvedName
 
 const TIMEOUT = 120_000;
 
+/** One version of the compiler adds the resolution mode to the module it names, another does not. */
+const RESOLUTION_MODE = ', { with: { "resolution-mode": "import" } }';
+
 let native: NativeBinding;
 beforeAll(async () => {
   const [sync, ast, is, fs] = await Promise.all([
@@ -36,7 +39,7 @@ function expectOnBoth(root: string, expected: readonly unknown[]): void {
     const view = binding.openView(binding.resolveProject({ cwd: root }));
     opened.push(view);
     const found = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors()
-      .map((error) => ({ code: error.code, reason: error.context?.reason, at: `${error.line + 1}:${error.character + 1}`, message: error.message }))
+      .map((error) => ({ code: error.code, reason: error.context?.reason, at: `${error.line + 1}:${error.character + 1}`, message: error.message.replace(RESOLUTION_MODE, '') }))
       .sort((left, right) => left.at.localeCompare(right.at, 'en', { numeric: true }));
     expect(found, kind).toEqual(expected);
   }
@@ -110,7 +113,10 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
     const root = project(source);
 
     expectOnBoth(root, [
-      refused(source, 'app.resolve(ns', 'Reell', `Property 'Reell' does not exist on type 'typeof import("${root}/src/r")'. Did you mean 'Reel'?`),
+      // The name is written at the call: it is what the compiler reports.
+      refused(source, 'app.resolve(ns', 'Reell',
+        `Property 'Reell' does not exist on type 'typeof import("${root}/src/r")'. Did you mean 'Reel'?`,
+        source.indexOf('ns.Reell') + 3),
       refused(source, 'app.resolve(K', 'Reell', missing),
       refused(source, 'app.resolve(Zzz', 'Zzz', 'The name is not declared or imported here.'),
     ]);

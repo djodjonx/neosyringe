@@ -80,7 +80,7 @@ const CHANGES: readonly Change[] = [
   { id: 'MG-64', release: '0.8', phrases: ['Give each scope input a value of its type'] },
   { id: 'MG-65', release: '0.8', phrases: ['Give the token the type of the parameter'] },
   { id: 'MG-66', release: '0.8', phrases: ['Provide the token, or remove it from `expects`'] },
-  { id: 'MG-67', release: '0.8', phrases: ['Write the name the module exports, or import the class as a value'] },
+  { id: 'MG-67', release: '0.9', phrases: ['Write the name the module exports, or import the class as a value'] },
 ];
 
 const CHANGE_IDS = CHANGES.map((change) => change.id);

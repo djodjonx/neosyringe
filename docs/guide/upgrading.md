@@ -4,6 +4,17 @@ What changes in your code in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
+## Unreleased
+
+```text
+# A provider imported under a name its module does not export fails the build:
+# NEO_CONFIG_UNSUPPORTED, undeclared-name. So does a resolve, resolveAll, resolveMany, override or
+# overrideMany argument that names nothing at run time: NEO_TOKEN_UNSUPPORTED, undeclared-name, or
+# type-only-class for a class imported as a type only. They built, and the program threw.
+# A name only the types lack (@ts-ignore, a stale .d.ts) is refused: add it to the .d.ts.
+# Write the name the module exports, or import the class as a value.
+```
+
 ## 0.7 → 0.8
 
 ```sh
@@ -172,7 +183,7 @@ Add `dependencies` first: the old shape accepts it.
 
 ## Steps
 
-1. Run a small consumer on the previous version.
+1. Run a consumer on the previous version.
 2. Install the new version and apply the table.
 3. Build, run, and compare with step 1.
 

@@ -14,6 +14,7 @@ import { ModuleExports } from '../shared/moduleExports';
 import { DisposableDetector, type DisposableFlags, type ParsedRegistrationType } from './disposableDetection';
 import { FactoryContractReader, type FactoryContract } from './factoryContract';
 import { TypeOnlyClasses } from './typeOnlyClass';
+import { nameRefusals, type NameRefusals } from '../shared/unresolvedImports';
 import { propertyTokenMisfit, writtenType } from './propertyTokenFit';
 import { expressionOf, isFunctionLiteral, plainAssignment, sourceFileOf } from './syntaxReaders';
 
@@ -143,6 +144,7 @@ export class InjectionParser {
   private readonly factory: FactoryContractReader;
   private readonly exports: ModuleExports;
   private readonly typeOnly: TypeOnlyClasses<ts.Expression>;
+  private readonly names: NameRefusals | undefined;
 
   constructor(
     view: ProgramView,
@@ -154,6 +156,7 @@ export class InjectionParser {
     this.disposal = new DisposableDetector(this.syntax, this.semantics);
     this.exports = new ModuleExports(this.syntax, this.semantics, (symbol) => tokenResolverService.resolveSymbol(symbol));
     this.typeOnly = new TypeOnlyClasses(this.syntax, this.semantics, TokenResolverService.nameReads(tokenResolverService), this.exports);
+    this.names = nameRefusals(view, tokenResolverService, context.root);
     this.factory = new FactoryContractReader(this.syntax, this.semantics, tokenResolverService, context, this.typeOnly);
   }
 
@@ -191,13 +194,26 @@ export class InjectionParser {
 
     // 4. A provider that is a function literal, and a property token, are factories
     const useFactory = props.useFactory || read.isValueToken || (providerNode !== undefined && isFunctionLiteral(this.syntax, providerNode));
-    const refused = useFactory || !providerNode ? undefined : this.typeOnly.refusal(providerNode, obj, sourceFile);
+    const refused = useFactory || !providerNode
+      ? undefined
+      : this.absentProvider(providerNode, obj, sourceFile) ?? this.typeOnly.refusal(providerNode, obj, sourceFile);
     return refused ?? this.parseProvided(obj, sourceFile, props, { read, useFactory });
   }
 
   /**
-   * Asks the checker once for what the registrations will read: the symbol and the type of each named `token`, the symbol of each
-   * named `provider`. The reads that follow find the answers on the view, so a list of registrations costs a request, not one per entry.
+   * #637: a provider imported under a name its module does not have, said on the registration with the words of a token call.
+   * A name with no symbol and a member (`ns.X`) keep the refusal of their shape.
+   */
+  private absentProvider(provider: ts.Expression, obj: ts.ObjectLiteralExpression, sourceFile: SourceFileRef): LocatedError | undefined {
+    if (!isKind(this.syntax, provider, 'Identifier') || !this.semantics.typeIs(this.semantics.typeAt(provider), 'any')) return undefined;
+    if (this.semantics.symbolAt(provider) === undefined) return undefined;
+    const found = this.names?.absent(provider);
+    const code = 'NEO_CONFIG_UNSUPPORTED';
+    return found && { ...found, code, message: found.message.replace('NEO_TOKEN_UNSUPPORTED', code), node: obj, sourceFile };
+  }
+
+  /**
+   * Asks the checker once for what the registrations will read: the symbol and the type of each named `token` and `provider`. The reads that follow find the answers on the view, so a list of registrations costs a request, not one per entry.
    */
   readAhead(registrations: readonly ts.ObjectLiteralExpression[]): void {
     const named = (node: ts.Expression): boolean => this.syntax.is(node, 'Identifier') || this.syntax.is(node, 'PropertyAccessExpression');
@@ -211,8 +227,9 @@ export class InjectionParser {
         else if (entry.name === 'provider') providers.push(entry.initializer);
       }
     }
-    if (tokens.length + providers.length > 0) this.semantics.symbolsAt([...tokens, ...providers]);
-    if (tokens.length > 0) this.semantics.typesAt(tokens);
+    if (tokens.length + providers.length === 0) return;
+    this.semantics.symbolsAt([...tokens, ...providers]);
+    this.semantics.typesAt([...tokens, ...providers]);
   }
 
   /** The properties of a registration, in the order they are written. The first one that is not read is the error. */

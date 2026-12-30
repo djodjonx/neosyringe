@@ -621,17 +621,18 @@ export interface ErrorContext {
  * Causes of a diagnostic code that need their own fix. A cause without a reason keeps the hint of its code.
  * - `NEO_CONFIG_UNSUPPORTED`: `value-owned`, `open-mode-roots`, `unsupported-mode`, `eager-alias`,
  *   `partial-scope-inputs`, `partial-initialization`, `inline-shape`, `static-option`, `container-shape`, `undeclared-name`
- *   (a provider that nothing declares here).
+ *   (a provider that nothing declares here, or one its module does not export).
  * - `NEO_DUPLICATE_PROVIDER`: `parent-override` (a token the parent container already registers), `container-name` (two
  *   containers of one file with the same `name`).
  * - `NEO_UNKNOWN_CONTAINER`: `unknown-receiver`, `dynamic-list` (a `resolveMany` list that is not a literal).
  * - `NEO_TOKEN_UNSUPPORTED`: `interface-token-unfollowed` (an interface token the build cannot follow to its
  *   `useInterface<T>()` call, at the token expression), `unresolved-import` (an import a registration needs that names no module,
  *   at its specifier; also a `useInterface<T>()` or `useProperty` call of any file over such an import or over a name its module
- *   does not export), `undeclared-name` (the token of a registration is a name nothing declares here, or one its module does
- *   not export: at the registration), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
+ *   does not export), `undeclared-name` (the token of a registration, or the token of a `resolve` or `override` call, is a name
+ *   nothing declares here, or one its module does not export: at the registration or the call), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
  *   can import), `unnamed-type` (a mapped, inferred or function type, or an intersection: no declaration names it),
- *   `type-only-class` (a class a registration names by a name imported as a type only). The other reasons are in the message.
+ *   `type-only-class` (a class a registration or a `resolve` or `override` call names by a name imported as a type only). The
+ *   other reasons are in the message.
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
  * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered),

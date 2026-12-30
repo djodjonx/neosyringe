@@ -1,3 +1,4 @@
+import path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import init from '../src/index';
@@ -40,7 +41,7 @@ describe('LSP name with no value at run time', () => {
     const wrong = main('Reell');
     const found = diagnosticsOf(wrong);
     const message = (code: string): string => {
-      const full = unresolvedNameAt('tests/.token-object/main.ts', wrong, 'Reell', wrong.indexOf('Reell'), didYouMean('./r', 'Reell', 'Reel'));
+      const full = unresolvedNameAt(path.relative(process.cwd(), fixturePath('main.ts')).replace(/\\/g, '/'), wrong, 'Reell', wrong.indexOf('Reell'), didYouMean('./r', 'Reell', 'Reel'));
       return `[NeoSyringe] ${full.replace('NEO_TOKEN_UNSUPPORTED', code)}`;
     };
 
