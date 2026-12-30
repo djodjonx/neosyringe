@@ -253,24 +253,47 @@ function tokenMarkerOf(read: Read, node: NodeRef): TokenMarker | undefined {
   return marker === 'useInterface' || marker === 'useProperty' ? marker : undefined;
 }
 
-/** Whether a member chain starts at a shorthand `declare module 'x';`: any member of it may exist. */
-function readsAnyModule(read: Read, node: ts.Expression): boolean {
-  let head: NodeRef | undefined = node;
-  while (head !== undefined && read.syntax.is(head, 'PropertyAccessExpression')) head = child(read.syntax, head, 'expression');
-  const symbol = head === undefined ? undefined : read.semantics.symbolAt(head);
+/** Whether a node names a shorthand `declare module 'x';`. */
+function isShorthandModule(read: Read, node: NodeRef): boolean {
+  const symbol = read.semantics.symbolAt(node);
   if (symbol === undefined) return false;
   return declarationNodes(read.semantics, targetOf(read, symbol))
     .some((declaration) => read.syntax.is(declaration, 'ModuleDeclaration') && child(read.syntax, declaration, 'body') === undefined);
 }
 
+/** Whether an owner of a member chain, at any depth, is a shorthand module: any member of it may exist. */
+function readsAnyModule(read: Read, node: ts.Expression): boolean {
+  let owner: NodeRef | undefined = node;
+  while (owner !== undefined && read.syntax.is(owner, 'PropertyAccessExpression')) {
+    owner = child(read.syntax, owner, 'expression');
+    if (owner !== undefined && isShorthandModule(read, owner)) return true;
+  }
+  return false;
+}
+
 /**
- * The error of an expression that is a name nothing declares, or one its module does not export. An import that names no module
+ * The error of a name written as a value that the compiler gives no symbol: nothing declares it, or only a type does (an
+ * interface, a type alias), and the sentence then says so.
+ */
+function valuelessName(read: Read, name: ts.Node): LocatedError {
+  const error = errorAt(read, name, NOT_DECLARED);
+  const text = read.syntax.textOf(name);
+  if (!read.semantics.scopeSymbols(name).some((symbol) => read.semantics.nameOf(symbol) === text)) return error;
+  return {
+    ...error,
+    message: `NEO_TOKEN_UNSUPPORTED: type-only-name '${text}' is declared as a type only, so this name holds no value at run time.`,
+    context: { reason: 'type-only-name' },
+  };
+}
+
+/**
+ * The error of an expression that is a name nothing declares or only a type does, or one its module does not export. An import that names no module
  * is left alone: a bundler may resolve what the compiler does not.
  */
 function absentName(read: Read, node: ts.Expression): LocatedError | undefined {
   let name: NodeRef | undefined = node;
   if (read.syntax.is(node, 'Identifier')) {
-    if (read.semantics.symbolAt(node) === undefined) return errorAt(read, node, NOT_DECLARED);
+    if (read.semantics.symbolAt(node) === undefined) return valuelessName(read, node);
   } else {
     if (!isKind(read.syntax, node, 'PropertyAccessExpression') || readsAnyModule(read, node)) return undefined;
     name = child(read.syntax, node, 'name');
@@ -300,7 +323,8 @@ export function nameRefusals(view: ProgramView, tokens: TokenResolverService, ro
     absent: (written) => {
       for (const link of names.links(written)) {
         const found = absentName(read, link);
-        if (found !== undefined) return { ...found, context: { reason: 'undeclared-name' } };
+        if (found === undefined) continue;
+        return found.context?.reason === 'type-only-name' ? found : { ...found, context: { reason: 'undeclared-name' } };
       }
       return undefined;
     },

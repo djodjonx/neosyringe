@@ -50,6 +50,7 @@ NEO_CONFIG_UNSUPPORTED: initialization.concurrency must be a positive integer li
 **Fix** (reason `partial-initialization`): Declare initialization on the builder (defineBuilderConfig): a partial cannot declare it.
 **Fix** (reason `container-shape`): Assign the container to a const, then return the const.
 **Fix** (reason `undeclared-name`): Declare the name here, or import it from a module that exports it.
+**Fix** (reason `type-only-name`): Name a class, or write useInterface\<T>() as the token of an interface or a type.
 
 **Example**
 
@@ -425,11 +426,18 @@ The reason `type-only-class` is reported at a registration whose token, `provide
 NEO_TOKEN_UNSUPPORTED: type-only-class '<name>' is imported as a type only, so this name holds no class at run time.
 ```
 
+On a tsconfig.json project the reason `type-only-name` is reported at a `resolve`, `resolveAll`, `resolveMany`, `override` or `overrideMany` argument that names an interface or a type written as a value: it holds nothing at run time. A `provider` that holds such a name through a `const` says it as `NEO_CONFIG_UNSUPPORTED`.
+
+```text
+NEO_TOKEN_UNSUPPORTED: type-only-name '<name>' is declared as a type only, so this name holds no value at run time.
+```
+
 An import that no registration needs is accepted. On a tsconfig.json project, so is one used only in a factory body or in a `useValue` expression. An `https:` module is not read, and is never reported as unresolved.
 
 **Fix**: Use a token the build can identify (an exported class, useInterface\<T>() or useProperty()), and check that its import resolves.
 **Fix** (reason `undeclared-name`): Declare the name here, or import it from a module that exports it.
 **Fix** (reason `type-only-class`): Import the class as a value, without type on the import. When a module exports it as a type only (export type), export it as a value there.
+**Fix** (reason `type-only-name`): Name a class, or write useInterface\<T>() as the token of an interface or a type.
 **Fix** (reason `unnamed-type`): Declare an interface over the type, then use it in useInterface\<T>() and as the parameter type: interface Config extends z.infer\<typeof schema> {}. For a function: interface Handler { (event: string): void }.
 **Fix** (reason `declared-entry`): Take the entry out of declareContainerTokens and register it with a factory (useFactory: true) that reads the old container. A class that is only not exported can be exported instead.
 **Fix** (reason `primitive`): Register a property token for the parameter with its value: { token: useProperty(Class, 'parameter'), useValue: value }.

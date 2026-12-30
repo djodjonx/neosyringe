@@ -631,8 +631,9 @@ export interface ErrorContext {
  *   does not export), `undeclared-name` (the token of a registration, or the token of a `resolve` or `override` call, is a name
  *   nothing declares here, or one its module does not export: at the registration or the call), `declared-entry` (a consumer of a `declareContainerTokens` entry that is no class generated code
  *   can import), `unnamed-type` (a mapped, inferred or function type, or an intersection: no declaration names it),
- *   `type-only-class` (a class a registration or a `resolve` or `override` call names by a name imported as a type only). The
- *   other reasons are in the message.
+ *   `type-only-class` (a class a registration or a `resolve` or `override` call names by a name imported as a type only),
+ *   `type-only-name` (a `resolve` or `override` call, or a `const` a provider holds, names an interface or a type written as a
+ *   value). The other reasons are in the message.
  * - `NEO_MISSING_PROVIDER` and `NEO_TOKEN_UNSUPPORTED` of a constructor parameter: `primitive`, `object-literal`, and for a
  *   missing array of a class or an interface `array`.
  * - `NEO_MISSING_PROVIDER`: `type-arguments` (a class with type arguments, `Repo<User>`, where only the class `Repo` is registered),
@@ -689,6 +690,7 @@ export type DiagnosticReason =
   | 'provider-type'
   | 'unnamed-type'
   | 'type-only-class'
+  | 'type-only-name'
   | 'other-spelling'
   | 'workspace-link'
   | 'contract-version';

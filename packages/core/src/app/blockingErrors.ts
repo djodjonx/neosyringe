@@ -5,7 +5,7 @@ import type { AnalysisError } from '../analyzer/types';
 const REGISTRATION_REASONS = new Set<string>(['multi-only-parameter', 'single-dependency', 'single-root-dependency', 'single-only-dependency']);
 
 /** The causes of `NEO_TOKEN_UNSUPPORTED` a resolve or override call can have, past a registration. */
-const CALL_TOKEN_REASONS = new Set<string>(['interface-token-unfollowed', 'undeclared-name', 'type-only-class']);
+const CALL_TOKEN_REASONS = new Set<string>(['interface-token-unfollowed', 'undeclared-name', 'type-only-class', 'type-only-name']);
 
 /** A resolve / resolveAll / resolveMany call the checker refuses. These are reported once every file is known, not per file. */
 export function isResolutionUsageError(error: AnalysisError): boolean {

@@ -43,6 +43,7 @@ type HintInput = Pick<StableDiagnostic, 'token' | 'chain'> & {
 
 /** The fix of a registration that writes a name nothing gives it. */
 const UNDECLARED_HINT = 'Declare the name here, or import it from a module that exports it.';
+const TYPE_ONLY_NAME_HINT = 'Name a class, or write useInterface<T>() as the token of an interface or a type.';
 
 function quoted(token: string | undefined, fallback: string): string {
   return token === undefined ? fallback : `'${token}'`;
@@ -163,6 +164,8 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
     switch (reason) {
       case 'undeclared-name':
         return UNDECLARED_HINT;
+      case 'type-only-name':
+        return TYPE_ONLY_NAME_HINT;
       case 'value-owned':
         return "Register a factory with ownership: 'owned' instead of useValue, or remove ownership from the useValue registration.";
       case 'open-mode-roots':
@@ -208,6 +211,7 @@ const HINTS: Record<DiagnosticCode, (input: HintInput) => string> = {
   },
   NEO_TOKEN_UNSUPPORTED: (input) => {
     if (input.reason === 'undeclared-name') return UNDECLARED_HINT;
+    if (input.reason === 'type-only-name') return TYPE_ONLY_NAME_HINT;
     if (input.reason === 'unnamed-type') {
       return 'Declare an interface over the type, then use it in useInterface<T>() and as the parameter type: interface Config extends z.infer<typeof schema> {}. For a function: interface Handler { (event: string): void }.';
     }
