@@ -626,6 +626,11 @@ export type Alias<T extends Token<unknown>, U extends Token<unknown>> = {
 export interface PartialConfig {
   injections?: readonly Injection[];
   /**
+   * The partials this partial is built from. A container that extends it gets their registrations too, at every depth.
+   * List each partial as a const: a `definePartialConfig` call written inside the list fails at build time.
+   */
+  extends?: readonly PartialConfig[];
+  /**
    * Declares tokens this partial expects to be provided by its host container.
    *
    * Use when a partial's injections depend on tokens registered elsewhere
@@ -669,7 +674,6 @@ export interface BuilderConfig extends PartialConfig, BuilderCapabilities {
    * partial in this version.
    */
   scopeInputs?: readonly InputToken[];
-  extends?: readonly PartialConfig[];
   /**
    * Parent container instance to bridge with this container.
    * Accepts any NeoSyringe container (sync or async) or a legacy token map

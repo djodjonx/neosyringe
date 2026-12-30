@@ -286,6 +286,14 @@ The analyzer validates that:
 1. During partial validation, expected tokens are treated as available (no false-positive errors).
 2. When this partial is used in a `defineBuilderConfig`, the builder must provide all tokens listed in `expects`.
 
+### extends
+
+- **Since:** unreleased
+
+Type: `PartialConfig[]`
+
+Optional. Other partials this one is built from. A container that extends this partial gets their registrations too.
+
 ## Injection Options
 
 ```typescript
