@@ -428,7 +428,7 @@ describe('an import of a tsconfig project that names no module', () => {
     expectOnBoth(root, [NEEDED_ERROR, 'NEO_TOKEN_UNSUPPORTED: anonymous-object']);
   }, TIMEOUT);
 
-  it('asked', () => {
+  it('asked without a revision', () => {
     const container = containerFile(
       ["import { Service } from './service.js';", "import { Legacy } from './legacy.js';", "import { Unused } from './unused';"],
       ['{ token: Service }', '{ token: Legacy }'],
@@ -460,7 +460,7 @@ describe('an import of a tsconfig project that names no module', () => {
 
     // Classes of their own files: what 20 registrations add is what 1 adds. One request names the imports of the whole program,
     // one asks how the import of the JavaScript file, which has no symbol, resolved.
-    const added = { getSourceFileNames: 1, getSymbolsAtLocations: 1, getResolvedModuleFromModuleSpecifier: 1 };
+    const added = { getSymbolsAtLocations: 1, getResolvedModuleFromModuleSpecifier: 1 };
     expect([addedRequests(1), addedRequests(20)]).toEqual([added, added]);
   }, TIMEOUT);
 
