@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { neoSyringePlugin } from '../src/index';
 import {
+  aliasTarget,
   duplicateContainer,
+  factoryEntry,
   lineColumn,
   otherInstantiation,
   sameNameOtherFile,
@@ -69,6 +71,7 @@ function expectBuild({ files, errors }: Mistake): Found[] {
     const { line, column } = lineColumn(files[error.file]!, error.start);
     expect(failed.text).toContain(`${error.file}:${line}:${column} `);
     expect(failed.text).toContain(error.fix);
+    if (error.chain !== undefined) expect(failed.text).toContain(`Dependency chain: ${error.chain}\n`);
   }
   return failed.errors;
 }
@@ -108,5 +111,13 @@ describe('the common mistakes in a build', () => {
 
   it('A5 build', () => {
     expectBuild(duplicateContainer());
+  }, 60_000);
+
+  it('factory label build', () => {
+    expectBuild(factoryEntry());
+  }, 60_000);
+
+  it('alias label build', () => {
+    expectBuild(aliasTarget());
   }, 60_000);
 });

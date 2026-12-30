@@ -2,7 +2,9 @@ import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import init from '../src/index';
 import {
+  aliasTarget,
   duplicateContainer,
+  factoryEntry,
   otherInstantiation,
   sameNameOtherFile,
   undeclared,
@@ -91,5 +93,13 @@ describe('the common mistakes in the editor', () => {
 
   it('A5 editor', () => {
     expectEditor(duplicateContainer());
+  }, 60_000);
+
+  it('factory label editor', () => {
+    expectEditor(factoryEntry());
+  }, 60_000);
+
+  it('alias label editor', () => {
+    expectEditor(aliasTarget());
   }, 60_000);
 });

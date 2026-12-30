@@ -12,6 +12,8 @@ export interface Expected {
   readonly start: number;
   readonly message: string;
   readonly fix: string;
+  /** `A -> B`, when the case checks the dependency chain. */
+  readonly chain?: string;
 }
 
 export interface Mistake {
@@ -124,6 +126,47 @@ export function otherInstantiation({ parameter = true, resolve = true }: Askers 
       },
     ]),
   };
+}
+
+/** The lines every project of a missing `Repo<O>` starts with: only `Repo<U>` is registered. */
+const REPO_LINES = [
+  'interface O {}',
+  'interface U {}',
+  'interface Repo<T> { get(): T }',
+  'class RepoU implements Repo<U> { get(): U { return {}; } }',
+];
+const REPO_U = '{ token: useInterface<Repo<U>>(), provider: RepoU }';
+
+/** The error of the registration `registration`, written for `writtenBy`, that nothing gives a `Repo<O>`. */
+function missingRepoO(source: string, registration: string, writtenBy: string, consumer: string): Expected {
+  return {
+    file: 'src/container.ts',
+    start: source.indexOf(registration) + 2,
+    message: `Missing injection: 'Repo<O>' required by '${writtenBy}' ${PARTIAL_OR_BUILDER}`,
+    fix: `Register 'Repo<O>' in the same container as '${consumer}'`,
+    chain: `${consumer} -> Repo<O>`,
+  };
+}
+
+/** `Repo<O>` in the `dependencies` of two factories: written in place, and held by a variable. */
+export function factoryEntry(): Mistake {
+  const inPlace = '{ token: S, useFactory: true, provider: () => new S(), dependencies: [useInterface<Repo<O>>()] }';
+  const held = '{ token: T, useFactory: true, provider: () => new T(), dependencies: [tok] }';
+  const source = containerFile(
+    [...REPO_LINES, 'class S {}', 'class T {}', 'const tok = useInterface<Repo<O>>();'],
+    [REPO_U, inPlace, held],
+  );
+  return {
+    files: { 'src/container.ts': source },
+    errors: [missingRepoO(source, inPlace, 'S', 'S'), missingRepoO(source, held, 'T', 'T')],
+  };
+}
+
+/** `Repo<O>` as the target of `useExisting`. */
+export function aliasTarget(): Mistake {
+  const alias = '{ token: useInterface<Al>(), useExisting: useInterface<Repo<O>>() }';
+  const source = containerFile([...REPO_LINES, 'interface Al {}'], [REPO_U, alias]);
+  return { files: { 'src/container.ts': source }, errors: [missingRepoO(source, alias, 'useInterface<Al>()', 'Al')] };
 }
 
 const TWIN = ". Another 'Logger' is registered: the missing one is declared in src/b.ts, the registered one in src/a.ts";
