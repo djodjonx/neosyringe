@@ -3,7 +3,7 @@
  */
 import path from 'node:path';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { executeFixture } from './helpers/execute-fixture';
 
 const FILE = path.join(process.cwd(), 'tests/e2e/fixtures/t00-program.ts').split(path.sep).join('/');
@@ -42,8 +42,14 @@ function typeErrors(): string[] {
 }
 
 describe('a nested partial', () => {
+  // The type check and the build do not share the 5 s of one test: together they can pass it on a busy machine.
+  let found: string[] | undefined;
+  beforeAll(() => {
+    found = typeErrors();
+  });
+
   it('a nested partial type-checks, builds and runs', async () => {
-    expect(typeErrors()).toEqual([]);
+    expect(found).toEqual([]);
     expect(await executeFixture(SOURCE)).toEqual({ phase: 'ok', value: 'from the inner partial', transformed: true });
   });
 });

@@ -1,23 +1,19 @@
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 // #638 part 1: the type of a partial accepts `extends`, as the check and every build already do.
 // Each program reads the types of the package entry from the sources, so no build is needed.
+// One program per test: a second one can pass the 5 s limit on a busy machine.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ENTRY = path.join(root, 'packages/neosyringe/src/index.ts');
 const TYPES = path.join(root, 'packages/neosyringe/src/types.ts');
 const VIRTUAL = path.join(root, 'partial-extends-virtual.ts').split(path.sep).join('/');
-const scratch: string[] = [];
-
-afterEach(() => {
-  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+/** The files of the disk, parsed once for the whole file. */
+const parsed = new Map<string, ts.SourceFile | undefined>();
 
 const HEAD = `import { defineBuilderConfig, definePartialConfig, useInterface } from '@djodjonx/neosyringe';
 interface ILogger { id: string }
@@ -36,9 +32,13 @@ interface Found {
   message: string;
 }
 
-/** The diagnostics of one consumer program: `HEAD` then `body`, against the public types of the package. */
-function diagnose(body: string): Found[] {
-  const source = `${HEAD}${body}\n`;
+interface Compiled {
+  program: ts.Program;
+  diagnostics: readonly ts.Diagnostic[];
+}
+
+/** One program over `roots`, the package name mapped onto its sources. `virtual` is the text of `VIRTUAL`. */
+function compile(roots: string[], virtual = ''): Compiled {
   const options: ts.CompilerOptions = {
     strict: true,
     noEmit: true,
@@ -53,11 +53,20 @@ function diagnose(body: string): Found[] {
   const fromDisk = host.getSourceFile.bind(host);
   const exists = host.fileExists.bind(host);
   host.fileExists = (file) => file === VIRTUAL || exists(file);
-  host.getSourceFile = (file, version, ...rest) =>
-    file === VIRTUAL ? ts.createSourceFile(file, source, version, true) : fromDisk(file, version, ...rest);
-  const program = ts.createProgram([VIRTUAL], options, host);
-  expect(program.getSourceFile(VIRTUAL), 'the consumer is type-checked').toBeDefined();
-  return ts.getPreEmitDiagnostics(program).map((one) => {
+  host.getSourceFile = (file, version, ...rest) => {
+    if (file === VIRTUAL) return ts.createSourceFile(file, virtual, version, true);
+    if (!parsed.has(file)) parsed.set(file, fromDisk(file, version, ...rest));
+    return parsed.get(file);
+  };
+  const program = ts.createProgram(roots, options, host);
+  for (const file of roots) expect(program.getSourceFile(file), `${file} is type-checked`).toBeDefined();
+  return { program, diagnostics: ts.getPreEmitDiagnostics(program) };
+}
+
+/** The diagnostics of one consumer program: `HEAD` then `body`, against the public types of the package. */
+function diagnose(body: string): Found[] {
+  const source = `${HEAD}${body}\n`;
+  return compile([VIRTUAL], source).diagnostics.map((one) => {
     const start = one.start ?? 0;
     return {
       code: one.code,
@@ -82,11 +91,14 @@ export const fromInner: ILogger = app.resolve(logger);
   });
 
   it('extends of a partial refuses what is not a partial on the element', () => {
-    for (const [wrong, shown] of [['42', 'number'], ['Mail', 'typeof Mail'], ['box', 'Container']] as const) {
-      const found = diagnose(`export const bad = definePartialConfig({ extends: [p0, ${wrong}], injections: [] });`);
-      expect(found, wrong).toEqual([{ code: 2559, at: wrong, line: BODY_LINE, message: expect.stringContaining(shown) }]);
-      expect(found[0]?.message, wrong).toContain("has no properties in common with type 'PartialConfig'");
-    }
+    const cases = [['42', 'number'], ['Mail', 'typeof Mail'], ['box', 'Container']] as const;
+    const calls = cases.map(([wrong], index) => `export const bad${index} = definePartialConfig({ extends: [p0, ${wrong}], injections: [] });`);
+    expect(diagnose(calls.join('\n'))).toEqual(cases.map(([wrong, shown], index) => ({
+      code: 2559,
+      at: wrong,
+      line: BODY_LINE + index,
+      message: expect.stringMatching(new RegExp(`${shown}.*has no properties in common with type 'PartialConfig'`)),
+    })));
   });
 
   it('a partial with extends refuses only the six builder members', () => {
@@ -98,15 +110,14 @@ export const fromInner: ILogger = app.resolve(logger);
       runtime: "{ profile: 'full' }",
       initialization: '{}',
     };
-    for (const [member, value] of Object.entries(members)) {
-      // `extends` comes first: an object literal reports its first unknown member only.
-      expect(diagnose(`export const bad = definePartialConfig({ extends: [p0], ${member}: ${value} });`), member).toEqual([{
-        code: 2353,
-        at: member,
-        line: BODY_LINE,
-        message: `Object literal may only specify known properties, and '${member}' does not exist in type 'PartialConfig'.`,
-      }]);
-    }
+    // One call per member, `extends` first: an object literal reports its first unknown member only.
+    const calls = Object.entries(members).map(([member, value]) => `export const bad_${member} = definePartialConfig({ extends: [p0], ${member}: ${value} });`);
+    expect(diagnose(calls.join('\n'))).toEqual(Object.keys(members).map((member, index) => ({
+      code: 2353,
+      at: member,
+      line: BODY_LINE + index,
+      message: `Object literal may only specify known properties, and '${member}' does not exist in type 'PartialConfig'.`,
+    })));
   });
 
   it('PartialConfig declares and documents extends and BuilderConfig inherits it', () => {
@@ -135,32 +146,23 @@ export const fromInner: ILogger = app.resolve(logger);
   });
 
   it('the consumer fixtures accept a nested partial and refuse a bad one', () => {
-    // The harness reads a package folder: this one declares the sources as the types of the package.
-    const pack = mkdtempSync(path.join(tmpdir(), 'neosyringe-partial-extends-'));
-    scratch.push(pack);
-    writeFileSync(path.join(pack, 'package.json'), JSON.stringify({ name: 'x', exports: { '.': { types: ENTRY } } }));
-    const harness = (dir: string, ...more: string[]): { status: number | null; output: string } => {
-      const result = spawnSync(process.execPath, [path.join(root, 'scripts/ci/consumer-types.mjs'), dir, '--pack', pack, ...more], {
-        cwd: root,
-        encoding: 'utf8',
-      });
-      return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
-    };
-    const read = (file: string): string => readFileSync(path.join(root, 'tests/consumer-types', file), 'utf8');
-
+    const dir = path.join(root, 'tests/consumer-types');
+    const read = (file: string): string => readFileSync(path.join(dir, file), 'utf8');
     for (const side of ['positive', 'negative']) {
       const { files } = JSON.parse(read(`${side}/tsconfig.json`)) as { files: string[] };
       expect(files, side).toContain('partial-extends.ts');
     }
     expect(read('positive/partial-extends.ts')).toContain('definePartialConfig({ extends: [inner]');
-    const positive = harness('tests/consumer-types/positive');
-    expect(positive.status, positive.output).toBe(0);
 
-    expect(read('negative/expected-diagnostic.txt').split('\n').filter((line) => line.startsWith('partial-extends.ts('))).toEqual([
-      "partial-extends.ts(10,68): error TS2559: Type 'number' has no properties in common with type 'PartialConfig'.",
-      "partial-extends.ts(13,67): error TS2353: Object literal may only specify known properties, and 'useContainer' does not exist in type 'PartialConfig'.",
-    ]);
-    const negative = harness('tests/consumer-types/negative', '--expect-file', 'expected-diagnostic.txt');
-    expect(negative.status, negative.output).toBe(0);
+    // CI runs each fixture folder whole; here, the two files of this line are one program.
+    const fixtures = ['positive', 'negative'].map((side) => path.join(dir, side, 'partial-extends.ts').split(path.sep).join('/'));
+    const reported = compile(fixtures).diagnostics.map((one) => {
+      const { line, character } = one.file!.getLineAndCharacterOfPosition(one.start!);
+      const file = path.relative(dir, one.file!.fileName).split(path.sep).join('/');
+      return `${file}(${line + 1},${character + 1}): error TS${one.code}: ${ts.flattenDiagnosticMessageText(one.messageText, ' ')}`;
+    });
+    const expected = read('negative/expected-diagnostic.txt').split('\n').filter((line) => line.startsWith('partial-extends.ts('));
+    expect(expected).toHaveLength(2);
+    expect(reported).toEqual(expected.map((line) => `negative/${line}`));
   });
 });
