@@ -278,7 +278,8 @@ function registrationOf(slot: DisposalSlot): string {
  * - `_neoTake` reads the instance of a key from the cache; a borrowed one, one already disposed through another key
  *   (`__neoSeen`) or a key that was never built is not the slot's to dispose and answers the skip object (`__neoSkip`,
  *   or `__neoSeen` itself in a container with no compact slot), which no cache holds; a live one is marked seen before its
- *   disposer runs. Whatever else it answers, `null` included, is called
+ *   disposer runs. A built instance costs one lookup of the cache: it is asked for its key only when it answers
+ *   `undefined` (#636). Whatever else it answers, `null` included, is called
  *   at the slot, so a missing method throws the same TypeError as before;
  * - `_neoPend` is called by an early slot only for a truthy result (a falsy one is never a thenable, and a call per slot is
  *   what V8 stops inlining, #241); it wraps the promise a disposer returned with `Promise.resolve`, attaches a rejection handler when it
@@ -295,8 +296,8 @@ function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observat
     ...(skipped ? [`private static readonly ${SKIP_MEMBER} = { dispose: (): void => {} };`] : []),
     `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return ${none};
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return ${none};
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return ${none};
       __neoSeen.add(__neoInst);
