@@ -3,8 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  aliasTarget,
   declared,
   duplicateContainer,
+  factoryEntry,
   lineColumn,
   otherInstantiation,
   sameNameOtherFile,
@@ -25,6 +27,7 @@ interface Reported {
   line: number;
   column: number;
   message: string;
+  chain?: string[];
   hint?: string;
 }
 
@@ -43,6 +46,9 @@ function expectReported({ files, errors }: Mistake): void {
     errors.map((error) => [place({ file: error.file, ...lineColumn(files[error.file]!, error.start) }), error.message]),
   );
   errors.forEach((error, index) => expect(sorted[index]?.hint).toContain(error.fix));
+  errors.forEach((error, index) => {
+    if (error.chain !== undefined) expect(sorted[index]?.chain?.join(' -> ')).toBe(error.chain);
+  });
   expect(ran.status).toBe(1);
 }
 
@@ -94,5 +100,13 @@ describe('the common mistakes on the command line', () => {
 
   it('A5 check', () => {
     expectReported(duplicateContainer());
+  }, 60_000);
+
+  it('factory label check', () => {
+    expectReported(factoryEntry());
+  }, 60_000);
+
+  it('alias label check', () => {
+    expectReported(aliasTarget());
   }, 60_000);
 });
