@@ -122,6 +122,35 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
     ]);
   });
 
+  it('A2 type only name', () => {
+    const source = main(
+      "import { Base } from './base.js';",
+      "import type { Base as T } from './base.js';",
+      'interface Local {}',
+      'type Alias = string;',
+      'export const one = app.resolve(Base);',
+      'export const two = app.resolve(T);',
+      'export const three = app.resolveAll(Local);',
+      'export const four = app.resolveMany([Alias]);',
+    );
+    const named = (at: string, name: string, column = 0) => {
+      const [row, start] = placeOf(source, at).split(':').map(Number);
+      return {
+        code: 'NEO_TOKEN_UNSUPPORTED',
+        reason: 'type-only-name',
+        at: `${row}:${start! + column}`,
+        message: `NEO_TOKEN_UNSUPPORTED: type-only-name '${name}' is declared as a type only, so this name holds no value at run time.`,
+      };
+    };
+
+    expectOnBoth(project(source, { 'src/base.ts': 'export interface Base { run(): number }\n' }), [
+      named('app.resolve(Base', 'Base'),
+      named('app.resolve(T', 'T'),
+      named('app.resolveAll', 'Local'),
+      named('app.resolveMany', 'Alias', 'app.resolveMany(['.length),
+    ]);
+  });
+
   it('A5 wrong names', () => {
     const source = main(
       "import { Reel } from './r.js';",
@@ -173,6 +202,7 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
     const accepted = main(
       "import { Thing } from 'shorty';",
       "import * as shorty from 'shorty';",
+      "import * as stars from './star.js';",
       "import { Legacy } from './legacy.js';",
       "import { Again } from './barrel.js';",
       "import { Other } from './barrel.js';",
@@ -184,6 +214,7 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
       'export const a = () => [app.resolve(Thing), app.resolve(shorty.Other), app.resolve(Legacy)];',
       'export const b = () => [app.resolve(Again), app.resolve(Other), app.resolve(Def), app.resolve(ns.Reel), app.resolve(K)];',
       'export const c = () => app.resolve(useInterface<Base>());',
+      'export const s = () => [app.resolve(stars.sub.Reel), app.resolve(stars.sub.deep.Reel)];',
     );
     const app = containerFile(
       [
@@ -209,6 +240,7 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
     const files = {
       'src/app.ts': app,
       'src/shorty.d.ts': "declare module 'shorty';\n",
+      'src/star.ts': "export * as sub from 'shorty';\n",
       'src/legacy.js': 'export class Legacy { run() { return 1; } }\n',
       'src/barrel.ts': "export { Reel as Again } from './r.js';\nexport * from './r.js';\n",
       'src/def.ts': 'export default class Def {}\n',
@@ -224,7 +256,7 @@ describe('a name with no value at run time', { timeout: TIMEOUT }, () => {
       const view = binding.openView(binding.resolveProject({ cwd: root }));
       opened.push(view);
       const reasons = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors()
-        .filter((error) => error.context?.reason === 'undeclared-name' || error.context?.reason === 'type-only-class');
+        .filter((error) => ['undeclared-name', 'type-only-class', 'type-only-name'].includes(error.context?.reason ?? ''));
       expect(reasons.map((error) => error.message), kind).toEqual([]);
     }
   });
