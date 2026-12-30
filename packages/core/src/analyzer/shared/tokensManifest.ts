@@ -5,7 +5,7 @@ import type { Syntax, SourceFileRef } from '../../compiler';
 import { NeoTokenError } from '../errors/NeoTokenError';
 import { fileExists, readText } from '../../model/mappedFiles';
 import { canonicalPath, linkedSource } from './projectRelative';
-import { child, textOfName } from './syntaxReads';
+import { child, parent, textOfName } from './syntaxReads';
 import { TOKENS_MANIFEST_SCHEMA_VERSION } from '../../model/tokensManifest';
 import type { TokenManifestEntry, TokenManifestTypeExport, TokensManifest } from '../../model/tokensManifest';
 import type { Semantics, SymbolRef } from '../../compiler';
@@ -91,6 +91,27 @@ export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDet
   const error = new NeoTokenError('NEO_TOKEN_BOUNDARY_UNSUPPORTED', `NEO_TOKEN_BOUNDARY_UNSUPPORTED: ${reason}${tail}. ${remedy}`);
   if (reason === 'workspace-link' || reason === 'contract-version') error.boundaryReason = reason;
   throw error;
+}
+
+/**
+ * The refusal `message` of the parameter `declaration`, when its constructor is the one of a class of a package: the
+ * application cannot edit it, so a factory or a subclass takes the place of the manifest remedy. Any other refusal,
+ * and one that has a remedy of its own, is returned as it is. The code, the reason, the package and the name stay.
+ */
+export function packageConstructorRefusal(syntax: Syntax, declaration: ts.ParameterDeclaration | undefined, message: string): string {
+  const unlisted = /^NEO_TOKEN_BOUNDARY_UNSUPPORTED: (?:manifest-absent|token-not-listed) /.test(message);
+  const remedy = [TOKEN_MANIFEST_REMEDY, CLASS_TOKEN_REMEDY].find((text) => message.endsWith(text));
+  if (declaration === undefined || !unlisted || remedy === undefined) return message;
+  const fileName = syntax.fileNameOf(syntax.sourceFileOf(declaration));
+  if (locatePackage(fileName) === undefined && !/\.d\.[cm]?ts$/.test(fileName)) return message;
+  const head = message.slice(0, -remedy.length);
+  const refused = head.slice(0, -'. '.length).split(' ').pop();
+  const owner = parent(syntax, parent(syntax, declaration)!)!;
+  const nameNode = child(syntax, owner, 'name');
+  const name = nameNode === undefined ? 'the class' : syntax.textOf(nameNode);
+  return `${head}the constructor of ${name}, a class of a package, cannot change here: register ${name} with a factory (useFactory: true) `
+    + `whose dependencies are tokens of this project or tokens a manifest lists, not ${refused}, or register a class of this project `
+    + 'that extends it and declares its own constructor, with parameter types this project can use';
 }
 
 function failField(kind: 'unknown' | 'missing', label: string): never {

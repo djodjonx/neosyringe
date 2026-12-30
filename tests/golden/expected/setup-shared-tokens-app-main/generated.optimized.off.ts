@@ -61,6 +61,16 @@ class NeoContainer {
     this.notifyResolve("Logger_71c9656c", __neoValue);
     return __neoValue;
   }
+  
+  private $b(): InstanceType<typeof Import_0.LogMailer> {
+    let __neoValue: InstanceType<typeof Import_0.LogMailer> = this.instances.get("Mailer_5f566127") as InstanceType<typeof Import_0.LogMailer>;
+    if (__neoValue === undefined) {
+      __neoValue = new Import_0.LogMailer(this.$a());
+      this.instances.set("Mailer_5f566127", __neoValue);
+    }
+    this.notifyResolve("Mailer_5f566127", __neoValue);
+    return __neoValue;
+  }
 
   constructor(
     private name: string = 'NeoContainer'
@@ -146,6 +156,7 @@ class NeoContainer {
     
     
     if (token === "Logger_71c9656c") return this.$a();
+    if (token === "Mailer_5f566127") return this.$b();
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 

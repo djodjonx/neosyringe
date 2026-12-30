@@ -4,8 +4,8 @@
     "sources/setup-shared-tokens-app-main/main.ts"
   ],
   "names": [],
-  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,SAAS,eAAe,aAAa,KAAK,SAAS,OAAO,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAE/D,OAAO,MAAM,2KAEX;;AAEF,UAAU,QAAQ,aAAa,KAAK,OAAO",
+  "mappings": "AAAA,SAAS,qBAAqB,eAAe,OAAO,SAAS;AAC7D,SAAS,eAAe,aAAa,WAAW,aAAa,KAAK,QAAQ,KAAK,SAAS,OAAO,KAAK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEpG,OAAO,MAAM,2KAKX;;AAEF,UAAU,QAAQ,aAAa,KAAK,OAAO;AAC3C,UAAU,QAAQ,aAAa,MAAM,OAAO",
   "sourcesContent": [
-    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport { ConsoleLogger, LoggerToken, type Logger } from '@acme/tokens';\n\nexport const container = defineBuilderConfig({\n  injections: [{ token: useInterface<Logger>(), provider: ConsoleLogger }]\n});\n\ncontainer.resolve(LoggerToken).log('shared token');\n"
+    "import { defineBuilderConfig, useInterface } from '@djodjonx/neosyringe';\nimport { ConsoleLogger, LoggerToken, LogMailer, MailerToken, type Logger, type Mailer } from '@acme/tokens';\n\nexport const container = defineBuilderConfig({\n  injections: [\n    { token: useInterface<Logger>(), provider: ConsoleLogger },\n    { token: useInterface<Mailer>(), provider: LogMailer }\n  ]\n});\n\ncontainer.resolve(LoggerToken).log('shared token');\ncontainer.resolve(MailerToken).send('shared mail');\n"
   ]
 }
