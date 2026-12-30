@@ -221,8 +221,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -614,8 +614,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -1004,8 +1004,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -1319,8 +1319,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -1656,8 +1656,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -2290,8 +2290,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -2711,8 +2711,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);
@@ -3134,8 +3134,8 @@ class NeoContainer {
 
   private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
   private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
-    if (!this.instances.has(__neoKey)) return __neoSeen;
     const __neoInst = this.instances.get(__neoKey);
+    if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
       if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
       __neoSeen.add(__neoInst);

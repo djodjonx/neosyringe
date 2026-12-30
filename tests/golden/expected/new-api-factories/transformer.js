@@ -303,9 +303,9 @@ class NeoContainer_fa2385242009d16aeebc2adc {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -621,9 +621,9 @@ class NeoContainer_dee338afe261c10664f4fa4a {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -910,9 +910,9 @@ class NeoContainer_39ac5da72946e10558b9abe6 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -1175,9 +1175,9 @@ class NeoContainer_8ff11dc1f2cc7e2d069fd5b7 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -1534,9 +1534,9 @@ class NeoContainer_038b1f08b35bb7848c34c499 {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -1975,9 +1975,9 @@ class NeoContainer_a159bf755bf75a502656c3ea {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -2326,9 +2326,9 @@ class NeoContainer_f2b0852b098cf0edd9ea359c {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
@@ -2731,9 +2731,9 @@ class NeoContainer_2e75c69ff3637a623945b9de {
     }
     _neoMiss(__neoErrors, __neoLost, __neoError, __neoKey) { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
     _neoTake(__neoKey, __neoSeen) {
-        if (!this.instances.has(__neoKey))
-            return __neoSeen;
         const __neoInst = this.instances.get(__neoKey);
+        if (__neoInst === undefined && !this.instances.has(__neoKey))
+            return __neoSeen;
         if (__neoInst != null) {
             if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
                 return __neoSeen;
