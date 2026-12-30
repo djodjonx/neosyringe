@@ -60,6 +60,20 @@ describe('a name with no value at run time in a build', { timeout: SLOW }, () =>
     expect(built).toContain('main.ts:3:23');
   });
 
+  it('A2 type only name', async () => {
+    const folder = project(resolving("import { Port } from './port';", 'box.resolve(Port)'), {
+      'src/container.ts': CONTAINER,
+      'src/port.ts': 'export interface Port { run(): number }\n',
+    });
+    const message = "NEO_TOKEN_UNSUPPORTED: type-only-name 'Port' is declared as a type only, so this name holds no value at run time.";
+
+    expect(checkOf(folder).join('\n')).toContain(message);
+    const built = await refusal(folder);
+    expect(built).toContain(message);
+    expect(built).toContain('Fix: Name a class, or write useInterface<T>() as the token of an interface or a type.');
+    expect(built).toContain('main.ts:3:23');
+  });
+
   it('A3 no container', async () => {
     const folder = project(resolving("import type { Reel as A } from './r';", 'box.resolve(A)'), { 'src/container.ts': CONTAINER });
 
