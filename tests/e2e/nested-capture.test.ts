@@ -213,6 +213,69 @@ describe('a disposable transient captured by a nested partial', () => {
     ));
   });
 
+  // A4: T is the parent's own, D sits in a nested partial of that parent.
+  const T_AND_S = ['class T { constructor(readonly d: D) {} }', 'class S { constructor(readonly t: T) {} }'];
+  const PLAIN_T = "{ token: T, lifecycle: 'transient' }";
+  const LOW = (registrations: string): string[] => [partial('low', registrations), partial('high', '', 'extends: [low], ')];
+  const CHILD = builder('c', '', 'useContainer: k, extends: [outer], ');
+
+  it('through a transient of a parent, D in its nested partial', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...LOW(TRANSIENT),
+      ...nested(CAPTOR, 'expects: [T], '),
+      builder('k', PLAIN_T, 'extends: [high], '),
+      CHILD,
+      run('1'),
+    ));
+  });
+
+  it('through a transient of a nested partial of a parent', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...LOW(`${PLAIN_T}, ${TRANSIENT}`),
+      ...nested(CAPTOR, 'expects: [T], '),
+      builder('k', '', 'extends: [high], '),
+      CHILD,
+      run('1'),
+    ));
+  });
+
+  // The parent builds its transient on its own registrations: what the child replaces does not reach it.
+  it('a transient of a parent keeps its D, the child registers a singleton', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...nested(CAPTOR, 'expects: [T], '),
+      builder('k', `${TRANSIENT}, ${PLAIN_T}`),
+      builder('c', '{ token: D, scoped: true }', 'useContainer: k, extends: [outer], '),
+      run('1'),
+    ));
+  });
+
+  it('a transient of a parent reaches its own registration of a token the child replaces', async () => {
+    await refused(lines(
+      'class T {}',
+      'class Own { constructor(readonly d: D) {} }',
+      'class U { constructor(readonly t: T) {} }',
+      'class Mine { constructor(readonly u: U) {} }',
+      'class S { constructor(readonly t: T) {} }',
+      ...nested(CAPTOR, 'expects: [T], '),
+      builder('k', `${TRANSIENT}, { token: T, provider: Own, lifecycle: 'transient' }, { token: U, lifecycle: 'transient' }`),
+      builder('c', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'useContainer: k, extends: [outer], '),
+      run('1'),
+    ));
+  });
+
+  it('a listed captor, through a transient of a nested partial of a parent', async () => {
+    await refused(lines(
+      ...T_AND_S,
+      ...nested(`${TRANSIENT}, ${PLAIN_T}`),
+      builder('k', '', EXTENDS_OUTER),
+      builder('c', `{ token: D, scoped: true }, ${CAPTOR}`, 'useContainer: k, '),
+      run('1'),
+    ));
+  });
+
   // A8: the replaced singleton of the pair is not there any more, the other one is judged.
   it('replaced captor beside a judged one', async () => {
     await refused(lines(
@@ -282,6 +345,47 @@ describe('a nested partial that captures no disposable transient', () => {
       builder('c', '{ token: D, scoped: true }', 'extends: [a, outer], '),
       runClosed('c.resolve(S).d.d'),
     ), 'd');
+  });
+
+  // The parent builds T on its own D: the disposable transient D of the child never reaches S.
+  const KEPT = [
+    'class T { constructor(readonly d: D) {} }',
+    'class S { constructor(readonly t: T) {} }',
+  ];
+  const PARENT_SINGLE = "{ token: D }, { token: T, lifecycle: 'transient' }";
+  const CHILD_D = "{ token: D, lifecycle: 'transient', scoped: true }";
+  const bothClosed = 'export async function run() { const read = c.resolve(S).t.d === k.resolve(D); '
+    + 'await c.destroy(); await k.destroy(); return [read, D.open]; }';
+
+  it('nested captor, a transient of a parent keeps its singleton D', async () => {
+    await accepted(lines(
+      ...KEPT,
+      ...nested('{ token: S }', 'expects: [T], '),
+      builder('k', PARENT_SINGLE),
+      builder('c', CHILD_D, 'useContainer: k, extends: [outer], '),
+      bothClosed,
+    ), true);
+  });
+
+  it('listed captor, a transient of a nested partial of a parent keeps its singleton D', async () => {
+    await accepted(lines(
+      ...KEPT,
+      ...nested(PARENT_SINGLE),
+      builder('k', '', EXTENDS_OUTER),
+      builder('c', `${CHILD_D}, { token: S }`, 'useContainer: k, '),
+      bothClosed,
+    ), true);
+  });
+
+  it('nested captor takes what a closed parent does not export from its own parent', async () => {
+    await accepted(lines(
+      MAY_NEED_D,
+      ...nested('{ token: S }'),
+      builder('g', TRANSIENT),
+      CLOSED_Z('', 'useContainer: g, '),
+      builder('c', '', 'useContainer: k, extends: [outer], '),
+      runClosed(EMPTY),
+    ), null);
   });
 
   it('nested captor takes what a closed parent keeps to itself', async () => {
