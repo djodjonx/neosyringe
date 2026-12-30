@@ -33,8 +33,8 @@ loop, and a long list of `dispose()` calls has no test per slot (before: full 30
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
-| full | 41655 | 294771 | 281.24 |
-| minimal | 38551 | 270935 | 258.20 |
+| full | 41693 | 294807 | 281.24 |
+| minimal | 38589 | 270971 | 258.20 |
 
 A test refuses a budget above the measure of this table (`budgetProblems`).
 
