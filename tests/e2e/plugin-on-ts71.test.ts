@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXPECTED_DIR, GOLDEN_ROOT, TSCONFIG, entryOf, goldenCases } from './helpers/golden-corpus';
 import { diagnosticsText, pluginOutputFrom, validationOf, type RawDiagnostic, type RawPluginResult } from './helpers/golden-outputs';
+import { GOLDEN_PARTS, goldenParts } from './helpers/golden-parts';
 import {
   BAD_CONTAINER,
   OK_CONTAINER,
@@ -24,7 +25,7 @@ import {
 } from './helpers/plugin-sandbox';
 
 // Acceptance line -> test:
-// A2 plugin output, map and diagnostics of every golden case equal the stored files on 7.1.2
+// A2 plugin output, map and diagnostics of golden part <i> of 4 equal the stored files on 7.1.2 (every case is in one part)
 // A3 the plugin selects typescript-native on 7.1.2
 // A5 a Vite watch runs the transform on the changed file and its one importer / alone / and its two importers
 // A6 compiler processes live during and die after a build, a failed build and a watch close
@@ -149,8 +150,8 @@ describe('the plugin on TypeScript 7.1.2', () => {
     }
   }, SLOW);
 
-  it('plugin output, map and diagnostics of every golden case equal the stored files on 7.1.2', () => {
-    const cases = goldenCases();
+  it.each(goldenParts(goldenCases()).map((cases, index) => [index + 1, cases] as const))(
+    `plugin output, map and diagnostics of golden part %i of ${GOLDEN_PARTS} equal the stored files on 7.1.2`, (_part, cases) => {
     const result = runChild(sandboxOf('native'), 'golden', {
       root: GOLDEN_ROOT,
       tsconfig: TSCONFIG,
