@@ -191,6 +191,18 @@ describe('a disposable transient captured by a nested partial', () => {
     ));
   });
 
+  // A4: a transient of a parent is built by the parent, which gives it what it keeps to itself.
+  it('through a transient of a closed parent', async () => {
+    await refused(lines(
+      'class T { constructor(readonly d: D) {} }',
+      'class S { constructor(readonly t: T) {} }',
+      ...nested(CAPTOR, 'expects: [T], '),
+      builder('k', `${TRANSIENT}, { token: T, lifecycle: 'transient' }`, "optimization: { mode: 'closed', roots: [T] }, "),
+      builder('c', '', 'useContainer: k, extends: [outer], '),
+      run('1'),
+    ));
+  });
+
   // A8: the replaced singleton of the pair is not there any more, the other one is judged.
   it('replaced captor beside a judged one', async () => {
     await refused(lines(
