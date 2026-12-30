@@ -1,4 +1,4 @@
-import type { ProgramView, Syntax } from '../compiler';
+import type { ProgramView, SourceFileRef, Syntax } from '../compiler';
 import type { AnalysisError, ConfigCollection, ConfigGraph, DependencyGraph, LocatedError } from './types';
 import { assertAnalysisContext, type AnalysisContext } from '../model/analysisContext';
 import { ConfigCollector } from './collectors';
@@ -282,6 +282,9 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
 
 const snapshots = new WeakMap<ProgramView, Map<string, ProjectSnapshot>>();
 
+/** Given to `rootOf`, which hands it back and asks the compiler nothing: only the closed check of the view runs. */
+const NO_FILE = {} as SourceFileRef;
+
 /**
  * The snapshot of an immutable view. It is shared by every analyzer on that view with the same
  * validation mode and project root. Container identity depends on the root (project-relative origin),
@@ -289,12 +292,14 @@ const snapshots = new WeakMap<ProgramView, Map<string, ProjectSnapshot>>();
  */
 export function snapshotForView(view: ProgramView, context: AnalysisContext): ProjectSnapshot {
   assertAnalysisContext(context);
+  // A cached snapshot is not answered for a closed view.
+  view.rootOf(NO_FILE);
   let byKey = snapshots.get(view);
   if (!byKey) {
     byKey = new Map();
     snapshots.set(view, byKey);
   }
-  const key = `${view.revision}\0${context.validation}\0${context.root}`;
+  const key = `${context.validation}\0${context.root}`;
   let snapshot = byKey.get(key);
   if (!snapshot) {
     snapshot = createSnapshot(view.syntax, view, context);

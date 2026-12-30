@@ -39,12 +39,12 @@ function counted(kind: 'classic' | 'native'): { view: ProgramView; root: string;
   const binding = kind === 'classic' ? createClassicBinding(ts) : native;
   const view = binding.openView(binding.resolveProject({ cwd: root }));
   opened.push(view);
-  const revision = Object.getOwnPropertyDescriptor(view, 'revision')!.get!;
+  const real = Object.getOwnPropertyDescriptor(view, 'revision')!;
   let reads = 0;
   Object.defineProperty(view, 'revision', {
     get() {
       reads += 1;
-      return revision.call(view) as string;
+      return real.get!.call(view) as string;
     },
   });
   return { view, root, reads: () => reads, reset: () => { reads = 0; } };
