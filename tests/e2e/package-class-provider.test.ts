@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HashUtils } from '../../packages/core/src/analyzer/shared/HashUtils';
 import { skipOnNative } from './helpers/native-skip';
 
 /** A refused class of a built package, in the builds: the location, the fix, and no stack trace (#639). Needs `pnpm build`. */
@@ -32,13 +31,12 @@ function write(root: string, files: Record<string, string>): void {
   }
 }
 
-const DESCRIPTOR = 'v1|named|pkg/@acme/tokens/dist/index.d.ts|Mailer|';
-/** The one token the manifest of `@acme/tokens` lists. */
+/** The one token the manifest of `@acme/tokens` lists. Its key is the hash of its descriptor, which the analysis checks. */
 const MAILER = {
   exportPath: 'dist/index.d.ts',
   exportName: 'MailerToken',
-  runtimeKey: `Mailer_${HashUtils.hashDescriptor(DESCRIPTOR)}`,
-  descriptor: DESCRIPTOR,
+  runtimeKey: 'Mailer_3af4a623',
+  descriptor: 'v1|named|pkg/@acme/tokens/dist/index.d.ts|Mailer|',
   typeExport: { exportPath: 'dist/index.d.ts', exportName: 'Mailer' },
 };
 
