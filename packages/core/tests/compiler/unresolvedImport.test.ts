@@ -136,8 +136,38 @@ function importedClasses(n: number): string {
   return writeProject(files);
 }
 
-/** The requests to the native compiler of the analysis of the container of `root`, by method. */
-function requestsOf(root: string, readsImports: boolean): Record<string, number> {
+/**
+ * A healthy project of `n` interfaces provided by an imported class and `n` `resolve` calls, in another file, of imported classes
+ * registered as `{ token }`. `first` is the provider name `C0` is imported under.
+ */
+function calledClasses(n: number, first = 'C0'): string {
+  const indexes = Array.from({ length: n }, (_, index) => index);
+  const files: Record<string, string> = {
+    'src/types.ts': indexes.map((index) => `export interface I${index} {}\n`).join(''),
+    'src/container.ts': containerFile(
+      [
+        ...indexes.map((index) => `import { ${index === 0 ? first : `C${index}`} } from './c${index}.js';`),
+        ...indexes.map((index) => `import { D${index} } from './d${index}.js';`),
+        `import type { ${indexes.map((index) => `I${index}`).join(', ')} } from './types.js';`,
+      ],
+      indexes.flatMap((index) => [`{ token: useInterface<I${index}>(), provider: ${index === 0 ? first : `C${index}`} }`, `{ token: D${index} }`]),
+    ),
+    'src/main.ts': [
+      "import { App } from './container.js';",
+      ...indexes.map((index) => `import { D${index} } from './d${index}.js';`),
+      ...indexes.map((index) => `export const r${index} = App.resolve(D${index});`),
+      '',
+    ].join('\n'),
+  };
+  for (const index of indexes) {
+    files[`src/c${index}.ts`] = `export class C${index} {}\n`;
+    files[`src/d${index}.ts`] = `export class D${index} {}\n`;
+  }
+  return writeProject(files);
+}
+
+/** The requests to the native compiler of the analysis of `analyzed` files of `root`, by method. */
+function requestsOf(root: string, readsImports: boolean, analyzed: readonly string[] = ['container.ts']): Record<string, number> {
   const api = new sync.API({ cwd: root });
   const snapshot = api.createSnapshot({ openProjects: [`${root}/tsconfig.json`] });
   const client = (api as unknown as { client: { apiRequest: (method: string, params: unknown) => unknown } }).client;
@@ -152,7 +182,8 @@ function requestsOf(root: string, readsImports: boolean): Record<string, number>
     opened.push(view);
     // Without `compilerFailure` the analysis reads no import: the difference is what reading them costs.
     const read = readsImports ? view : { ...view, compilerFailure: undefined };
-    expect(new ViewAnalyzer(read, { root, validation: 'strict' }).extractForFile(`${root}/src/container.ts`).errors).toEqual([]);
+    const analyzer = new ViewAnalyzer(read, { root, validation: 'strict' });
+    for (const file of analyzed) expect(analyzer.extractForFile(`${root}/src/${file}`).errors).toEqual([]);
     return requests;
   } finally {
     client.apiRequest = apiRequest;
@@ -162,17 +193,24 @@ function requestsOf(root: string, readsImports: boolean): Record<string, number>
 }
 
 /** What reading the imports adds to the requests of a healthy project of `n` imported classes. */
-function addedRequests(n: number): Record<string, number> {
-  const root = importedClasses(n);
-  const without = requestsOf(root, false);
+function addedRequests(n: number, root = importedClasses(n), analyzed?: readonly string[]): Record<string, number> {
+  const without = requestsOf(root, false, analyzed);
   return Object.fromEntries(
-    Object.entries(requestsOf(root, true))
+    Object.entries(requestsOf(root, true, analyzed))
       .map(([method, count]) => [method, count - (without[method] ?? 0)] as const)
       .filter(([, count]) => count !== 0),
   );
 }
 
 describe('an import of a tsconfig project that names no module', () => {
+  it('calls and providers', () => {
+    const wrong = calledClasses(1, 'Missing');
+    expect(messagesOf(open('native', wrong), wrong)).toEqual([expect.stringMatching(/^NEO_CONFIG_UNSUPPORTED: unresolved-import "Missing" /)]);
+
+    const analyzed = ['container.ts', 'main.ts'];
+    expect(addedRequests(20, calledClasses(20), analyzed)).toEqual(addedRequests(1, calledClasses(1), analyzed));
+  }, TIMEOUT);
+
   it('missing import', () => {
     const container = containerFile(
       ["import { Logger } from './services/logger';", "import { Gone } from './gone.js';", 'class Service { constructor(public gone: Gone) {} }'],
