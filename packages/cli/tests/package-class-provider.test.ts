@@ -80,7 +80,7 @@ const STACK = /^ {4}at /m;
 /** The two ways that work for a constructor the application cannot edit. */
 function expectWays(message: string): void {
   expect(message).toContain('useFactory: true) whose dependencies are tokens of this project or tokens a manifest lists, not Secret');
-  expect(message).toContain('extends it and declares its own constructor, with parameter types this project can use');
+  expect(message).toContain('extends SecretMailer and declares its own constructor, with parameter types this project can use');
 }
 
 describe('the CLI on a refused class of a built package', { timeout: TEST_TIMEOUT }, () => {

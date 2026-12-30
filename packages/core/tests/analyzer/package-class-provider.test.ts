@@ -36,6 +36,7 @@ export interface Secret { key: string }
 export declare class Transport { write(message: string): void }
 export declare class LogMailer implements Mailer { constructor(logger: Logger); send(message: string): void }
 export declare class SecretMailer implements Mailer { constructor(secret: Secret); send(message: string): void }
+export declare class TlsMailer extends SecretMailer {}
 export declare class TransportMailer implements Mailer { constructor(transport: Transport); send(message: string): void }
 export declare const LoggerToken: InterfaceToken<Logger>;
 export declare const MailerToken: InterfaceToken<Mailer>;
@@ -113,10 +114,22 @@ const LOGGER = '{ token: useInterface<Logger>(), provider: ConsoleLogger }';
 const CONSOLE = 'class ConsoleLogger implements Logger { log(message: string): void {} }';
 /** The way that works for a constructor the application cannot edit. */
 const FACTORY = /useFactory: true\) whose dependencies are tokens of this project or tokens a manifest lists, not /;
-const SUBCLASS = /extends it and declares its own constructor, with parameter types this project can use/;
+const SUBCLASS = /its own constructor, with parameter types this project can use/;
+/** The two ways, named after the registered class: a class of a package is extended, a class of the project is edited. */
+const factoryOf = (name: string): string => `register ${name} with a factory (useFactory: true)`;
+const subclassOf = (name: string): string => `or register a class of this project that extends ${name} and declares its own constructor`;
+const editOf = (name: string): string => `or give ${name} its own constructor`;
+/** Per refusal of `REFUSED`: the class that declares the constructor, then the two ways. */
+const WAYS = [
+  ['SecretMailer', factoryOf('SecretMailer'), subclassOf('SecretMailer')],
+  ['TransportMailer', factoryOf('TransportMailer'), subclassOf('TransportMailer')],
+  ['Server', factoryOf('Server'), subclassOf('Server')],
+  ['SecretMailer', factoryOf('Inherits'), editOf('Inherits')],
+  ['SecretMailer', factoryOf('TlsMailer'), subclassOf('TlsMailer')],
+];
 
 /** Each refusal is one registration on its own line, so its place is its line. */
-const REFUSED = `${HEAD}import { LogMailer, SecretMailer, TransportMailer, type Logger, type Mailer } from '@acme/tokens';
+const REFUSED = `${HEAD}import { LogMailer, SecretMailer, TlsMailer, TransportMailer, type Logger, type Mailer } from '@acme/tokens';
 import { Server } from '@acme/bare';
 interface Listener { n: number }
 ${CONSOLE}
@@ -133,6 +146,9 @@ export const noManifest = defineBuilderConfig({ injections: [
 export const inherited = defineBuilderConfig({ injections: [
   { token: useInterface<Mailer>(), provider: Inherits },
 ] });
+export const packageInherited = defineBuilderConfig({ injections: [
+  { token: useInterface<Mailer>(), provider: TlsMailer },
+] });
 `;
 
 describe('a class of a built package as a provider', { timeout: TIMEOUT }, () => {
@@ -146,7 +162,14 @@ describe('a class of a built package as a provider', { timeout: TIMEOUT }, () =>
       refused('provider: TransportMailer', 'token-not-listed @acme/tokens Transport'),
       refused('provider: Server', 'manifest-absent @acme/bare Port'),
       refused('provider: Inherits', 'token-not-listed @acme/tokens Secret'),
+      refused('provider: TlsMailer', 'token-not-listed @acme/tokens Secret'),
     ]);
+    for (const [index, [owner, factory, other]] of WAYS.entries()) {
+      const message = (said as Said[])[index]?.message;
+      expect(message).toContain(`the constructor of ${owner}, a class of a package,`);
+      expect(message).toContain(factory);
+      expect(message).toContain(other);
+    }
     for (const { message } of said as Said[]) {
       expect(message).toMatch(FACTORY);
       expect(message).toMatch(SUBCLASS);
