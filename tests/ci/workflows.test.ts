@@ -182,13 +182,12 @@ function packageNames(): string[] {
     .map((dir) => (JSON.parse(readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8')) as { name: string }).name);
 }
 
-/** Whether a `pnpm ... --filter X` command selects the package: `X` selects it, `!X` selects all the others. */
+/** Whether a `pnpm ... --filter X` command selects the package: each `!X` leaves X out, a plain `X` keeps only the ones named. */
 function filterSelects(command: string, name: string): boolean {
   const tokens: string[] = command.match(/"[^"]*"|\S+/g) ?? [];
-  const at = tokens.indexOf('--filter');
-  if (at < 0 || tokens[at + 1] === undefined) return true;
-  const filter = (tokens[at + 1] ?? '').replace(/^"|"$/g, '');
-  return filter.startsWith('!') ? name !== filter.slice(1) : name === filter;
+  const filters = tokens.flatMap((token, at) => (token === '--filter' ? [(tokens[at + 1] ?? '').replace(/^"|"$/g, '')] : []));
+  const only = filters.filter((filter) => !filter.startsWith('!'));
+  return !filters.includes(`!${name}`) && (only.length === 0 || only.includes(name));
 }
 
 /** `first-last` (1-based) of a top-level job of ci.yml: its key line to its last non-blank line. */
@@ -2615,5 +2614,410 @@ describe('official templates', () => {
       for (const step of job.steps) expect(step.continueOnError || step.if !== undefined, step.run).toBe(false);
       expect(loadJobs('.github/workflows/ci.yml').required?.needs).not.toContain(key);
     }
+  });
+});
+
+const SPLIT_CI = '.github/workflows/ci.yml';
+const SPLIT_CORE = '@djodjonx/neosyringe-core';
+const SPLIT_PLUGIN = '@djodjonx/neosyringe-plugin';
+/** A shard of a matrix of two, as the jobs with no Node axis write it. */
+const HALF = '--shard=${{ matrix.shard }}/2';
+const PLUGIN_TEST = `pnpm --filter ${SPLIT_PLUGIN} run test`;
+const PLUGIN_SHARD_COVERAGE = `${PLUGIN_TEST} --shard=\${{ matrix.shard }}/\${{ matrix.shards }} --coverage --reporter=blob --reporter=default ${['statements', 'branches', 'functions', 'lines'].map((metric) => `--coverage.thresholds.${metric}=0`).join(' ')}`;
+const PLUGIN_MERGE = `pnpm --filter ${SPLIT_PLUGIN} exec vitest run --merge-reports --coverage`;
+const PLUGIN_BLOBS = 'packages/unplugin/.vitest-reports';
+const REST_COVERAGE = `pnpm -r --workspace-concurrency=1 --filter "!${SPLIT_CORE}" --filter "!${SPLIT_PLUGIN}" run test --coverage`;
+const TS6_REST_TEST = `pnpm -r --filter "!${SPLIT_CORE}" run test`;
+const TS_VERSION_ASSERT = 'test "$(node -p "require(\'typescript\').version")" = 6.0.3';
+const ALIAS_ASSERT = `test "$(pnpm --filter ${SPLIT_CORE} exec node -p "require('typescript-native/package.json').version")" = 7.1.2`;
+const LINK_TS71 = 'for p in core unplugin cli; do ln -sfn "$(realpath packages/core/node_modules/typescript-native)" "packages/$p/node_modules/typescript"; done';
+const TS71_E2E = `NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e ${HALF}`;
+const NEW_JOBS = ['test-plugin', 'test-plugin-coverage', 'typescript-6-core', 'typescript-7-1-e2e', 'windows-plugin'];
+
+type Leg = Record<string, string | number>;
+
+/** The `strategy` of a job of ci.yml, `{}` when it has none. */
+function strategyOf(key: string): Record<string, unknown> {
+  const jobs = rawWorkflow(SPLIT_CI).jobs;
+  const job = isRecord(jobs) ? jobs[key] : undefined;
+  return isRecord(job) && isRecord(job.strategy) ? job.strategy : {};
+}
+
+/** The legs GitHub starts for a job: its `include` list, or the product of its axes. A job with no matrix has one leg. */
+function legsOf(key: string): Leg[] {
+  const matrix = strategyOf(key).matrix;
+  if (!isRecord(matrix)) return [{}];
+  const axes = Object.entries(matrix).filter(([name]) => name !== 'include' && name !== 'exclude');
+  const include = (Array.isArray(matrix.include) ? matrix.include.filter(isRecord) : []) as Leg[];
+  if (matrix.exclude !== undefined || (axes.length > 0 && include.length > 0)) throw new Error(`${key}: matrix not modelled`);
+  if (axes.length === 0) return include;
+  return axes.reduce<Leg[]>((legs, [name, values]) => legs.flatMap((leg) => (values as Array<string | number>).map((value) => ({ ...leg, [name]: value }))), [{}]);
+}
+
+/** What one leg of a job runs when no step fails: its Node version and the steps whose condition holds, matrix values written in. */
+function legRun(job: Job, leg: Leg): { node: string; steps: Step[]; runs: string[] } {
+  const context = { matrix: leg };
+  const matrixOnly = (text: string) => text.replace(/\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g, (_, name: string) => String(leg[name] ?? ''));
+  const holds = (condition: string) => truthy(evaluate(condition.replace(/^\$\{\{|\}\}$/g, '').replaceAll('!cancelled()', 'true'), context));
+  const steps = job.steps.filter((step) => step.if === undefined || holds(step.if));
+  const setup = job.steps.find((step) => step.uses === SETUP);
+  return {
+    node: matrixOnly(String(setup?.with['node-version'] ?? '')),
+    steps,
+    runs: steps.flatMap((step) => (step.run === undefined ? [] : [matrixOnly(step.run)])),
+  };
+}
+
+/** The exit status of the blob count step of a merge job, on a folder of `blobs` files. */
+function blobCountStatus(command: string, folder: string, blobs: number): number | null {
+  const directory = mkdtempSync(path.join(tmpdir(), 'blob-count-'));
+  try {
+    mkdirSync(path.join(directory, folder), { recursive: true });
+    for (let at = 1; at <= blobs; at++) writeFileSync(path.join(directory, folder, `blob-${at}.json`), '[]');
+    return spawnSync('bash', ['-e', '-c', command], { cwd: directory, encoding: 'utf8' }).status;
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function blobCountCommand(jobs: Record<string, Job>, key: string): string {
+  return jobs[key]?.steps.find((step) => step.name === 'Count the coverage blobs')?.run ?? 'exit 99';
+}
+
+/** The names of the workspace packages that have a `test` script, from the globs of pnpm-workspace.yaml. */
+function testedPackages(): string[] {
+  const workspace = parse(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8')) as { packages: string[] };
+  return workspace.packages.flatMap((glob) => {
+    const parent = glob.replace(/\/\*$/, '');
+    return readdirSync(path.join(root, parent)).flatMap((dir) => {
+      const manifest = path.join(root, parent, dir, 'package.json');
+      if (!existsSync(manifest)) return [];
+      const json = JSON.parse(readFileSync(manifest, 'utf8')) as { name: string; scripts?: { test?: string } };
+      return json.scripts?.test === undefined ? [] : [json.name];
+    });
+  });
+}
+
+/** The first line of the job `key` that starts with `start` once trimmed, as cited; `0` when there is none. */
+function ciStart(key: string, start: string): string {
+  const [from = 0, to = 0] = jobLines(key).split('-').map(Number);
+  const lines = readFileSync(path.join(root, SPLIT_CI), 'utf8').split('\n');
+  return String(lines.findIndex((line, index) => index + 1 >= from && index + 1 <= to && line.trim().startsWith(start)) + 1);
+}
+
+/** `name line of the step first`-`run line of the step last` of a job of ci.yml. */
+function ciSteps(key: string, first: string, last: string): string {
+  const lines = readFileSync(path.join(root, SPLIT_CI), 'utf8').split('\n');
+  const from = ciLine(key, `- name: ${first}`);
+  const named = ciLine(key, `- name: ${last}`);
+  const to = named === 0 ? 0 : lines.findIndex((line, index) => index >= named && line.trim().startsWith('run:')) + 1;
+  return `${from}-${to}`;
+}
+
+/** The `ci.yml:N` and `ci.yml:N-M` citations of a text, as `N` or `N-M`, sorted. */
+function ciCitations(text: string): string[] {
+  return [...text.matchAll(/ci\.yml:(\d+(?:-\d+)?)/g)].map((match) => match[1] ?? '').sort();
+}
+
+describe('CI split', () => {
+  it('split: plugin legs', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const job = jobs['test-plugin'];
+    expect(job, 'ci.yml has no job test-plugin').toBeDefined();
+    expect(job?.needs).toEqual([]);
+    expect(job?.if).toBeUndefined();
+    const legs = legsOf('test-plugin').map((leg) => ({ leg, ...legRun(job!, leg) }));
+    expect(legs.map(({ node, leg }) => `${node}: ${String(leg.shard)}/${String(leg.shards)}`)).toEqual(['22: 1/3', '22: 2/3', '22: 3/3', '24: 1/1', '26: 1/1']);
+    const zero = ['statements', 'branches', 'functions', 'lines'].map((metric) => `--coverage.thresholds.${metric}=0`).join(' ');
+    for (const { node, leg, runs: commands } of legs) {
+      const expected = node === '22'
+        ? `${PLUGIN_TEST} --shard=${String(leg.shard)}/3 --coverage --reporter=blob --reporter=default ${zero}`
+        : PLUGIN_TEST;
+      expect(commands, `Node ${node}`).toEqual(['pnpm build', expected]);
+    }
+    const upload = rawSteps('test-plugin').filter((step) => String(step.uses).startsWith('actions/upload-artifact@'));
+    expect(upload).toHaveLength(1);
+    expect(upload[0]?.uses).toBe(UPLOAD_ARTIFACT);
+    expect(upload[0]?.if).toBe('matrix.node-version == 22');
+    // `core-blob-*` is what `test-core-coverage` downloads: a plugin blob must not match it.
+    expect(upload[0]?.with).toEqual({
+      name: 'plugin-blob-${{ matrix.shard }}',
+      path: PLUGIN_BLOBS,
+      'if-no-files-found': 'error',
+      overwrite: true,
+      'include-hidden-files': true,
+    });
+    // Thresholds are off on the two shard commands only.
+    const off = Object.entries(jobs).flatMap(([key, item]) => runs(item).filter((run) => run.includes('coverage.thresholds')).map((run) => [key, run]));
+    expect(off).toEqual([['test-core', CORE_SHARD_COVERAGE], ['test-plugin', PLUGIN_SHARD_COVERAGE]]);
+  });
+
+  it('split: plugin merge', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const job = jobs['test-plugin-coverage'];
+    expect(job, 'ci.yml has no job test-plugin-coverage').toBeDefined();
+    expect(job?.needs).toEqual(['test-plugin']);
+    expect(job?.if).toBeUndefined();
+    expect(job?.steps.filter((step) => step.if !== undefined || step.continueOnError)).toEqual([]);
+    expect(job?.steps.find((step) => step.uses === SETUP)?.with['node-version']).toBe(22);
+    const count = blobCountCommand(jobs, 'test-plugin-coverage');
+    expect(job?.steps.map((step) => step.uses ?? step.run)).toEqual([CHECKOUT, SETUP, 'pnpm build', DOWNLOAD_ARTIFACT, count, PLUGIN_MERGE, CODECOV]);
+    expect(rawSteps('test-plugin-coverage').find((step) => step.uses === DOWNLOAD_ARTIFACT)?.with).toEqual({
+      pattern: 'plugin-blob-*',
+      'merge-multiple': true,
+      path: PLUGIN_BLOBS,
+    });
+    expect([2, 3, 4].map((blobs) => blobCountStatus(count, PLUGIN_BLOBS, blobs) === 0)).toEqual([false, true, false]);
+    const config = readFileSync(path.join(root, 'packages/unplugin/vitest.config.ts'), 'utf8');
+    const block = /thresholds:\s*\{([^}]*)\}/.exec(config)?.[1] ?? '';
+    const thresholds = Object.fromEntries([...block.matchAll(/(\w+):\s*(\d+)/g)].map((found) => [found[1], Number(found[2])]));
+    expect(thresholds).toEqual({ statements: 92, branches: 84, functions: 96, lines: 94 });
+  });
+
+  it('split: shards', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const found: Record<string, string[]> = {};
+    for (const [key, job] of Object.entries(jobs)) {
+      for (const leg of legsOf(key)) {
+        const ran = legRun(job, leg);
+        for (const command of ran.runs) {
+          const shard = /--shard=(\S+)/.exec(command)?.[1];
+          if (shard !== undefined) (found[`${key} ${ran.node}`] ??= []).push(shard);
+        }
+      }
+    }
+    const shards = (total: number) => Array.from({ length: total }, (_, at) => `${at + 1}/${total}`);
+    expect(found).toEqual({
+      'test-core 22': shards(4),
+      'test-core 24': shards(2),
+      'test-core 26': shards(2),
+      'test-plugin 22': shards(3),
+      'e2e 22': shards(2),
+      'typescript-6-e2e 22': shards(2),
+      'typescript-7-1-e2e 22': shards(2),
+      'windows-e2e 22': shards(2),
+      'windows-core 22': shards(2),
+      'test-ci 22': shards(2),
+    });
+    const count = blobCountCommand(jobs, 'test-core-coverage');
+    expect([3, 4, 5].map((blobs) => blobCountStatus(count, BLOB_FOLDER, blobs) === 0)).toEqual([false, true, false]);
+    // The archives are validated by one shard, and still after a red e2e step.
+    const windows = jobs['windows-e2e']!;
+    const validating = legsOf('windows-e2e').flatMap((leg) => legRun(windows, leg).runs.filter((run) => run === 'node scripts/ci/consumer-dist.mjs'));
+    expect(validating).toHaveLength(1);
+    expect(windows.steps.find((step) => step.run === 'node scripts/ci/consumer-dist.mjs')?.if).toBe('${{ !cancelled() && matrix.shard == 1 }}');
+  });
+
+  it('split: test filters', () => {
+    const job = loadJobs(SPLIT_CI).test!;
+    expect(job.name).toBe('Test (Node ${{ matrix.node-version }})');
+    expect(strategyOf('test')).toEqual({ matrix: { 'node-version': [22, 24, 26] }, 'fail-fast': false });
+    expect(job.steps.map((step) => step.name ?? step.uses)).toEqual([
+      CHECKOUT, SETUP, 'Build packages', 'Compiler contract', 'Lint and unsafe types', 'Type check', 'Test with coverage', 'Upload coverage to Codecov',
+    ]);
+    expect(runs(job)).toEqual([
+      'pnpm build',
+      'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler',
+      'pnpm lint && node scripts/ci/no-unsafe-types.mjs --candidate-sources',
+      'pnpm typecheck',
+      REST_COVERAGE,
+    ]);
+  });
+
+  it('split: package map', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const names = testedPackages();
+    expect(names).toContain(SPLIT_CORE);
+    expect(names).toContain(SPLIT_PLUGIN);
+    // A whole package suite: `pnpm test`, or a `run test` through a filter.
+    const suite = /^pnpm test(?::coverage)?(?=\s|$)|\brun test(?=\s|$)/;
+    const found: Record<string, Record<string, string[]>> = {};
+    for (const [key, job] of Object.entries(jobs)) {
+      for (const leg of legsOf(key)) {
+        const ran = legRun(job, leg);
+        const six = ran.runs.some((run) => run.includes('typescript: 6.0.3'));
+        const where = job.runsOn === 'windows-latest' ? `Windows ${ran.node}` : six ? `TypeScript 6 ${ran.node}` : `Linux ${ran.node}`;
+        for (const command of ran.runs.filter((run) => suite.test(run))) {
+          const shard = /--shard=(\d+)\/\d+/.exec(command)?.[1];
+          for (const name of names.filter((one) => filterSelects(command, one))) {
+            ((found[where] ??= {})[name] ??= []).push(shard === undefined ? key : `${key} #${shard}`);
+          }
+        }
+      }
+    }
+    /** The jobs of a place: one job per package, whole or in all its shards. */
+    const place = (core: string[], plugin: string[], rest: string) =>
+      Object.fromEntries(names.map((name) => [name, name === SPLIT_CORE ? core : name === SPLIT_PLUGIN ? plugin : [rest]]));
+    const cut = (key: string, total: number) => Array.from({ length: total }, (_, at) => `${key} #${at + 1}`);
+    expect(found).toEqual({
+      'Linux 22': place(cut('test-core', 4), cut('test-plugin', 3), 'test'),
+      'Linux 24': place(cut('test-core', 2), ['test-plugin'], 'test'),
+      'Linux 26': place(cut('test-core', 2), ['test-plugin'], 'test'),
+      'TypeScript 6 22': place(['typescript-6-core'], ['typescript-6'], 'typescript-6'),
+      'Windows 22': place(cut('windows-core', 2), ['windows-plugin'], 'windows-packages'),
+    });
+  });
+
+  it('split: typescript-6-core', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const core = jobs['typescript-6-core'];
+    expect(core, 'ci.yml has no job typescript-6-core').toBeDefined();
+    expect(core?.name).toBe('TypeScript 6 core (Node 22)');
+    expect(core?.runsOn).toBe('ubuntu-latest');
+    expect(core?.needs).toEqual([]);
+    expect(core?.steps.find((step) => step.uses === SETUP)?.with['node-version']).toBe(22);
+    expect(core?.steps.filter((step) => step.if !== undefined || step.continueOnError)).toEqual([]);
+    expect(runs(core!)).toEqual([USE_TYPESCRIPT_6, 'pnpm build', `pnpm --filter ${SPLIT_CORE} run test`]);
+    expect(runs(jobs['typescript-6']!)).toEqual([
+      USE_TYPESCRIPT_6,
+      'pnpm build',
+      `pnpm --filter ${SPLIT_CORE} exec vitest run tests/compiler`,
+      `${TS_VERSION_ASSERT} && node scripts/ci/consumer-types-scale.mjs 10000 --distinct`,
+      'pnpm typecheck',
+      TS6_REST_TEST,
+    ]);
+  });
+
+  it('split: typescript-7-1-e2e', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const job = jobs['typescript-7-1-e2e'];
+    expect(job, 'ci.yml has no job typescript-7-1-e2e').toBeDefined();
+    expect(job?.runsOn).toBe('ubuntu-latest');
+    expect(job?.needs).toEqual([]);
+    expect(job?.steps.find((step) => step.uses === SETUP)?.with['node-version']).toBe(22);
+    expect(job?.steps.filter((step) => step.if !== undefined || step.continueOnError)).toEqual([]);
+    expect(runs(job!)).toEqual([USE_TYPESCRIPT_6, ALIAS_ASSERT, 'pnpm build', LINK_TS71, TS_VERSION_ASSERT, TS71_E2E]);
+    expect(runs(jobs['typescript-7-1']!)).toEqual([
+      USE_TYPESCRIPT_6,
+      ALIAS_ASSERT,
+      'pnpm build',
+      `pnpm --filter ${SPLIT_CORE} exec vitest run tests/compiler`,
+      `pnpm --filter ${SPLIT_CORE} exec vitest run tests/selectBinding.test.ts tests/typescriptSupport.test.ts`,
+      `pnpm --filter ${SPLIT_PLUGIN} exec vitest run tests/tscGuard.test.ts tests/transformer7.test.ts`,
+      'pnpm --filter @djodjonx/neosyringe-cli exec vitest run tests/cli-on-ts71.test.ts',
+      'node scripts/ci/consumer-dist.mjs --typescript 7.1.2',
+      'pnpm exec vitest run tests/e2e/plugin-on-ts71.test.ts',
+      'NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm exec vitest run tests/ci/setup-examples.test.ts -t "each example"',
+      'pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts',
+      LINK_TS71,
+      TS_VERSION_ASSERT,
+    ]);
+  });
+
+  it('split: version asserts', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    for (const key of ['typescript-6', 'typescript-6-core', 'typescript-6-e2e', 'typescript-7-1', 'typescript-7-1-e2e']) {
+      const commands = jobs[key] === undefined ? [] : runs(jobs[key]!);
+      const buildAt = commands.indexOf('pnpm build');
+      const overrideAt = commands.findIndex((command) => command === USE_TYPESCRIPT_6);
+      expect(overrideAt, `${key}: overrides and asserts 6.0.3`).toBeGreaterThanOrEqual(0);
+      expect(buildAt, `${key}: before the build`).toBeGreaterThan(overrideAt);
+      if (key.startsWith('typescript-7-1')) {
+        expect(commands.indexOf(ALIAS_ASSERT), `${key}: asserts the alias`).toBeGreaterThan(overrideAt);
+        expect(buildAt, `${key}: alias before the build`).toBeGreaterThan(commands.indexOf(ALIAS_ASSERT));
+      }
+    }
+  });
+
+  it('split: required needs', () => {
+    const needs = loadJobs(SPLIT_CI).required?.needs ?? [];
+    expect(needs).toEqual(expect.arrayContaining(NEW_JOBS));
+    for (const key of NEW_JOBS) {
+      for (const result of ['failure', 'cancelled', 'skipped']) {
+        const ran = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, JOB_RESULTS: JSON.stringify(Object.fromEntries(needs.map((need) => [need, { result: need === key ? result : 'success' }]))) },
+        });
+        expect(ran.status, `${key} ${result}`).toBe(1);
+        expect(ran.stderr, `${key} ${result}`).toContain(`${key}=${result}`);
+      }
+    }
+  });
+
+  it('split: matrices and timeouts', () => {
+    const jobs = loadJobs(SPLIT_CI);
+    const matrixed = Object.keys(jobs).filter((key) => strategyOf(key).matrix !== undefined);
+    expect(matrixed.sort()).toEqual([
+      'bun', 'direct-run', 'distribution', 'e2e', 'test', 'test-ci', 'test-core', 'test-plugin',
+      'typescript-6-e2e', 'typescript-7-1-e2e', 'windows-core', 'windows-e2e',
+    ]);
+    for (const key of matrixed) expect(strategyOf(key)['fail-fast'], `${key}: fail-fast`).toBe(false);
+    const timeouts = Object.fromEntries(Object.entries(jobs).flatMap(([key, job]) => (job.timeoutMinutes === undefined ? [] : [[key, job.timeoutMinutes]])));
+    expect(timeouts).toEqual({
+      'historical-migration': 20,
+      'windows-core': 30,
+      'windows-packages': 30,
+      'windows-plugin': 30,
+      'windows-e2e': 30,
+      'official-templates': 30,
+      'direct-run': 30,
+      bun: 30,
+      examples: 30,
+    });
+  });
+
+  it('split: pages and citations', () => {
+    const coreCover = () => String(ciLine('test-core', `run: ${CORE_SHARD_COVERAGE}`));
+    const coreBare = () => String(ciLine('test-core', `run: ${CORE_SHARD}`));
+    const coreMerge = () => String(ciLine('test-core-coverage', `run: ${CORE_MERGE}`));
+    const pluginCover = () => String(ciLine('test-plugin', `run: ${PLUGIN_SHARD_COVERAGE}`));
+    const pluginBare = () => String(ciLine('test-plugin', `run: ${PLUGIN_TEST}`));
+    const pluginMerge = () => String(ciLine('test-plugin-coverage', `run: ${PLUGIN_MERGE}`));
+    const restCover = () => String(ciLine('test', `run: ${REST_COVERAGE}`));
+    const testNode = () => ciStart('test', 'node-version');
+    const coreMatrix = () => `${ciLine('test-core', 'matrix:')}-${ciLine('test-core', '- { node-version: 26, shard: 2, shards: 2 }')}`;
+    const pluginMatrix = () => `${ciLine('test-plugin', 'matrix:')}-${ciLine('test-plugin', '- { node-version: 26, shard: 1, shards: 1 }')}`;
+    const contracts = () => String(ciLine('test-ci', `run: pnpm test:ci ${HALF}`));
+    const windows = () => ['windows-core', 'windows-packages', 'windows-plugin', 'windows-e2e'].map(jobLines);
+
+    /** Per page, each line that cites ci.yml and what it must cite. The page holds no other citation. */
+    const pages: Array<[string, Array<[string, string[]]>]> = [
+      ['RELEASE.md', [
+        ['Le job CI `test` déclare', [testNode()]],
+        ['Les jobs `e2e`, `consumer-types` et `distribution`', ['e2e', 'consumer-types', 'distribution'].map((key) => ciStart(key, 'node-version'))],
+        ['Le job `distribution` le lance après `check-dist`', [ciSteps('distribution', 'Check published entries', 'Consumer distribution')]],
+      ]],
+      ['contributing/release/compatibility.md', [
+        ['- Node 22, Node 24 and Node 26 on `ubuntu-latest`', [
+          `${ciLine('test', 'runs-on: ubuntu-latest')}-${testNode()}`,
+          restCover(), coreCover(), coreBare(), coreMerge(), pluginCover(), pluginBare(), pluginMerge(), contracts(),
+        ]],
+        ['- The e2e job pins Node 22', [ciStart('e2e', 'node-version')]],
+        ['- TypeScript 5.9.3, 6.0.3 and 7.1.2.', ['distribution', 'typescript-6', 'typescript-6-e2e', 'typescript-6-core'].map(jobLines)],
+        ['- Windows:', [...windows(), ciStart('required', 'needs:')]],
+        ['- What CI runs.', [testNode(), coreMatrix(), pluginMatrix(), coreCover(), coreMerge(), pluginCover(), pluginMerge()]],
+        ['- What the runtime needs. `await using` itself', [coreMatrix()]],
+        ['- Cancellation signal (topic 19).', [testNode()]],
+        ['- The new consumer fixtures run in CI', [
+          ciSteps('consumer-types', 'Positive consumer types', 'Negative UI serialize consumer types'),
+          ciSteps('consumer-types', 'Positive consumer types from the packed archive', 'Negative UI serialize consumer types from the packed archive'),
+        ]],
+        ['- A Node 24 run of the candidate.', [testNode()]],
+        ['- A TypeScript version outside the declared range.', [ciSteps('distribution', 'TypeScript above the range', 'TypeScript above the range')]],
+      ]],
+      ['contributing/release/production-support.md', [['| Windows |', windows()]]],
+      ['contributing/benchmarks/G15-light-loading.md', [['The cold-import test loads the plugin', [contracts()]]]],
+      ['contributing/benchmarks/topic-02-13.md', [['`--pack` sans valeur', [
+        ciSteps('consumer-types', 'Scale consumer types 1000 from the packed archive', 'Scale consumer types 10000 distinct classes from the packed archive'),
+      ]]]],
+    ];
+    for (const [file, lines] of pages) {
+      for (const [marker, expected] of lines) {
+        expect(ciCitations(pageLine(file, marker)), `${file}: ${marker}`).toEqual([...expected].sort());
+      }
+      expect(ciCitations(readFileSync(path.join(root, file), 'utf8')), `${file}: no other citation`).toEqual(lines.flatMap(([, expected]) => expected).sort());
+    }
+
+    const composition = pageLine('contributing/release/qualification.md', 'The proof `integration-composition` runs');
+    expect(ciCitations(composition)).toEqual([coreCover(), coreBare()].sort());
+    const ledger = JSON.parse(readFileSync(path.join(root, 'contributing/release/qualification-ledger.json'), 'utf8')) as { entries: Array<{ id: string; missing?: string }> };
+    const unit = ledger.entries.find((entry) => entry.id === 'unit')?.missing ?? '';
+    expect(ciCitations(unit)).toEqual([coreCover(), coreMerge(), restCover(), pluginCover(), pluginMerge()].sort());
+
+    const compatibility = readFileSync(path.join(root, 'contributing/release/compatibility.md'), 'utf8');
+    for (const key of NEW_JOBS) expect(compatibility, `compatibility.md names ${key}`).toContain(`\`${key}\``);
+    for (const key of ['test-plugin', 'test-plugin-coverage']) expect(unit, `the unit row names ${key}`).toContain(`\`${key}\``);
+    expect(pageLine('contributing/release/production-support.md', '| Windows |')).toContain('`windows-plugin`');
   });
 });
