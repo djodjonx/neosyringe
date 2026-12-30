@@ -53,6 +53,7 @@ Declares a reusable part of a configuration. A `defineBuilderConfig` extends it 
 | Name | Type | Description |
 |------|------|-------------|
 | `config.injections` | `Injection[]` | Services provided by this partial |
+| `config.extends` | `PartialConfig[]` | Other partials this one is built from |
 | `config.expects` | `any[]` | Tokens this partial expects from its host container |
 
 Use `expects` when the services of a partial depend on tokens that the host container registers. It is common in feature-first architectures, where a shared kernel registers the cross-cutting services.

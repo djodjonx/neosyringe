@@ -183,6 +183,7 @@ The types refuse part of this table, and the build refuses all of it. `Alias<T, 
 ```typescript
 interface PartialConfig {
   injections?: Injection[];
+  extends?: readonly PartialConfig[];
   expects?: Array<Token<any>>;
 }
 ```
@@ -192,6 +193,7 @@ A reusable configuration block.
 | Property | Type | Description |
 |----------|------|-------------|
 | `injections` | `Injection[]` | Services provided by this partial |
+| `extends` | `PartialConfig[]` | Other partials this one is built from |
 | `expects` | `Array<Token<any>>` | Token references expected from the host container |
 
 The `expects` field accepts the same token expressions used in `token:` fields:
@@ -210,7 +212,6 @@ The main configuration of a container.
 interface BuilderConfig extends PartialConfig, BuilderCapabilities {
   name?: string;
   scopeInputs?: readonly InputToken[];
-  extends?: readonly PartialConfig[];
   useContainer?: CoreContainer | Record<string, unknown>;
 }
 
