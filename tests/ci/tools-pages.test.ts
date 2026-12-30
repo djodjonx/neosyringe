@@ -131,6 +131,22 @@ describe('Tools pages (#184)', () => {
     expect(said, 'the way out for a larger graph').toMatch(/larger graph[^.]*`--graph`/);
   });
 
+  it('graph.md ties each Mermaid edge limit to its versions', () => {
+    const said = proseLines(sectionOf(read(GRAPH), '## Print Mermaid')).map(({ text }) => text).join(' ');
+
+    // Each sentence ties the edge limits it gives to the Mermaid versions it names (#640).
+    const limits: Record<string, number[]> = {};
+    for (const sentence of said.split(/(?<=\.)\s+/)) {
+      const edges = [...sentence.matchAll(/(\d+) edges/g)].map((match) => Number(match[1]));
+      const versions = [...sentence.matchAll(/Mermaid (\d{2}(?:(?:, | and )\d{2}\b)*)/g)].flatMap(
+        (match) => (match[1] ?? '').match(/\d+/g) ?? [],
+      );
+      for (const version of edges.length > 0 ? versions : []) limits[version] = [...(limits[version] ?? []), ...edges];
+    }
+
+    expect(limits).toEqual({ '11': [500], '12': [500], '13': [5000] });
+  });
+
   it('graph.md installs in VS Code from the Open VSX file, first', () => {
     const graph = read(GRAPH);
     expect(graph).not.toContain(BY_NAME);
