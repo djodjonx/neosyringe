@@ -93,25 +93,46 @@ export function boundaryUnsupported(reason: BoundaryReason, detail?: BoundaryDet
   throw error;
 }
 
+/** The registered class: its name, and the `extends` clause it takes its constructor from when it declares none. */
+export interface RegisteredClass {
+  name: string;
+  heritage?: ts.Node;
+}
+
+/** A node of an installed package, or of declarations: the application cannot edit the class it is part of. */
+function isOfPackageClass(syntax: Syntax, node: ts.Node): boolean {
+  const fileName = syntax.fileNameOf(syntax.sourceFileOf(node));
+  return locatePackage(fileName) !== undefined || /\.d\.[cm]?ts$/.test(fileName);
+}
+
 /**
  * The refusal `message` of the parameter `declaration`, when its constructor is the one of a class of a package: the
- * application cannot edit it, so a factory or a subclass takes the place of the manifest remedy. Any other refusal,
- * and one that has a remedy of its own, is returned as it is. The code, the reason, the package and the name stay.
+ * application cannot edit it, so a factory or a constructor of the project takes the place of the manifest remedy. Both
+ * name the registered class: a subclass of it, or its own constructor when it is a class of the project that inherits
+ * this one. Any other refusal, and one that has a remedy of its own, is returned as it is. The code, the reason, the
+ * package and the refused name stay.
  */
-export function packageConstructorRefusal(syntax: Syntax, declaration: ts.ParameterDeclaration | undefined, message: string): string {
+export function packageConstructorRefusal(
+  syntax: Syntax,
+  declaration: ts.ParameterDeclaration | undefined,
+  message: string,
+  registered: RegisteredClass,
+): string {
   const unlisted = /^NEO_TOKEN_BOUNDARY_UNSUPPORTED: (?:manifest-absent|token-not-listed) /.test(message);
   const remedy = [TOKEN_MANIFEST_REMEDY, CLASS_TOKEN_REMEDY].find((text) => message.endsWith(text));
-  if (declaration === undefined || !unlisted || remedy === undefined) return message;
-  const fileName = syntax.fileNameOf(syntax.sourceFileOf(declaration));
-  if (locatePackage(fileName) === undefined && !/\.d\.[cm]?ts$/.test(fileName)) return message;
+  if (declaration === undefined || !unlisted || remedy === undefined || !isOfPackageClass(syntax, declaration)) return message;
   const head = message.slice(0, -remedy.length);
   const refused = head.slice(0, -'. '.length).split(' ').pop();
-  const owner = parent(syntax, parent(syntax, declaration)!)!;
-  const nameNode = child(syntax, owner, 'name');
-  const name = nameNode === undefined ? 'the class' : syntax.textOf(nameNode);
-  return `${head}the constructor of ${name}, a class of a package, cannot change here: register ${name} with a factory (useFactory: true) `
-    + `whose dependencies are tokens of this project or tokens a manifest lists, not ${refused}, or register a class of this project `
-    + 'that extends it and declares its own constructor, with parameter types this project can use';
+  const ownerName = child(syntax, parent(syntax, parent(syntax, declaration)!)!, 'name');
+  const owner = ownerName === undefined ? 'the class' : syntax.textOf(ownerName);
+  const name = registered.name === 'Anonymous' ? 'the class' : registered.name;
+  const editable = registered.heritage !== undefined && !isOfPackageClass(syntax, registered.heritage);
+  const constructorOfProject = editable
+    ? `give ${name} its own constructor`
+    : `register a class of this project that extends ${name} and declares its own constructor`;
+  return `${head}the constructor of ${owner}, a class of a package, cannot change here: register ${name} with a factory (useFactory: true) `
+    + `whose dependencies are tokens of this project or tokens a manifest lists, not ${refused}, or ${constructorOfProject}, `
+    + 'with parameter types this project can use';
 }
 
 function failField(kind: 'unknown' | 'missing', label: string): never {
