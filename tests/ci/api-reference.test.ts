@@ -389,6 +389,27 @@ describe('API reference', () => {
     expect(checked, 'links with a fragment to the API pages in examples').toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
+  it('the API pages and the partials guide show extends on a partial', () => {
+    const section = (file: string, title: string): string => sections(read(file)).find((entry) => entry.title === title)?.body ?? '';
+    const fence = (body: string): string => /```typescript\n([\s\S]*?)```/.exec(body)?.[1] ?? '';
+    const row = (body: string, first: string): string => body.split('\n').find((line) => line.startsWith(`| \`${first}\` |`)) ?? '';
+
+    const partial = section('docs/api/types.md', 'PartialConfig');
+    expect(fence(partial)).toContain('extends?: readonly PartialConfig[];');
+    expect(row(partial, 'extends'), 'types.md, PartialConfig').toContain('partials');
+    const builder = section('docs/api/types.md', 'BuilderConfig');
+    expect(fence(builder)).toContain('extends PartialConfig');
+    expect(fence(builder), 'BuilderConfig inherits extends').not.toContain('extends?:');
+    expect(row(builder, 'extends'), 'types.md, BuilderConfig').not.toBe('');
+
+    expect(row(section('docs/api/functions.md', 'definePartialConfig'), 'config.extends'), 'functions.md').toContain('partials');
+
+    const option = /^### extends\n([\s\S]*?)(?=^### |(?![\s\S]))/m.exec(section('docs/api/configuration.md', 'PartialConfig Options'))?.[1] ?? '';
+    expect(option.split('\n')).toEqual(expect.arrayContaining(['- **Since:** unreleased', 'Type: `PartialConfig[]`']));
+
+    expect(read('docs/guide/partials.md')).toContain('A partial can list partials in `extends`');
+  });
+
   it('each NeoSyringePluginOptions field has an H2 with Type and Default', () => {
     const fields = pluginOptionsOf(root);
     expect(fields).toEqual(['debug', 'devtools', 'observation', 'project', 'testOverrides', 'validation']);
