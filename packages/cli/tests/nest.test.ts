@@ -39,3 +39,28 @@ describe('cycles of nested partials on the command line', () => {
     ]);
   }, 60_000);
 });
+
+// #638 (MG-68): a singleton of a nested partial that captures a disposable transient.
+describe('captures of nested partials on the command line', () => {
+  it('nested capture once', () => {
+    const partials = `${NEO}export class D { d = 1; dispose() {} }
+export class S { s = 1; constructor(d: D) {} }
+export const a = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });
+export const inner = definePartialConfig({ expects: [D], injections: [{ token: S }] });
+export const outer = definePartialConfig({ extends: [inner], injections: [] });
+`;
+    const container = (name: string): string => [
+      NEO.trimEnd(),
+      "import { a, outer } from './partials.js';",
+      `export const ${name} = defineBuilderConfig({ name: '${name}', extends: [a, outer], injections: [] });`,
+      '',
+    ].join('\n');
+    const root = writeProject({ 'src/partials.ts': partials, 'src/one.ts': container('One'), 'src/two.ts': container('Two') });
+    const ran = spawnSync(process.execPath, [cli, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+    const report = JSON.parse(ran.stdout) as { errors: Array<{ code?: string; file: string; line: number }> };
+
+    expect(report.errors.map(({ code, file, line }) => ({ code, file, line }))).toEqual([
+      { code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', file: 'src/partials.ts', line: 5 },
+    ]);
+  }, 60_000);
+});
