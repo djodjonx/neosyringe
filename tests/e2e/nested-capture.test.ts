@@ -17,7 +17,7 @@ const TSCONFIG = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.j
 const AT = '/*!*/';
 
 const HEAD = `import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';
-class D { d = 'd'; dispose() {} }
+class D { static open = 0; d = 'd'; constructor() { D.open += 1; } dispose() { D.open -= 1; } }
 class Z { z = 'z'; }
 `;
 
@@ -85,6 +85,16 @@ async function refused(source: string, ...singletons: string[]): Promise<void> {
   expect(diagnostic).toContain(`t00-program.ts:${expected[0]!.line}:${expected[0]!.column} error NEO_DISPOSABLE_TRANSIENT_CAPTURED`);
   expect(diagnostic).toContain(expected[0]!.message);
 }
+
+/** The check gives nothing, and the built program runs, answers `value` and closes every `D` it built. */
+async function accepted(source: string, value: unknown): Promise<void> {
+  expect(check(source)).toEqual([]);
+  expect(await executeFixture(source)).toEqual({ phase: 'ok', value: [value, 0], transformed: true });
+}
+
+/** Reads `expression`, destroys `c`, and answers what was read with the number of `D` left open. */
+const runClosed = (expression: string): string =>
+  `export async function run() { const read = ${expression}; await c.destroy(); return [read, D.open]; }`;
 
 describe('a disposable transient captured by a nested partial', () => {
   // A1: the program of the issue.
@@ -213,5 +223,109 @@ describe('a disposable transient captured by a nested partial', () => {
       builder('c', "{ token: S, lifecycle: 'transient', scoped: true }", 'extends: [a, outer], '),
       run('1'),
     ), 'Judged');
+  });
+});
+
+// A9: what a nested partial does with no leak builds and runs, as before.
+describe('a nested partial that captures no disposable transient', () => {
+  const CLOSED_Z = (registrations: string, more = ''): string =>
+    builder('k', `{ token: Z }, ${registrations}`, `${more}optimization: { mode: 'closed', roots: [Z] }, `);
+  const EMPTY = 'c.resolve(S).d?.d ?? null';
+
+  it('nested singleton D', async () => {
+    await accepted(lines(NEEDS_D, ...nested('{ token: D }, { token: S }'), builder('c', '', EXTENDS_OUTER), runClosed('c.resolve(S).d.d')), 'd');
+  });
+
+  it('nested transient captor', async () => {
+    await accepted(lines(
+      NEEDS_D,
+      ...nested(`{ token: S, lifecycle: 'transient' }, ${TRANSIENT}`),
+      builder('c', '', EXTENDS_OUTER),
+      runClosed('((s) => (s.d.dispose(), s.d.d))(c.resolve(S))'),
+    ), 'd');
+  });
+
+  it('nested captor replaced by a scoped transient', async () => {
+    await accepted(lines(
+      NEEDS_D,
+      partial('a', TRANSIENT),
+      ...nested('{ token: S }', 'expects: [D], '),
+      builder('c', "{ token: S, lifecycle: 'transient', scoped: true }", 'extends: [a, outer], '),
+      runClosed('typeof c.resolve'),
+    ), 'function');
+  });
+
+  it('nested transient D replaced by a scoped singleton', async () => {
+    await accepted(lines(
+      NEEDS_D,
+      ...nested(TRANSIENT),
+      builder('c', '{ token: D, scoped: true }, { token: S }', EXTENDS_OUTER),
+      runClosed('c.resolve(S).d.d'),
+    ), 'd');
+  });
+
+  it('unextended partial', async () => {
+    await accepted(lines(
+      NEEDS_D,
+      partial('a', TRANSIENT),
+      ...nested('{ token: S }', 'expects: [D], '),
+      builder('c', '{ token: Z }', 'extends: [a], '),
+      runClosed('c.resolve(Z).z'),
+    ), 'z');
+  });
+
+  it('nested captor, listed D replaced by a scoped singleton', async () => {
+    await accepted(lines(
+      NEEDS_D,
+      partial('a', TRANSIENT),
+      ...nested('{ token: S }', 'expects: [D], '),
+      builder('c', '{ token: D, scoped: true }', 'extends: [a, outer], '),
+      runClosed('c.resolve(S).d.d'),
+    ), 'd');
+  });
+
+  it('nested captor takes what a closed parent keeps to itself', async () => {
+    await accepted(lines(
+      MAY_NEED_D,
+      ...nested('{ token: S }'),
+      CLOSED_Z(TRANSIENT),
+      builder('c', '', 'useContainer: k, extends: [outer], '),
+      runClosed(EMPTY),
+    ), null);
+  });
+
+  it('nested captor takes what a closed parent keeps in a nested partial', async () => {
+    await accepted(lines(
+      MAY_NEED_D,
+      partial('low', TRANSIENT),
+      partial('high', '', 'extends: [low], '),
+      ...nested('{ token: S }'),
+      CLOSED_Z('', 'extends: [high], '),
+      builder('c', '', 'useContainer: k, extends: [outer], '),
+      runClosed(EMPTY),
+    ), null);
+  });
+
+  it('child captor takes what a closed parent keeps in a nested partial', async () => {
+    await accepted(lines(
+      MAY_NEED_D,
+      ...nested(TRANSIENT),
+      CLOSED_Z('', EXTENDS_OUTER),
+      builder('c', '{ token: S }', 'useContainer: k, '),
+      runClosed(EMPTY),
+    ), null);
+  });
+});
+
+// A10: a listed partial is judged as before.
+describe('a disposable transient captured by a listed partial', () => {
+  it('listed replaced transient stays refused', async () => {
+    await refused(lines(
+      NEEDS_D,
+      partial('a', TRANSIENT),
+      partial('b', CAPTOR, 'expects: [D], '),
+      builder('c', '{ token: D, scoped: true }', 'extends: [a, b], '),
+      run('1'),
+    ));
   });
 });
