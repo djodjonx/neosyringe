@@ -23,9 +23,9 @@ Boxes show type arguments (`Repo<Order>`), except for a `type` alias or a generi
 neosyringe-check --mermaid > docs/graph.md
 ```
 
-`--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines go to stderr, then the text error report when there are errors. Exit 1 on errors, else 0. `--json` cannot be combined with `--mermaid`: that is a usage error (exit 2).
+`--mermaid` prints Markdown on stdout and nothing else: a `mermaid` block per container, which GitHub renders. Another Mermaid tool takes the text of one block. Progress lines and any text error report go to stderr. Exit 1 on errors, else 0. `--json` with `--mermaid` is a usage error (exit 2).
 
-By default, Mermaid draws up to 50000 characters (`maxTextSize`) and 500 edges (`maxEdges`) per container diagram. For a larger graph, use `--graph`.
+By default, Mermaid 11 and 12 draw up to 50000 characters (`maxTextSize`) and 500 edges (`maxEdges`) per container diagram. Mermaid 13 draws up to 5000 edges. For a larger graph, use `--graph`.
 
 ## Vite dev server
 
@@ -77,7 +77,7 @@ Run **NeoSyringe: Show Dependency Graph** from the Command Palette, or click the
 
 The analysis starts when you open the panel, the side bar or a file with a `defineBuilderConfig` call. Each save runs it again.
 
-It needs VS Code `^1.85.0` and a `tsconfig.json` in the workspace root.
+It needs VS Code `^1.85.0` and a workspace-root `tsconfig.json`.
 
 ## One analysis
 
