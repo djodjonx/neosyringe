@@ -10,7 +10,8 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # A provider imported under a name its module does not export fails the build:
 # NEO_CONFIG_UNSUPPORTED, undeclared-name. So does a resolve, resolveAll, resolveMany, override or
 # overrideMany argument that names nothing at run time: NEO_TOKEN_UNSUPPORTED, undeclared-name, or
-# type-only-class for a class imported as a type only. They built, and the program threw.
+# type-only-class for a class imported as a type only, or type-only-name for an interface or a type:
+# write useInterface<T>() for it. They built, and the program threw.
 # A name only the types lack (@ts-ignore, a stale .d.ts) is refused: add it to the .d.ts.
 # Write the name the module exports, or import the class as a value.
 ```
