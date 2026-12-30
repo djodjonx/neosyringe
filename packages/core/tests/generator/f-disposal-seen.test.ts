@@ -219,3 +219,42 @@ export const box = defineBuilderConfig({ name: 'Names', injections: [
     }
   }, TIMEOUT);
 });
+
+describe('destroy() reads the cache once for a built instance', () => {
+  it('A2 a live slot costs one lookup of the cache, a never built one is still skipped', async () => {
+    const live = numbered(16);
+    const names = [...live, 'Never'];
+    for (const emitter of EMITTERS) {
+      const built = build(
+        `${HEAD}
+const log = (entry: string): void => { probe.log.push(entry); };
+${classes(names)}
+export const box = defineBuilderConfig({ name: 'Once', injections: [
+    ${registrations(names)}
+] });
+`,
+        { emitter },
+      );
+      try {
+        const box = built.box();
+        for (const name of live) one(box, built.exports[name]);
+        const keys = live.map((name) => built.exports[name]);
+        let asked = 0;
+        const has = Reflect.get(Map.prototype, 'has') as (key: unknown) => boolean;
+        Map.prototype.has = function count(this: Map<unknown, unknown>, key: unknown): boolean {
+          if (keys.includes(key)) asked += 1;
+          return Reflect.apply(has, this, [key]) as boolean;
+        };
+        try {
+          expect(await destroyFailure(box), `${emitter}: destroy resolves`).toBeUndefined();
+        } finally {
+          Map.prototype.has = has;
+        }
+        expect(built.probe.log.slice().sort(), `${emitter}: the built ones are disposed once`).toEqual([...live].sort());
+        expect(asked, `${emitter}: a built instance is read once, not asked for first`).toBe(0);
+      } finally {
+        await built.close();
+      }
+    }
+  }, TIMEOUT);
+});
