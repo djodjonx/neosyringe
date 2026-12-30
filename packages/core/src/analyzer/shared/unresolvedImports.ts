@@ -1,12 +1,14 @@
 import type { NodeRef, ProgramView, Semantics, SourceFileRef, SymbolRef, Syntax } from '../../compiler';
 import { isFunctionLiteral } from '../parsers/syntaxReaders';
+import { TypeOnlyClasses, type TypeOnlyRefusal } from '../parsers/typeOnlyClass';
 import { resolveNeoMarkerOf } from './markerProvenance';
+import { ModuleExports } from './moduleExports';
 import { isKind } from './nodeKinds';
 import { declarationNodes, originOf, type ConfigGraph, type LocatedError, type ts } from './plainFacts';
 import { relativeToRoot } from './projectRelative';
 import { child, children, parent } from './syntaxReads';
-import type { TokenResolverService } from './TokenResolverService';
-import { candidateNames, ownerOf, tokenNames, typeNames, type TokenMarker } from './unresolvedNames';
+import { TokenResolverService } from './TokenResolverService';
+import { candidateNames, ownerOf, tokenNames, typeNames, typeOnlyReach, writesName, type TokenMarker } from './unresolvedNames';
 
 /**
  * A registration that names an import which names no module is an error: the class, the provider, or what its constructor
@@ -17,6 +19,7 @@ import { candidateNames, ownerOf, tokenNames, typeNames, type TokenMarker } from
  *   bundler may resolve what the compiler does not.
  * A tsconfig project also refuses a `useInterface<T>()` or a `useProperty` call, in a registration or not, whose type or class
  * comes from an import that names no module, or a name its module does not export: at the import, or at the name after a dot.
+ * #637: it also refuses a provider or a `resolve` argument named by a name that holds no value at run time ({@link nameRefusals}).
  */
 
 const MAX_HOPS = 32;
@@ -248,6 +251,66 @@ function tokenMarkerOf(read: Read, node: NodeRef): TokenMarker | undefined {
   if (!read.syntax.is(node, 'CallExpression')) return undefined;
   const marker = resolveNeoMarkerOf(read.syntax, read.semantics, node);
   return marker === 'useInterface' || marker === 'useProperty' ? marker : undefined;
+}
+
+/** Whether a member chain starts at a shorthand `declare module 'x';`: any member of it may exist. */
+function readsAnyModule(read: Read, node: ts.Expression): boolean {
+  let head: NodeRef | undefined = node;
+  while (head !== undefined && read.syntax.is(head, 'PropertyAccessExpression')) head = child(read.syntax, head, 'expression');
+  const symbol = head === undefined ? undefined : read.semantics.symbolAt(head);
+  if (symbol === undefined) return false;
+  return declarationNodes(read.semantics, targetOf(read, symbol))
+    .some((declaration) => read.syntax.is(declaration, 'ModuleDeclaration') && child(read.syntax, declaration, 'body') === undefined);
+}
+
+/**
+ * The error of an expression that is a name nothing declares, or one its module does not export. An import that names no module
+ * is left alone: a bundler may resolve what the compiler does not.
+ */
+function absentName(read: Read, node: ts.Expression): LocatedError | undefined {
+  let name: NodeRef | undefined = node;
+  if (read.syntax.is(node, 'Identifier')) {
+    if (read.semantics.symbolAt(node) === undefined) return errorAt(read, node, NOT_DECLARED);
+  } else {
+    if (!isKind(read.syntax, node, 'PropertyAccessExpression') || readsAnyModule(read, node)) return undefined;
+    name = child(read.syntax, node, 'name');
+  }
+  // An error at a name, not at a specifier: the module is found.
+  return name === undefined ? undefined : brokenName(read, name, new Set()).find((error) => read.syntax.is(error.node, 'Identifier'));
+}
+
+/** What refuses the names a class is read by, outside the token calls and the token of a registration. */
+export interface NameRefusals {
+  /** A link of the way to the value is a name no module gives and nothing declares. At that name. */
+  absent(written: ts.Expression): LocatedError | undefined;
+  /** The class is named as a type only. The rule of the registrations, for an argument of `resolve`. */
+  typeOnly(written: ts.Expression, at: ts.Node, sourceFile: SourceFileRef): TypeOnlyRefusal<ts.Node> | undefined;
+}
+
+/** `undefined` for a project the compiler does not resolve: its own rule stays. */
+export function nameRefusals(view: ProgramView, tokens: TokenResolverService, root: string): NameRefusals | undefined {
+  const { syntax, semantics, compilerFailure } = view;
+  if (compilerFailure === undefined) return undefined;
+  const read = readOf(view, compilerRule(view, tokens, compilerFailure), root);
+  const names = TokenResolverService.nameReads(tokens);
+  const exports = new ModuleExports(syntax, semantics, (symbol) => tokens.resolveSymbol(symbol));
+  const classes = new TypeOnlyClasses(syntax, semantics, names, exports);
+  let reach: ((name: string) => boolean) | undefined;
+  return {
+    absent: (written) => {
+      for (const link of names.links(written)) {
+        const found = absentName(read, link);
+        if (found !== undefined) return { ...found, context: { reason: 'undeclared-name' } };
+      }
+      return undefined;
+    },
+    typeOnly: (written, at, sourceFile) => {
+      const bound = (reach ??= typeOnlyReach(syntax, view.sourceFiles().map((file) => view.rootOf(file))));
+      // A name no import or export of the program binds as a type only asks the compiler nothing.
+      if (!names.links(written).some((link) => writesName(syntax, link, bound))) return undefined;
+      return classes.refusal(written, at, sourceFile);
+    },
+  };
 }
 
 /** The token calls of a file, in a registration or not. A file that does not write an import shows its error on the call. */

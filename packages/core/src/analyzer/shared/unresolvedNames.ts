@@ -131,3 +131,86 @@ export function candidateNames(syntax: Syntax, root: NodeRef): NodeRef[] {
   const imported = importedNames(syntax, root);
   return names.filter((name) => isImported(syntax, name, imported));
 }
+
+/** What the imports and exports of a program say of its names: those bound as a type only, and those bound under another name. */
+interface Bound {
+  readonly typeOnly: Set<string>;
+  readonly renamed: [from: string, to: string][];
+  /** `export type * from`: any name may come from it. */
+  everything: boolean;
+}
+
+/** `name`, bound from `from`. */
+function bind(syntax: Syntax, bound: Bound, name: NodeRef | undefined, typeOnly: boolean, from?: string): void {
+  if (name === undefined) return;
+  const text = syntax.textOf(name);
+  if (typeOnly) bound.typeOnly.add(text);
+  if (from !== undefined && from !== text) bound.renamed.push([from, text]);
+}
+
+/** The names of `{ a, type b as c }`, of an import or of an export. */
+function boundByElements(syntax: Syntax, list: NodeRef, typeOnly: boolean, bound: Bound): void {
+  for (const element of children(syntax, list, 'elements')) {
+    const name = child(syntax, element, 'name');
+    const asked = child(syntax, element, 'propertyName') ?? name;
+    bind(syntax, bound, name, typeOnly || syntax.hasFact(element, 'isTypeOnly'), asked && syntax.textOf(asked));
+  }
+}
+
+function boundByImport(syntax: Syntax, statement: NodeRef, bound: Bound): void {
+  const clause = child(syntax, statement, 'importClause');
+  if (clause === undefined) return;
+  const typeOnly = syntax.hasFact(clause, 'isTypeOnly');
+  bind(syntax, bound, child(syntax, clause, 'name'), typeOnly, 'default');
+  const named = child(syntax, clause, 'namedBindings');
+  if (named === undefined) return;
+  if (syntax.is(named, 'NamedImports')) boundByElements(syntax, named, typeOnly, bound);
+  else bind(syntax, bound, child(syntax, named, 'name'), typeOnly);
+}
+
+function boundByExport(syntax: Syntax, statement: NodeRef, bound: Bound): void {
+  const typeOnly = syntax.hasFact(statement, 'isTypeOnly');
+  const clause = child(syntax, statement, 'exportClause');
+  if (clause === undefined) bound.everything ||= typeOnly;
+  else if (syntax.is(clause, 'NamedExports')) boundByElements(syntax, clause, typeOnly, bound);
+  else bind(syntax, bound, child(syntax, clause, 'name'), typeOnly);
+}
+
+function boundBy(syntax: Syntax, node: NodeRef, bound: Bound): void {
+  if (syntax.is(node, 'ImportDeclaration')) boundByImport(syntax, node, bound);
+  else if (syntax.is(node, 'ExportDeclaration')) boundByExport(syntax, node, bound);
+  else if (syntax.is(node, 'ImportEqualsDeclaration')) bind(syntax, bound, child(syntax, node, 'name'), syntax.hasFact(node, 'isTypeOnly'), 'export=');
+  else if (syntax.is(node, 'ExportAssignment')) {
+    // `export default A` and `export = A`: the importer asks for them under these names.
+    const value = child(syntax, node, 'expression');
+    if (value !== undefined && syntax.is(value, 'Identifier')) bound.renamed.push([syntax.textOf(value), 'default'], [syntax.textOf(value), 'export=']);
+  } else if (syntax.is(node, 'SourceFile') || syntax.is(node, 'ModuleDeclaration') || syntax.is(node, 'ModuleBlock')) {
+    syntax.forEachChild(node, (next) => boundBy(syntax, next, bound));
+  }
+}
+
+/**
+ * Whether a name can be bound as a type only somewhere in a program of these files, under this name or one it is renamed to.
+ * Only the tree is read: a name that cannot needs no request to the compiler.
+ */
+export function typeOnlyReach(syntax: Syntax, roots: readonly NodeRef[]): (name: string) => boolean {
+  const bound: Bound = { typeOnly: new Set(), renamed: [], everything: false };
+  for (const root of roots) boundBy(syntax, root, bound);
+  if (bound.everything) return () => true;
+  for (let size = -1; size !== bound.typeOnly.size;) {
+    size = bound.typeOnly.size;
+    for (const [from, to] of bound.renamed) if (bound.typeOnly.has(from)) bound.typeOnly.add(to);
+  }
+  return (name) => bound.typeOnly.has(name);
+}
+
+/** Every name an expression writes: identifiers, and the strings that name a member (`T['A']`). */
+export function writesName(syntax: Syntax, node: NodeRef, wanted: (name: string) => boolean): boolean {
+  if (syntax.is(node, 'Identifier')) return wanted(syntax.textOf(node));
+  if (syntax.is(node, 'StringLiteral')) return wanted(syntax.literalTextOf(node) ?? '');
+  let found = false;
+  syntax.forEachChild(node, (next) => {
+    found ||= writesName(syntax, next, wanted);
+  });
+  return found;
+}

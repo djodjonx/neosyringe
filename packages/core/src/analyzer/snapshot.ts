@@ -21,7 +21,7 @@ import { TokenResolverService, namesClass } from './shared';
 import { createCompilerTable, type CompilerTable } from './compilerTable';
 import { graphsFromSnapshot, mergedGraphFromSnapshot, placeOfContainer } from './graphAdapter';
 import { stampErrors, stampGraph } from './shared/plainFacts';
-import { withUnresolvedImports } from './shared/unresolvedImports';
+import { nameRefusals, withUnresolvedImports } from './shared/unresolvedImports';
 
 /** A memo that also remembers a failure, so a second read throws the same error instead of recomputing. */
 class Memo<T> {
@@ -188,7 +188,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
   const table = createCompilerTable();
   const dependencyAnalyzer = new DependencyAnalyzer(syntax, checker, tokens, table);
   const spelled = createOtherSpellings(view, context.root, registrationReads(syntax, tokens));
-  const missingDeps = new MissingDependencyValidator(syntax, dependencyAnalyzer, checker, context, spelled);
+  const missingDeps = new MissingDependencyValidator(syntax, dependencyAnalyzer, checker, context, { answers: (...asked) => spelled.answers(...asked), names: nameRefusals(view, tokens, context.root) });
   const tokenResolver = new TokenResolver();
   const endsUpWith: EndRegistrations = (config, allConfigs) => endRegistrations(syntax, config, allConfigs);
   const validator = new CompositeValidator([

@@ -9,13 +9,17 @@ import { containerFile, didYouMean, removeProjects, unresolvedNameAt, writeProje
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/index.mjs');
 const R = 'export class Reel { run(): number { return 1; } }\nexport class Other {}\n';
 
+/** The fix of each error of the last run. */
+let hints: unknown[] = [];
+
 afterEach(removeProjects);
 
 /** The errors of `neosyringe-check --json` on a project of `r.ts` and `main.ts`: code, file, line, column, message. */
 function errorsOf(main: string): unknown[] {
   const root = writeProject({ 'src/r.ts': R, 'src/main.ts': main });
   const ran = spawnSync(process.execPath, [cli, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
-  const report = JSON.parse(ran.stdout) as { errors: Array<{ code?: string; file: string; line: number; column: number; message: string }> };
+  const report = JSON.parse(ran.stdout) as { errors: Array<{ code?: string; file: string; line: number; column: number; message: string; hint?: string }> };
+  hints = report.errors.map((error) => error.hint);
   return report.errors.map(({ code, file, line, column, message }) => ({ code, file, line, column, message }));
 }
 
@@ -37,6 +41,7 @@ describe('a name with no value at run time on the command line', () => {
     );
 
     expect(errorsOf(main)).toEqual(one(main, 'NEO_CONFIG_UNSUPPORTED', '{ token', nameRefusal(main, 'NEO_CONFIG_UNSUPPORTED')));
+    expect(hints).toEqual(['Declare the name here, or import it from a module that exports it.']);
   }, 60_000);
 
   it('A2 resolve', () => {

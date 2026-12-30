@@ -12,9 +12,9 @@ const NEAR = "'\"./r\"' has no exported member named 'Reell'. Did you mean 'Reel
 const TYPE_ONLY = "NEO_TOKEN_UNSUPPORTED: type-only-class 'A' is imported as a type only, so this name holds no class at run time.";
 
 /** `main.ts` with a container that registers an interface with the class `provider`, after `imports`. */
-const provided = (imports: string, provider: string): string =>
+const provided = (imports: string, provider: string, answer = 'box.resolve(useInterface<Base>()).run()'): string =>
   `${HEAD}${imports}\n${BASE}export const box = defineBuilderConfig({ injections: [{ token: useInterface<Base>(), provider: ${provider} }] });\n`
-  + 'export const answer = box.resolve(useInterface<Base>()).run();\n';
+  + `export const answer = ${answer};\n`;
 
 /** A container in its own file, so `main.ts` declares none. */
 const CONTAINER = `${HEAD}import { Reel } from './r';\nexport const box = defineBuilderConfig({ injections: [{ token: Reel }] });\n`;
@@ -38,7 +38,8 @@ async function refusal(folder: string): Promise<string> {
 
 describe('a name with no value at run time in a build', { timeout: SLOW }, () => {
   it('A1 provider', async () => {
-    const folder = project(provided("import { Reell } from './r';", 'Reell'));
+    // No read of the refused registration: it would add its own missing provider.
+    const folder = project(provided("import { Reell } from './r';", 'Reell', 'box'));
 
     const checked = checkOf(folder);
     expect(checked).toHaveLength(1);
@@ -101,14 +102,17 @@ describe('a name with no value at run time in a build', { timeout: SLOW }, () =>
       "import * as ns from './r';",
       "import type { Base } from './base';",
       "import { Reell } from './r';",
+      'interface Old { run(): number }',
+      'interface Kept {}',
       'const K = ns.Reel;',
       'export const box = defineBuilderConfig({ injections: [',
-      '  { token: Again }, { token: Def }, { token: Legacy },',
+      '  { token: Again }, { token: Def },',
+      '  { token: useInterface<Old>(), provider: Legacy },',
       '  { token: useInterface<Base>(), provider: Again },',
-      '  { token: useInterface<{ n: number }>(), useValue: Reell },',
+      '  { token: useInterface<Kept>(), useValue: Reell },',
       '] });',
-      'const unused = () => [box.resolve(shorty.Thing)];',
-      'export const answer = [box.resolve(useInterface<Base>()).run(), box.resolve(K).run(), box.resolve(ns.Reel).run(), box.resolve(Def).run(), box.resolve(Legacy).run(), typeof unused];',
+      'const unused = () => [box.resolve(shorty.Thing), box.resolve(Legacy)];',
+      'export const answer = [box.resolve(useInterface<Base>()).run(), box.resolve(K).run(), box.resolve(ns.Reel).run(), box.resolve(Def).run(), box.resolve(useInterface<Old>()).run(), typeof unused];',
       '',
     ].join('\n');
     const files = {
@@ -130,7 +134,7 @@ describe('a name with no value at run time in a build', { timeout: SLOW }, () =>
     const files = {
       'src/container.ts': CONTAINER,
       'node_modules/aliased/package.json': JSON.stringify({ name: 'aliased', version: '1.0.0', type: 'module', exports: { '.': { webpack: './index.js' } } }),
-      'node_modules/aliased/index.js': "export { Reel } from '../../src/r';\n",
+      'node_modules/aliased/index.js': "export { Reel } from '../../src/r.ts';\n",
     };
     expect(await refusal(project(resolving("import type { Reel as A } from './r';", 'box.resolve(A)'), files))).toContain(TYPE_ONLY);
 

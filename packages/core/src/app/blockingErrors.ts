@@ -4,6 +4,9 @@ import type { AnalysisError } from '../analyzer/types';
 /** The causes of `NEO_MULTI_REQUIRES_RESOLVE_ALL` that sit at a registration, not at a call. */
 const REGISTRATION_REASONS = new Set<string>(['multi-only-parameter', 'single-dependency', 'single-root-dependency', 'single-only-dependency']);
 
+/** The causes of `NEO_TOKEN_UNSUPPORTED` a resolve or override call can have, past a registration. */
+const CALL_TOKEN_REASONS = new Set<string>(['interface-token-unfollowed', 'undeclared-name', 'type-only-class']);
+
 /** A resolve / resolveAll / resolveMany call the checker refuses. These are reported once every file is known, not per file. */
 export function isResolutionUsageError(error: AnalysisError): boolean {
   if (error.severity === 'warning') return false;
@@ -11,10 +14,10 @@ export function isResolutionUsageError(error: AnalysisError): boolean {
   if (error.code === 'NEO_UNKNOWN_CONTAINER') return true;
   // A multi-only constructor parameter, or a factory that takes `{ all }` of a single token, is a registration error.
   if (error.code === 'NEO_MULTI_REQUIRES_RESOLVE_ALL') return !REGISTRATION_REASONS.has(error.context?.reason ?? '');
-  // A token the build cannot follow, read by a resolve call: it names the container, a registration read does not.
-  // Every other NEO_TOKEN_UNSUPPORTED reason is a registration error and stops the transform of its file.
+  // A token the build cannot follow, or a name with no value, read by a call: it names the container, a registration read does
+  // not. Every other NEO_TOKEN_UNSUPPORTED is a registration error and stops the transform of its file.
   if (error.code === 'NEO_TOKEN_UNSUPPORTED') {
-    return error.context?.reason === 'interface-token-unfollowed' && error.containerId !== undefined;
+    return CALL_TOKEN_REASONS.has(error.context?.reason ?? '') && error.containerId !== undefined;
   }
   // Constructor misses share NEO_MISSING_PROVIDER and do not name a container.
   return error.code === 'NEO_MISSING_PROVIDER' && error.containerId !== undefined;

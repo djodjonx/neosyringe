@@ -1,3 +1,4 @@
+import type { NameRefusals } from '../shared/unresolvedImports';
 import type { ts } from '../shared/plainFacts';
 import type { Syntax, SourceFileRef, SymbolRef } from '../../compiler';
 import type { LocatedError, ConfigGraph, TokenId } from '../types';
@@ -81,7 +82,7 @@ export class MissingDependencyValidator implements IValidator {
     private dependencyAnalyzer: DependencyAnalyzer,
     private semantics: Semantics,
     private context: AnalysisContext,
-    private spellings: Pick<OtherSpellings, 'answers'>,
+    private spellings: Pick<OtherSpellings, 'answers'> & { readonly names?: NameRefusals },
   ) {
     const tokens = TokenResolverService.of(semantics, context.root, undefined, { syntax });
     this.tokens = tokens;
@@ -99,6 +100,11 @@ export class MissingDependencyValidator implements IValidator {
     const usages = collectResolutionUsagesWith(sourceFile, this.semantics, this.context, this.syntax);
     const views = new Map<string, ContainerTokenView>();
     for (const usage of usages) {
+      const named = this.nameError(usage, sourceFile);
+      if (named) {
+        errors.push(named);
+        continue;
+      }
       if (usage.kind === 'override') {
         errors.push(...this.overrideErrors(usage, sourceFile, allConfigs, views));
         continue;
@@ -183,8 +189,17 @@ export class MissingDependencyValidator implements IValidator {
     return errors;
   }
 
+  /** #637: the argument of a read or of an override that holds no value at run time, at the call or at its token. */
+  private nameError({ containerKey, tokenId, refused, written, at }: ResolutionUsage, sourceFile: SourceFileRef): LocatedError | undefined {
+    if (containerKey === undefined || written === undefined) return undefined;
+    // A name that holds a token id is declared: the compiler typed it.
+    const absent = tokenId === undefined && refused === undefined ? this.spellings.names?.absent(written) : undefined;
+    const found = absent ?? this.spellings.names?.typeOnly(written, at, sourceFile);
+    return found && { ...found, severity: 'error', node: at, sourceFile, containerId: containerKey };
+  }
+
   /**
-   * An override is refused for one thing only: a class the built container cannot map to a token it registers by
+   * An override is refused, past its name, for one thing only: a class the built container cannot map to a token it registers by
    * `useInterface<T>()`. What else `resolve` refuses, an override accepts or refuses at run time.
    */
   private overrideErrors(

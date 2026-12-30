@@ -405,7 +405,7 @@ On a tsconfig.json project it is also reported for a `useInterface<T>()` or `use
 NEO_TOKEN_UNSUPPORTED: unresolved-import "<name>" at <file>:<line>:<column>. <reason of the compiler>
 ```
 
-The reason `undeclared-name` says the same of a registration whose `token` (or the `T` of its `useInterface<T>()`) is a name that nothing declares here, or one its module does not export. A `provider` that nothing declares says it as `NEO_CONFIG_UNSUPPORTED`. The error sits on the registration, the place in the message is the name:
+The reason `undeclared-name` says the same of a registration whose `token` (or the `T` of its `useInterface<T>()`) is a name that nothing declares here, or one its module does not export. A `provider` that nothing declares, or imported under such a name, says it as `NEO_CONFIG_UNSUPPORTED`. The error sits on the registration, the place in the message is the name. On a tsconfig.json project the argument of `resolve`, `resolveAll`, an element of `resolveMany` and the token of `override` or `overrideMany` are refused the same way, on the call or the element:
 
 ```text
 NEO_TOKEN_UNSUPPORTED: unresolved-import "<name>" at <file>:<line>:<column>. The name is not declared or imported here.
@@ -419,7 +419,7 @@ A constructor parameter, a factory dependency or a `useExisting` alias that take
 NEO_TOKEN_UNSUPPORTED: constructor parameter '<name>' of '<class>' takes '<token>', a class of the parent container that generated code cannot import: its module does not export it as a value. Export '<token>' from its module, or register it in the parent under useInterface<T>().
 ```
 
-The reason `type-only-class` is reported at a registration whose token, `provider` or `dependencies` entry (also `{ all: T }`) names a class by a name imported as a type only: `import type`, `import { type A }`, `import type * as ns`, or an import from a module that gives the class by `export type`. A `const` or an object member that holds such a name is read to it. The type argument of `useInterface<T>()` and of `useProperty<T>()` is accepted, and so is the target of `useExisting`, which the build imports itself.
+The reason `type-only-class` is reported at a registration whose token, `provider` or `dependencies` entry (also `{ all: T }`) names a class by a name imported as a type only: `import type`, `import { type A }`, `import type * as ns`, or an import from a module that gives the class by `export type`. A `const` or an object member that holds such a name is read to it. The type argument of `useInterface<T>()` and of `useProperty<T>()` is accepted, and so is the target of `useExisting`, which the build imports itself. On a tsconfig.json project the argument of `resolve`, `resolveAll`, `resolveMany`, `override` or `overrideMany` is refused the same way, on the call or the element.
 
 ```text
 NEO_TOKEN_UNSUPPORTED: type-only-class '<name>' is imported as a type only, so this name holds no class at run time.
