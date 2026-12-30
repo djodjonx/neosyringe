@@ -13,6 +13,7 @@ export const ALLOWED = [
   'vite',
   'esbuild',
   'esbuild-loader',
+  'ts-loader',
   'rollup',
   'rollup-plugin-esbuild',
   'rolldown',

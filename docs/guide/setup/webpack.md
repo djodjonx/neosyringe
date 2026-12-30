@@ -29,7 +29,12 @@ Check the requirements on [Installation](/guide/installation).
 
 <<< @/../examples/setup/webpack/webpack.config.js
 
-`ts-loader` with `transpileOnly: true` also works in place of `esbuild-loader`.
+`ts-loader` with `transpileOnly: true` also works in place of `esbuild-loader`. Its major follows your TypeScript version:
+
+```bash
+npm install -D ts-loader@9    # TypeScript 5.9 and 6.0
+npm install -D ts-loader@10   # TypeScript 7.1
+```
 
 Add this `tsconfig.json` at the root of the project.
 
