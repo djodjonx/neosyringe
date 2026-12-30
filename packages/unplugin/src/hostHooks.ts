@@ -9,6 +9,7 @@ import {
   firstLocation,
   formatBuildErrors,
   isNeoBuildError,
+  keepFileOfLine,
   repeatedErrorOf,
   type BuildLocation,
   type NeoBuildError,
@@ -574,6 +575,8 @@ export function transformHook(host: PluginHost, context: TransformHost, code: st
       recordEsbuildErrors(host, context, error, id);
       return { code, map: null };
     }
+    // Rollup keeps the module as `id`: it prints the file of `loc`.
+    if (host.framework === 'vite' || host.framework === 'rolldown') keepFileOfLine(error, id);
     // Rollup and Vite throw from here. A host that returns keeps the error as it is, with the same blocks.
     context.error(error);
     throw error;

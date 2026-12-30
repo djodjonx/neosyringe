@@ -141,6 +141,13 @@ export class DependencyAnalyzer {
     return type && this.classTypeOf(type);
   }
 
+  /** `Repo<O>` of a factory entry or of an alias target, as the collection read it. None for a default export. */
+  takenLabelOf(definition: ServiceDefinition, tokenId: TokenId): string | undefined {
+    if (getSimpleName(tokenId) === 'default') return undefined;
+    if (definition.type === 'alias') return definition.aliasTarget?.typeLabel;
+    return definition.factoryDependencies?.find((dependency) => dependency.tokenId === tokenId)?.typeLabel;
+  }
+
   private takenSymbolOf(expression: ts.Expression): SymbolRef | undefined {
     const type = this.takenTypeOf(expression);
     return type && this.semantics.symbolOfType(type);

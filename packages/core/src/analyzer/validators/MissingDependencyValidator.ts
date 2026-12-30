@@ -706,7 +706,8 @@ export class MissingDependencyValidator implements IValidator {
       // The class is registered, and the parameter asks for it with type arguments: to say it is not registered misleads.
       const classType = facts ? facts.classType : this.dependencyAnalyzer.takenClassOf(info.node, depTokenId);
       const otherArguments = classType !== undefined && available.has(classType.token);
-      const tokenLabel = facts?.typeLabel;
+      // A class keeps its name: its type arguments are no part of its token.
+      const tokenLabel = facts ? facts.typeLabel : classType ? undefined : this.dependencyAnalyzer.takenLabelOf(definition, depTokenId);
       const dependency = otherArguments ? classType.text : tokenLabel ?? name;
       const writtenBy = getSimpleName(definition.tokenId) === 'default' ? consumer : info.tokenText;
       errors.push({
