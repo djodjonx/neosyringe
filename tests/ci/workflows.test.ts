@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -127,21 +128,25 @@ function runs(job: Job): string[] {
 }
 
 const CHECKOUT = 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262';
-const WINDOWS_CORE_TEST = 'pnpm --filter @djodjonx/neosyringe-core run test';
-const WINDOWS_PACKAGES_TEST = 'pnpm -r --workspace-concurrency=1 --no-bail --filter "!@djodjonx/neosyringe-core" run test';
-const WINDOWS_JOBS = ['windows-core', 'windows-packages', 'windows-e2e'];
+const WINDOWS_CORE_TEST = 'pnpm --filter @djodjonx/neosyringe-core run test --shard=${{ matrix.shard }}/2';
+const WINDOWS_PACKAGES_TEST = 'pnpm -r --workspace-concurrency=1 --no-bail --filter "!@djodjonx/neosyringe-core" --filter "!@djodjonx/neosyringe-plugin" run test';
+const WINDOWS_PLUGIN_TEST = 'pnpm --filter @djodjonx/neosyringe-plugin run test';
+/** The suites of the jobs cut in two shards. */
+const E2E_SHARD = 'pnpm test:e2e --shard=${{ matrix.shard }}/2';
+const TEST_CI_SHARD = 'pnpm test:ci --shard=${{ matrix.shard }}/2';
+const WINDOWS_JOBS = ['windows-core', 'windows-packages', 'windows-e2e', 'windows-plugin'];
 /**
- * The coverage suite of ci.yml, cut by package: core in shards in `test-core`, merged in `test-core-coverage`,
- * every other package in `test`.
+ * The coverage suite of ci.yml, cut by package: core and the plugin in shards in `test-core` and `test-plugin`, merged in their
+ * `-coverage` job, every other package in `test`.
  */
 const CORE_SHARD = 'pnpm --filter @djodjonx/neosyringe-core run test --shard=${{ matrix.shard }}/${{ matrix.shards }}';
 const ZERO_THRESHOLDS = ['statements', 'branches', 'functions', 'lines'].map((metric) => `--coverage.thresholds.${metric}=0`).join(' ');
 const CORE_SHARD_COVERAGE = `${CORE_SHARD} --coverage --reporter=blob --reporter=default ${ZERO_THRESHOLDS}`;
 const CORE_MERGE = 'pnpm --filter @djodjonx/neosyringe-core exec vitest run --merge-reports --coverage';
-const PACKAGES_COVERAGE = 'pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" run test --coverage';
-const COVERAGE_JOBS = ['test', 'test-core-coverage'];
+const PACKAGES_COVERAGE = 'pnpm -r --workspace-concurrency=1 --filter "!@djodjonx/neosyringe-core" --filter "!@djodjonx/neosyringe-plugin" run test --coverage';
+const COVERAGE_JOBS = ['test', 'test-core-coverage', 'test-plugin-coverage'];
 const CODECOV = 'codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238';
-const REQUIRED_NEEDS = ['test', 'test-core', 'test-ci', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', ...WINDOWS_JOBS, 'test-core-coverage', 'typescript-6-e2e', 'official-templates', 'direct-run', 'bun', 'docs'];
+const REQUIRED_NEEDS = ['test', 'test-core', 'test-ci', 'security', 'e2e', 'consumer-types', 'distribution', 'typescript-6', 'typescript-7-1', 'workflow-lint', 'pr-title', 'windows-core', 'windows-packages', 'windows-e2e', 'test-core-coverage', 'typescript-6-e2e', 'test-plugin', 'test-plugin-coverage', 'typescript-6-core', 'typescript-7-1-e2e', 'windows-plugin', 'official-templates', 'direct-run', 'bun', 'docs'];
 /** How the runtime jobs get TypeScript 6.0.3, which is in no lockfile entry, and the package folder their suites are given. */
 const INSTALL_TYPESCRIPT_6 = 'npm install --prefix "$RUNNER_TEMP/typescript-6" typescript@6.0.3';
 const TYPESCRIPT_6_FOLDER = '${{ runner.temp }}/typescript-6/node_modules/typescript';
@@ -149,8 +154,8 @@ const SETUP = './.github/actions/setup-node-pnpm';
 const UPLOAD_ARTIFACT = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02';
 const DOWNLOAD_ARTIFACT = 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093';
 const BLOB_FOLDER = 'packages/core/.vitest-reports';
-/** The seven legs of `test-core`, as `node: shard/shards`. */
-const CORE_LEGS = ['22: 1/3', '22: 2/3', '22: 3/3', '24: 1/2', '24: 2/2', '26: 1/2', '26: 2/2'];
+/** The eight legs of `test-core`, as `node: shard/shards`. */
+const CORE_LEGS = ['22: 1/4', '22: 2/4', '22: 3/4', '22: 4/4', '24: 1/2', '24: 2/2', '26: 1/2', '26: 2/2'];
 /** How a job of ci.yml replaces the workspace TypeScript by 6.0.3, and asserts it. */
 const USE_TYPESCRIPT_6 = `printf 'overrides:\\n  typescript: 6.0.3\\n' >> pnpm-workspace.yaml && pnpm install --no-frozen-lockfile --ignore-scripts && test "$(node -p "require('typescript').version")" = 6.0.3\n`;
 
@@ -292,11 +297,11 @@ describe('CI workflows', () => {
     expect(e2e).toBeDefined();
     const commands = runs(e2e!);
     const buildAt = commands.indexOf('pnpm build');
-    const e2eAt = commands.indexOf('pnpm test:e2e');
+    const e2eAt = commands.indexOf(E2E_SHARD);
     expect(buildAt).toBeGreaterThanOrEqual(0);
     expect(e2eAt).toBeGreaterThan(buildAt);
     expect(e2e!.continueOnError).toBe(false);
-    const e2eStep = e2e!.steps.find((step) => step.run === 'pnpm test:e2e');
+    const e2eStep = e2e!.steps.find((step) => step.run === E2E_SHARD);
     expect(e2eStep?.continueOnError).toBe(false);
     const setup = e2e!.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm');
     expect(String(setup?.with['node-version'])).toBe('22');
@@ -328,10 +333,11 @@ describe('CI workflows', () => {
     expect(runs(ci['test-core']!)).toContain(CORE_SHARD);
     expect(runs(ci['test-core']!)).toContain(CORE_SHARD_COVERAGE);
     expect(runs(ci['test-core-coverage']!)).toContain(CORE_MERGE);
-    expect(runs(ci['test-ci']!)).toContain('pnpm test:ci');
-    expect(runs(ci.e2e!)).toContain('pnpm test:e2e');
-    const coreRuns = [`${WINDOWS_CORE_TEST} --coverage`, CORE_SHARD, CORE_SHARD_COVERAGE, CORE_MERGE];
-    for (const repeated of ['pnpm lint', 'pnpm typecheck', 'pnpm test:coverage', ...coreRuns, PACKAGES_COVERAGE, 'pnpm test:ci', 'pnpm test:e2e']) {
+    expect(runs(ci['test-plugin-coverage']!)).toContain(PLUGIN_MERGE);
+    expect(runs(ci['test-ci']!)).toContain(TEST_CI_SHARD);
+    expect(runs(ci.e2e!)).toContain(E2E_SHARD);
+    const coreRuns = [`${WINDOWS_CORE_TEST} --coverage`, CORE_SHARD, CORE_SHARD_COVERAGE, CORE_MERGE, PLUGIN_TEST, PLUGIN_SHARD_COVERAGE, PLUGIN_MERGE];
+    for (const repeated of ['pnpm lint', 'pnpm typecheck', 'pnpm test:coverage', ...coreRuns, PACKAGES_COVERAGE, 'pnpm test:ci', 'pnpm test:e2e', TEST_CI_SHARD, E2E_SHARD]) {
       expect(verifyCommands).not.toContain(repeated);
     }
     expect(verifyCommands.some(command => command.includes('--measure') || command.includes('prepare-performance-baselines'))).toBe(false);
@@ -595,6 +601,7 @@ describe('CI workflows', () => {
     expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
     expect(runs(jobs['windows-core']!)).toContain(WINDOWS_CORE_TEST);
     expect(runs(jobs['windows-packages']!)).toContain(WINDOWS_PACKAGES_TEST);
+    expect(runs(jobs['windows-plugin']!)).toContain(WINDOWS_PLUGIN_TEST);
   });
 
   it('T13-A06 required aggregator', () => {
@@ -604,7 +611,7 @@ describe('CI workflows', () => {
     expect(required?.needs).toEqual(REQUIRED_NEEDS);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
-    expect(runs(jobs['test-ci']!)).toContain('pnpm test:ci');
+    expect(runs(jobs['test-ci']!)).toContain(TEST_CI_SHARD);
     // The check sits in the Lint step, not in a step of its own: a new line would move every line of ci.yml that the docs cite (B9 below).
     expect(runs(jobs.test!).some((command) => command.includes('node scripts/ci/no-unsafe-types.mjs --candidate-sources'))).toBe(true);
 
@@ -648,13 +655,13 @@ describe('CI workflows', () => {
     const overrideAt = commands.findIndex((command) => command.includes("typescript: 6.0.3") && command.includes('pnpm install --no-frozen-lockfile'));
     const buildAt = commands.indexOf('pnpm build');
     const typeAt = commands.indexOf('pnpm typecheck');
-    const testAt = commands.indexOf('pnpm test');
+    const testAt = commands.indexOf(TS6_REST_TEST);
     expect(overrideAt).toBeGreaterThanOrEqual(0);
     expect(buildAt).toBeGreaterThan(overrideAt);
     expect(typeAt).toBeGreaterThan(buildAt);
     expect(testAt).toBeGreaterThan(typeAt);
     // The e2e suite on TypeScript 6 runs in `typescript-6-e2e`.
-    expect(commands).not.toContain('pnpm test:e2e');
+    expect(commands.filter((command) => command.includes('test:e2e'))).toEqual([]);
   });
 
   it('TypeScript 7.1 job is required', () => {
@@ -778,23 +785,25 @@ describe('CI workflows', () => {
   });
 
   it('typescript-7-1 links 7.1.2, checks the root, then runs the e2e suite', () => {
-    const job = loadJobs('.github/workflows/ci.yml')['typescript-7-1'];
-    expect(job?.name).toBe('TypeScript 7.1');
-    if (!job) return;
+    const jobs = loadJobs('.github/workflows/ci.yml');
+    expect(jobs['typescript-7-1']?.name).toBe('TypeScript 7.1');
     const link = 'for p in core unplugin cli; do ln -sfn "$(realpath packages/core/node_modules/typescript-native)" "packages/$p/node_modules/typescript"; done';
     const root = 'test "$(node -p "require(\'typescript\').version")" = 6.0.3';
-    const e2e = 'NEOSYRINGE_EXPECT_BINDING=typescript-native pnpm test:e2e';
-    // The last three steps of the job, in this order: the link, the check of the root, the suite.
-    const last = job.steps.slice(-3);
-    expect(last.map((step) => step.run)).toEqual([link, root, e2e]);
-    expect(last[0]?.name).toBe('Link TypeScript 7.1.2');
-    const existing = runs(job).slice(0, -3);
-    expect(existing, 'the existing steps stay before the link').toContain('pnpm build');
-    expect(existing).toContain('pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts');
-    for (const step of last) {
-      expect(step.if, step.run).toBeUndefined();
-      expect(step.continueOnError, step.run).toBe(false);
+    // The last steps of each job, in this order: the link, the check of the root, and in the e2e job the suite.
+    for (const [key, tail] of [['typescript-7-1', [link, root]], ['typescript-7-1-e2e', [link, root, TS71_E2E]]] as const) {
+      const job = jobs[key];
+      expect(job, `ci.yml has no job ${key}`).toBeDefined();
+      if (!job) continue;
+      const last = job.steps.slice(-tail.length);
+      expect(last.map((step) => step.run), key).toEqual(tail);
+      expect(last[0]?.name, key).toBe('Link TypeScript 7.1.2');
+      expect(runs(job).slice(0, -tail.length), `${key}: the build stays before the link`).toContain('pnpm build');
+      for (const step of last) {
+        expect(step.if, step.run).toBeUndefined();
+        expect(step.continueOnError, step.run).toBe(false);
+      }
     }
+    expect(runs(jobs['typescript-7-1']!)).toContain('pnpm --filter neosyringe-vscode exec vitest run tests/compilerChoice.test.ts tests/diagnostics-on-ts71.test.ts');
   });
 
   it('consumer-types and typescript-6 jobs run the distinct scale commands', () => {
@@ -926,15 +935,15 @@ describe('CI workflows', () => {
     expect(ci[11]).toBe('    runs-on: ubuntu-latest');
     expect(ci[14]).toContain('node-version:');
     expect(ci[58]).toBe('        run: pnpm audit --prod --audit-level=high --ignore-registry-errors');
-    expect(ci[69]).toBe('          node-version: 22');
-    expect(ci[230]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[73]).toBe('          node-version: 22');
+    expect(ci[234]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 
-  it('windows work is split in three parallel jobs, each with checkout, setup and build', () => {
+  it('windows work is split in four parallel jobs, each with checkout, setup and build', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     expect(jobs.windows).toBeUndefined();
     expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
-    const names = ['Windows core (Node 22)', 'Windows packages (Node 22)', 'Windows e2e (Node 22)'];
+    const names = ['Windows core (Node 22, ${{ matrix.shard }}/2)', 'Windows packages (Node 22)', 'Windows e2e (Node 22, ${{ matrix.shard }}/2)', 'Windows plugin (Node 22)'];
     for (const [index, key] of WINDOWS_JOBS.entries()) {
       const job = jobs[key]!;
       expect(job.name, key).toBe(names[index]);
@@ -956,17 +965,19 @@ describe('CI workflows', () => {
     expect(Object.keys(windowsJobs(jobs))).toEqual(WINDOWS_JOBS);
     expect(runs(jobs['windows-core']!)).toEqual(['pnpm build', WINDOWS_CORE_TEST]);
     expect(runs(jobs['windows-packages']!)).toEqual(['pnpm build', WINDOWS_PACKAGES_TEST]);
-    expect(runs(jobs['windows-e2e']!)).toEqual(['pnpm build', 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
+    expect(runs(jobs['windows-plugin']!)).toEqual(['pnpm build', WINDOWS_PLUGIN_TEST]);
+    expect(runs(jobs['windows-e2e']!)).toEqual(['pnpm build', E2E_SHARD, 'node scripts/ci/consumer-dist.mjs']);
     const names = packageNames();
     expect(names).toContain('@djodjonx/neosyringe-core');
     for (const name of names) {
-      const selectedBy = ['windows-core', 'windows-packages'].filter((key) =>
-        runs(jobs[key]!).some((command) => command.endsWith(' run test') && filterSelects(command, name)),
+      const selectedBy = ['windows-core', 'windows-packages', 'windows-plugin'].filter((key) =>
+        runs(jobs[key]!).some((command) => / run test(?=\s|$)/.test(command) && filterSelects(command, name)),
       );
-      expect(selectedBy, name).toEqual(name === '@djodjonx/neosyringe-core' ? ['windows-core'] : ['windows-packages']);
+      const expected = name === '@djodjonx/neosyringe-core' ? 'windows-core' : name === '@djodjonx/neosyringe-plugin' ? 'windows-plugin' : 'windows-packages';
+      expect(selectedBy, name).toEqual([expected]);
     }
     const all = Object.values(windowsJobs(jobs)).flatMap(runs);
-    expect(all.filter((command) => command === 'pnpm test:e2e')).toHaveLength(1);
+    expect(all.filter((command) => command === E2E_SHARD)).toHaveLength(1);
     expect(all.filter((command) => command === 'node scripts/ci/consumer-dist.mjs')).toHaveLength(1);
   });
 
@@ -979,9 +990,8 @@ describe('CI workflows', () => {
       expect(job.continueOnError, key).toBe(false);
       expect(job.steps.every((step) => step.continueOnError === false), `${key}: steps`).toBe(true);
     }
-    for (const step of jobs['windows-e2e']!.steps.filter((item) => item.run === 'pnpm test:e2e' || item.run === 'node scripts/ci/consumer-dist.mjs')) {
-      expect(step.if, step.run).toBe('${{ !cancelled() }}');
-    }
+    const conditions = jobs['windows-e2e']!.steps.filter((item) => item.run === E2E_SHARD || item.run === 'node scripts/ci/consumer-dist.mjs').map((step) => step.if);
+    expect(conditions).toEqual(['${{ !cancelled() }}', '${{ !cancelled() && matrix.shard == 1 }}']);
   });
 
   it('required needs every windows job and fails when one of them fails', () => {
@@ -1030,12 +1040,13 @@ describe('CI workflows', () => {
     const head = [CHECKOUT, './.github/actions/setup-node-pnpm', 'pnpm build'];
     expect(sequence('windows-core')).toEqual([...head, WINDOWS_CORE_TEST]);
     expect(sequence('windows-packages')).toEqual([...head, WINDOWS_PACKAGES_TEST]);
-    expect(sequence('windows-e2e')).toEqual([...head, 'pnpm test:e2e', 'node scripts/ci/consumer-dist.mjs']);
+    expect(sequence('windows-e2e')).toEqual([...head, E2E_SHARD, 'node scripts/ci/consumer-dist.mjs']);
+    expect(sequence('windows-plugin')).toEqual([...head, WINDOWS_PLUGIN_TEST]);
   });
 
   it('windows e2e step runs even when the build or an earlier step fails', () => {
-    const e2e = loadJobs('.github/workflows/ci.yml')['windows-e2e']?.steps.find((step) => step.run === 'pnpm test:e2e');
-    expect(e2e?.run).toBe('pnpm test:e2e');
+    const e2e = loadJobs('.github/workflows/ci.yml')['windows-e2e']?.steps.find((step) => step.run === E2E_SHARD);
+    expect(e2e?.run).toBe(E2E_SHARD);
     expect(e2e?.if).toBe('${{ !cancelled() }}');
   });
 
@@ -1197,7 +1208,7 @@ describe('CI workflows', () => {
   it('test:ci runs in one job, on Node 22, after the build, with no condition', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const found = Object.entries(jobs).flatMap(([key, job]) => runs(job).filter((run) => run.includes('test:ci')).map((run) => [key, run]));
-    expect(found).toEqual([['test-ci', 'pnpm test:ci']]);
+    expect(found).toEqual([['test-ci', TEST_CI_SHARD]]);
     const job = jobs['test-ci']!;
     expect(job.if, 'job condition').toBeUndefined();
     expect(job.continueOnError, 'job continue-on-error').toBe(false);
@@ -1205,32 +1216,37 @@ describe('CI workflows', () => {
     expect(String(job.steps.find((step) => step.uses === './.github/actions/setup-node-pnpm')?.with['node-version'])).toBe('22');
     const commands = runs(job);
     expect(commands.indexOf('pnpm build')).toBeGreaterThanOrEqual(0);
-    expect(commands.indexOf('pnpm test:ci')).toBeGreaterThan(commands.indexOf('pnpm build'));
+    expect(commands.indexOf(TEST_CI_SHARD)).toBeGreaterThan(commands.indexOf('pnpm build'));
   });
 
-  it('the two coverage jobs select each package once on Node 22, 24 and 26', () => {
+  it('the coverage jobs select each package once on Node 22, 24 and 26', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const covering = Object.entries(jobs).flatMap(([key, job]) => runs(job).filter((run) => /--coverage|test:coverage/.test(run)).map((run) => [key, run]));
-    expect(covering).toEqual([['test', PACKAGES_COVERAGE], ['test-core', CORE_SHARD_COVERAGE], ['test-core-coverage', CORE_MERGE]]);
+    expect(covering).toEqual([
+      ['test', PACKAGES_COVERAGE], ['test-core', CORE_SHARD_COVERAGE], ['test-core-coverage', CORE_MERGE],
+      ['test-plugin', PLUGIN_SHARD_COVERAGE], ['test-plugin-coverage', PLUGIN_MERGE],
+    ]);
     const names = packageNames();
     expect(names).toContain('@djodjonx/neosyringe-core');
     for (const name of names) {
       const selectedBy = covering.filter(([, run]) => filterSelects(run ?? '', name)).map(([key]) => key);
-      expect(selectedBy, name).toEqual(name === '@djodjonx/neosyringe-core' ? ['test-core', 'test-core-coverage'] : ['test']);
+      const expected = name === '@djodjonx/neosyringe-core' ? ['test-core', 'test-core-coverage']
+        : name === '@djodjonx/neosyringe-plugin' ? ['test-plugin', 'test-plugin-coverage'] : ['test'];
+      expect(selectedBy, name).toEqual(expected);
     }
     const raw = rawWorkflow('.github/workflows/ci.yml').jobs as Record<string, { strategy?: unknown }>;
     expect(raw.test?.strategy).toEqual({ matrix: { 'node-version': [22, 24, 26] }, 'fail-fast': false });
     expect([...new Set(coreLegs().map((leg) => leg.split(':')[0]))]).toEqual(['22', '24', '26']);
-    for (const key of ['test', 'test-core', 'test-core-coverage']) {
+    for (const key of ['test', 'test-core', 'test-core-coverage', 'test-plugin', 'test-plugin-coverage']) {
       const job = jobs[key]!;
       expect(job.if, `${key}: job condition`).toBeUndefined();
       expect(job.continueOnError, `${key}: job continue-on-error`).toBe(false);
       expect(job.steps.filter((step) => step.continueOnError), `${key}: steps continue-on-error`).toEqual([]);
       const setup = job.steps.find((step) => step.uses === SETUP);
-      expect(setup?.with['node-version'], key).toBe(key === 'test-core-coverage' ? 22 : '${{ matrix.node-version }}');
+      expect(setup?.with['node-version'], key).toBe(key.endsWith('-coverage') ? 22 : '${{ matrix.node-version }}');
       const coverage = covering.find(([name]) => name === key)?.[1] ?? '';
       const step = job.steps.find((item) => item.run === coverage);
-      expect(step?.if, `${key}: coverage step`).toBe(key === 'test-core' ? 'matrix.node-version == 22' : undefined);
+      expect(step?.if, `${key}: coverage step`).toBe(key === 'test-core' || key === 'test-plugin' ? 'matrix.node-version == 22' : undefined);
       const buildAt = runs(job).indexOf('pnpm build');
       expect(buildAt, `${key}: build`).toBeGreaterThanOrEqual(0);
       expect(runs(job).indexOf(coverage), `${key}: coverage after the build`).toBeGreaterThan(buildAt);
@@ -1244,7 +1260,7 @@ describe('CI workflows', () => {
     ]);
   });
 
-  it('both coverage jobs upload to Codecov from Node 22 with no files input', () => {
+  it('the coverage jobs upload to Codecov from Node 22 with no files input', () => {
     const raw = rawWorkflow('.github/workflows/ci.yml').jobs as Record<string, { steps: Array<{ run?: string; uses?: string; if?: string; with?: unknown }> }>;
     const uploading = Object.entries(raw).flatMap(([key, job]) => job.steps.filter((step) => step.uses?.startsWith('codecov/')).map(() => key));
     expect(uploading).toEqual(COVERAGE_JOBS);
@@ -1254,13 +1270,14 @@ describe('CI workflows', () => {
       expect(steps[at]?.uses, key).toBe(CODECOV);
       expect(steps[at]?.if, key).toBe(key === 'test' ? 'matrix.node-version == 22' : undefined);
       expect(steps[at]?.with, key).toEqual({ fail_ci_if_error: false });
-      const coverageAt = steps.findIndex((step) => step.run === (key === 'test' ? PACKAGES_COVERAGE : CORE_MERGE));
+      const coverageRun = { test: PACKAGES_COVERAGE, 'test-core-coverage': CORE_MERGE, 'test-plugin-coverage': PLUGIN_MERGE }[key];
+      const coverageAt = steps.findIndex((step) => step.run === coverageRun);
       expect(coverageAt, `${key}: coverage run`).toBeGreaterThanOrEqual(0);
       expect(at, `${key}: after the coverage run`).toBeGreaterThan(coverageAt);
     }
   });
 
-  it('required needs every job but the informative ones, test-core and test-ci included', () => {
+  it('required needs every job but the informative ones, test-core and test-ci included', async () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const needs = jobs.required?.needs ?? [];
     expect(needs).toContain('test-core');
@@ -1269,20 +1286,25 @@ describe('CI workflows', () => {
     expect([...needs].sort()).toEqual(needed.sort());
     expect(needs.at(-1)).toBe('docs');
     expect(jobs.required?.if).toBe('always()');
-    const run = (override: Record<string, string>) =>
-      spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+    // Side by side: one script per job and per result, in series, passes the 5 s of a test.
+    const run = async (override: Record<string, string>) => {
+      const child = spawn(process.execPath, ['scripts/ci/required-results.mjs'], {
         cwd: root,
-        encoding: 'utf8',
         env: { ...process.env, JOB_RESULTS: JSON.stringify(Object.fromEntries(needs.map((key) => [key, { result: override[key] ?? 'success' }]))) },
       });
-    expect(run({}).status).toBe(0);
-    for (const key of needs) {
+      let stderr = '';
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+      const [status] = (await once(child, 'close')) as [number | null];
+      return { status, stderr };
+    };
+    expect((await run({})).status).toBe(0);
+    await Promise.all(needs.map(async (key) => {
       for (const result of ['failure', 'cancelled', 'skipped']) {
-        const ran = run({ [key]: result });
+        const ran = await run({ [key]: result });
         expect(ran.status, `${key} ${result}`).toBe(1);
         expect(ran.stderr, `${key} ${result}`).toContain(`${key}=${result}`);
       }
-    }
+    }));
   });
 
   it('one run per pull request head, a push to main is never cancelled', () => {
@@ -1302,7 +1324,7 @@ describe('CI workflows', () => {
     const coreMerge = () => cite('test-core-coverage', `run: ${CORE_MERGE}`);
     const coreMatrix = () =>
       `.github/workflows/ci.yml:${ciLine('test-core', 'matrix:')}-${ciLine('test-core', '- { node-version: 26, shard: 2, shards: 2 }')}`;
-    const contracts = () => cite('test-ci', 'run: pnpm test:ci');
+    const contracts = () => cite('test-ci', `run: ${TEST_CI_SHARD}`);
 
     const tested = pageLine(compatibility, '- Node 22, Node 24 and Node 26 on `ubuntu-latest`');
     const whatRuns = pageLine(compatibility, '- What CI runs.');
@@ -1336,6 +1358,7 @@ describe('CI workflows', () => {
     expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test-core', `run: ${CORE_SHARD_COVERAGE}`)}`);
     expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test-core-coverage', `run: ${CORE_MERGE}`)}`);
     expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test', `run: ${PACKAGES_COVERAGE}`)}`);
+    expect(unit).toContain(`.github/workflows/ci.yml:${ciLine('test-plugin-coverage', `run: ${PLUGIN_MERGE}`)}`);
   });
 
   it('pr-title push step passes --push to the script', () => {
@@ -2423,10 +2446,10 @@ describe('CI core shards and TypeScript 6 jobs', () => {
     expect(count).toContain(BLOB_FOLDER);
     // The thresholds of the config apply to the merge: only the shard command overrides them.
     const overriding = Object.entries(jobs).flatMap(([key, item]) => runs(item).filter((run) => run.includes('coverage.thresholds')).map(() => key));
-    expect(overriding).toEqual(['test-core']);
+    expect(overriding).toEqual(['test-core', 'test-plugin']);
   });
 
-  it('the merge job refuses any blob count but 3', () => {
+  it('the merge job refuses any blob count but 4', () => {
     const count = loadJobs(ci)['test-core-coverage']?.steps.find((step) => step.name === 'Count the coverage blobs')?.run;
     expect(count, 'ci.yml has no count step').toBeDefined();
     const directory = mkdtempSync(path.join(tmpdir(), 'core-blob-count-'));
@@ -2435,9 +2458,9 @@ describe('CI core shards and TypeScript 6 jobs', () => {
       expect(run(), 'no folder').not.toBe(0);
       const folder = path.join(directory, BLOB_FOLDER);
       mkdirSync(folder, { recursive: true });
-      for (const blobs of [0, 1, 2, 3, 4]) {
-        if (blobs > 0) writeFileSync(path.join(folder, `blob-${blobs}-3.json`), '[]');
-        if (blobs === 3) expect(run(), `${blobs} blobs`).toBe(0);
+      for (const blobs of [0, 1, 2, 3, 4, 5]) {
+        if (blobs > 0) writeFileSync(path.join(folder, `blob-${blobs}-4.json`), '[]');
+        if (blobs === 4) expect(run(), `${blobs} blobs`).toBe(0);
         else expect(run(), `${blobs} blobs`).not.toBe(0);
       }
     } finally {
@@ -2499,7 +2522,7 @@ describe('CI core shards and TypeScript 6 jobs', () => {
     const jobs = loadJobs(ci);
     const e2e = jobs['typescript-6-e2e'];
     expect(e2e, 'ci.yml has no job typescript-6-e2e').toBeDefined();
-    expect(e2e?.name).toBe('TypeScript 6 e2e (Node 22)');
+    expect(e2e?.name).toBe('TypeScript 6 e2e (Node 22, ${{ matrix.shard }}/2)');
     const unit = jobs['typescript-6']!;
     expect(unit.name).toBe('TypeScript 6 (Node 22)');
     for (const job of [unit, e2e!]) {
@@ -2511,14 +2534,14 @@ describe('CI core shards and TypeScript 6 jobs', () => {
       expect(job.steps[0]?.uses).toBe(CHECKOUT);
       expect(job.steps.find((step) => step.uses === SETUP)?.with['node-version']).toBe(22);
     }
-    expect(runs(e2e!)).toEqual([USE_TYPESCRIPT_6, 'pnpm build', 'pnpm test:e2e']);
+    expect(runs(e2e!)).toEqual([USE_TYPESCRIPT_6, 'pnpm build', E2E_SHARD]);
     expect(runs(unit)).toEqual([
       USE_TYPESCRIPT_6,
       'pnpm build',
       'pnpm --filter @djodjonx/neosyringe-core exec vitest run tests/compiler',
       'test "$(node -p "require(\'typescript\').version")" = 6.0.3 && node scripts/ci/consumer-types-scale.mjs 10000 --distinct',
       'pnpm typecheck',
-      'pnpm test',
+      TS6_REST_TEST,
     ]);
   });
 
@@ -2563,7 +2586,7 @@ describe('CI core shards and TypeScript 6 jobs', () => {
     const ledger = JSON.parse(readFileSync(path.join(root, 'contributing/release/qualification-ledger.json'), 'utf8')) as { entries: Array<{ id: string; missing?: string }> };
     expect(ledger.entries.find((entry) => entry.id === 'unit')?.missing).toContain('`test-core-coverage`');
     expect(pageLine('contributing/benchmarks/G15-light-loading.md', 'The cold-import test loads the plugin')).toContain(
-      `\`.github/workflows/ci.yml:${ciLine('test-ci', 'run: pnpm test:ci')}\``,
+      `\`.github/workflows/ci.yml:${ciLine('test-ci', `run: ${TEST_CI_SHARD}`)}\``,
     );
   });
 });
