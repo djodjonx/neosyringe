@@ -172,10 +172,12 @@ function lineOfPage(): string {
   return line ?? '';
 }
 
-/** Runs the commands of the setup page and expects the line of the section. */
-function buildsAndPrints(toolchain: Toolchain, app: string): void {
+/** Runs the commands of the setup page, expects the line of the section and returns what the last one printed. */
+function buildsAndPrints(toolchain: Toolchain, app: string): string {
   const outputs = applicationCommands(toolchain).map((command) => ran(command, app));
-  expect(outputs.at(-1), `${toolchain}: the last command prints the line of the shared token`).toContain(lineOfPage());
+  const printed = outputs.at(-1) ?? '';
+  expect(printed, `${toolchain}: the last command prints the line of the shared token`).toContain(lineOfPage());
+  return printed;
 }
 
 /** The application of the page with the toolchain of one setup page. */
@@ -184,6 +186,39 @@ function followsPage(name: string, toolchain: Toolchain): { app: string } {
   expect(section, `the section links the ${toolchain} setup page`).toContain(`](/guide/setup/${toolchain})`);
   const main = mainOfPage();
   return { app: application(name, archiveOf('publish'), toolchain, main) };
+}
+
+/**
+ * The application of the page registers a class of the package whose constructor takes a dependency of the package: the
+ * example shows both, the page says what the constructor needs, and the application prints what only that class sends.
+ */
+function classWithDependency(toolchain: Toolchain): void {
+  expect(mainOfPage(), 'the application registers a class of the package').toContain('{ token: useInterface<Mailer>(), provider: LogMailer }');
+  expect(shownText(`@/../${PACKAGE}/src/index.ts`), 'the constructor of the class takes an interface').toContain('constructor(private readonly logger: Logger)');
+  expect(sectionOf(page(), PUBLISH), 'the page says what a constructor parameter needs').toMatch(/each constructor parameter needs a published interface type/i);
+  const { app } = followsPage(`app-class-${toolchain}`, toolchain);
+  expect(buildsAndPrints(toolchain, app), `${toolchain}: the class of the package got its dependency`).toContain('[LOG] shared mail');
+}
+
+/**
+ * The package with `declared`, an exported object that holds an inline `useInterface`: the manifest step stops the build,
+ * as the page says, and the page says that with a token const the package builds.
+ */
+function stopsThePackageBuild(name: string, declared: string): void {
+  const said = sectionOf(page(), REFUSED);
+  expect(said, 'the page says an inline useInterface stops the package build').toContain('`tokens held inside an exported object are not supported: <name>`');
+  expect(said).toMatch(/inline `useInterface<T>\(\)`/);
+  expect(said, 'the page says the package builds with a token const').toMatch(/With a token const, the package builds/);
+  const project = packageProject(name, [declared]);
+  const commands = packageCommands();
+  const build = commands.findIndex((command) => command.startsWith('npm run build'));
+  expect(build, 'the section builds the package').toBeGreaterThanOrEqual(0);
+  for (const command of commands.slice(0, build)) ran(command, project);
+  const built = runCommand(commands[build] ?? '', project);
+  const output = `${built.stdout}\n${built.stderr}`;
+  expect(built.status, output).not.toBe(0);
+  expect(output).toContain('tokens held inside an exported object are not supported: shared');
+  expect(existsSync(path.join(project, 'tokens.json')), 'no manifest is written').toBe(false);
 }
 
 /** The JavaScript a Vite build wrote. */
@@ -242,6 +277,22 @@ describe('the token package of the Monorepos page', () => {
     const started = runCommand('npm start', app);
     expect(started.status, started.stdout).not.toBe(0);
     expect(started.stderr).toContain('WRONG');
+  }, TIMEOUT);
+
+  it('class with a dependency of the package, tsc', () => {
+    classWithDependency('tsc');
+  }, TIMEOUT);
+
+  it('class with a dependency of the package, Vite', () => {
+    classWithDependency('vite');
+  }, TIMEOUT);
+
+  it('exported partial with an inline useInterface stops the package build', () => {
+    stopsThePackageBuild('inline-partial', 'export const shared = definePartialConfig({ injections: [{ token: useInterface<Logger>(), provider: ConsoleLogger }] });');
+  }, TIMEOUT);
+
+  it('exported container with an inline useInterface stops the package build', () => {
+    stopsThePackageBuild('inline-container', 'export const shared = defineBuilderConfig({ injections: [{ token: useInterface<Logger>(), provider: ConsoleLogger }] });');
   }, TIMEOUT);
 
   it('shared partial refused', () => {
