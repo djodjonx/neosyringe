@@ -14,6 +14,12 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # write useInterface<T>() for it. They built, and the program threw.
 # A name only the types lack (@ts-ignore, a stale .d.ts) is refused: add it to the .d.ts.
 # Write the name the module exports, or import the class as a value.
+
+# A singleton of a nested partial, one that another partial extends, that captures a disposable
+# transient fails the build, NEO_DISPOSABLE_TRANSIENT_CAPTURED. So does a container or a listed
+# partial whose singleton takes a nested one as optional. They built, and destroy() left it open.
+# Register the captured transient of a nested partial as a singleton, or construct it inside the
+# singleton and close it from that service's own dispose.
 ```
 
 ## 0.7 → 0.8
