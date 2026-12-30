@@ -50,6 +50,10 @@ class NeoContainer {
   private create_Logger_71c9656c(): InstanceType<typeof Import_0.ConsoleLogger> {
     return new Import_0.ConsoleLogger();
   }
+  
+  private create_Mailer_5f566127(): InstanceType<typeof Import_0.LogMailer> {
+    return new Import_0.LogMailer(this.resolve("Logger_71c9656c") as ConstructorParameters<typeof Import_0.LogMailer>[0]);
+  }
 
   constructor(
     private name: string = 'NeoContainer'
@@ -198,13 +202,21 @@ class NeoContainer {
             }
             return this.instances.get("Logger_71c9656c");
            }
+    if (token === "Mailer_5f566127") { 
+            if (!this.instances.has("Mailer_5f566127")) {
+                const instance = this.create_Mailer_5f566127();
+                this.instances.set("Mailer_5f566127", instance);
+                return instance;
+            }
+            return this.instances.get("Mailer_5f566127");
+           }
     return undefined;
   }
 
   // For debugging/inspection — token IDs are stripped by DCE in production
   public get _graph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return ["Logger_71c9656c"];
+    return ["Logger_71c9656c","Mailer_5f566127"];
   }
 
   // Same token list as _graph, but with each token's own dependency edges —
@@ -212,7 +224,7 @@ class NeoContainer {
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return [{"token":"Logger_71c9656c","dependencies":[]}];
+    return [{"token":"Logger_71c9656c","dependencies":[]},{"token":"Mailer_5f566127","dependencies":["Logger_71c9656c"]}];
   }
 }
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;

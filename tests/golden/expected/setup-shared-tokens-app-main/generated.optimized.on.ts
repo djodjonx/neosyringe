@@ -61,6 +61,16 @@ class NeoContainer {
     this.notifyResolve("Logger_71c9656c", __neoValue);
     return __neoValue;
   }
+  
+  private _get_Mailer_5f566127(): InstanceType<typeof Import_0.LogMailer> {
+    let __neoValue: InstanceType<typeof Import_0.LogMailer> = this.instances.get("Mailer_5f566127") as InstanceType<typeof Import_0.LogMailer>;
+    if (__neoValue === undefined) {
+      __neoValue = new Import_0.LogMailer(this._get_Logger_71c9656c());
+      this.instances.set("Mailer_5f566127", __neoValue);
+    }
+    this.notifyResolve("Mailer_5f566127", __neoValue);
+    return __neoValue;
+  }
 
   constructor(
     private name: string = 'NeoContainer'
@@ -146,6 +156,7 @@ class NeoContainer {
     
     
     if (token === "Logger_71c9656c") return this._get_Logger_71c9656c();
+    if (token === "Mailer_5f566127") return this._get_Mailer_5f566127();
     throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);
   }
 
@@ -192,7 +203,7 @@ class NeoContainer {
   // For debugging/inspection — token IDs are stripped by DCE in production
   public get _graph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return ["Logger_71c9656c"];
+    return ["Logger_71c9656c","Mailer_5f566127"];
   }
 
   // Same token list as _graph, but with each token's own dependency edges —
@@ -200,7 +211,7 @@ class NeoContainer {
   // instead of just a flat list. Stripped by DCE in production, same as _graph.
   public get _dependencyGraph() {
     if (typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production') return [];
-    return [{"token":"Logger_71c9656c","dependencies":[]}];
+    return [{"token":"Logger_71c9656c","dependencies":[]},{"token":"Mailer_5f566127","dependencies":["Logger_71c9656c"]}];
   }
 }
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;

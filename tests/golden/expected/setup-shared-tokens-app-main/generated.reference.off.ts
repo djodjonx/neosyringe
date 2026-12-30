@@ -50,6 +50,10 @@ class NeoContainer {
   private create_Logger_71c9656c(): InstanceType<typeof Import_0.ConsoleLogger> {
     return new Import_0.ConsoleLogger();
   }
+  
+  private create_Mailer_5f566127(): InstanceType<typeof Import_0.LogMailer> {
+    return new Import_0.LogMailer(this.resolve("Logger_71c9656c") as ConstructorParameters<typeof Import_0.LogMailer>[0]);
+  }
 
   constructor(
     private name: string = 'NeoContainer'
@@ -197,6 +201,14 @@ class NeoContainer {
                 return instance;
             }
             return this.instances.get("Logger_71c9656c");
+           }
+    if (token === "Mailer_5f566127") { 
+            if (!this.instances.has("Mailer_5f566127")) {
+                const instance = this.create_Mailer_5f566127();
+                this.instances.set("Mailer_5f566127", instance);
+                return instance;
+            }
+            return this.instances.get("Mailer_5f566127");
            }
     return undefined;
   }

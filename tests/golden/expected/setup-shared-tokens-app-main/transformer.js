@@ -1,4 +1,4 @@
-import { ConsoleLogger, LoggerToken } from '@acme/tokens';
+import { ConsoleLogger, LoggerToken, LogMailer, MailerToken } from '@acme/tokens';
 // -- Shared helpers --
 function __neoSharedFormatToken(token) {
     if (typeof token === 'function')
@@ -14,18 +14,18 @@ function __neoSharedInstallAsyncDispose(ctor) {
     }
     return ctor;
 }
-class NeoServiceNotFoundError_fcd4238a38d9cf1ac42a6cfc extends Error {
+class NeoServiceNotFoundError_4e797c8cc8cae215f9e9fe64 extends Error {
     constructor(msg) { super(msg); this.name = 'NeoServiceNotFoundError'; }
 }
 // -- Container --
-class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
+class NeoContainer_4e797c8cc8cae215f9e9fe64 {
     name;
     static __neoInstalled;
     instances = new Map();
     static __neoNoListeners = new Set();
     static __neoNoOverrides = new Map();
-    overrides = NeoContainer_fcd4238a38d9cf1ac42a6cfc.__neoNoOverrides;
-    resolveListeners = NeoContainer_fcd4238a38d9cf1ac42a6cfc.__neoNoListeners;
+    overrides = NeoContainer_4e797c8cc8cae215f9e9fe64.__neoNoOverrides;
+    resolveListeners = NeoContainer_4e797c8cc8cae215f9e9fe64.__neoNoListeners;
     _failure;
     _closed = false;
     _borrowed = undefined;
@@ -46,6 +46,15 @@ class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
             this.instances.set("Logger_71c9656c", __neoValue);
         }
         this.notifyResolve("Logger_71c9656c", __neoValue);
+        return __neoValue;
+    }
+    $b() {
+        let __neoValue = this.instances.get("Mailer_5f566127");
+        if (__neoValue === undefined) {
+            __neoValue = new LogMailer(this.$a());
+            this.instances.set("Mailer_5f566127", __neoValue);
+        }
+        this.notifyResolve("Mailer_5f566127", __neoValue);
         return __neoValue;
     }
     constructor(name = 'NeoContainer') {
@@ -79,7 +88,7 @@ class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
         if (this._touchClosed(false)) {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         }
-        return new NeoContainer_fcd4238a38d9cf1ac42a6cfc(this.name);
+        return new NeoContainer_4e797c8cc8cae215f9e9fe64(this.name);
     }
     override(_token, _factory) {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
@@ -91,7 +100,7 @@ class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
         return Promise.reject(this._neoFail('NEO_TEST_API_DISABLED', 'test overrides are disabled'));
     }
     on(event, listener) {
-        if (this.resolveListeners === NeoContainer_fcd4238a38d9cf1ac42a6cfc.__neoNoListeners)
+        if (this.resolveListeners === NeoContainer_4e797c8cc8cae215f9e9fe64.__neoNoListeners)
             this.resolveListeners = new Set();
         this.resolveListeners.add(listener);
         return () => { this.resolveListeners.delete(listener); };
@@ -118,7 +127,9 @@ class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
             throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
         if (token === "Logger_71c9656c")
             return this.$a();
-        throw new NeoServiceNotFoundError_fcd4238a38d9cf1ac42a6cfc(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
+        if (token === "Mailer_5f566127")
+            return this.$b();
+        throw new NeoServiceNotFoundError_4e797c8cc8cae215f9e9fe64(`[${this.name}] Service not found or token not registered: ${__neoSharedFormatToken(token)}`);
     }
     destroy() {
         if (this._destroyWork)
@@ -156,5 +167,6 @@ class NeoContainer_fcd4238a38d9cf1ac42a6cfc {
     get _graph() { return []; }
     get _dependencyGraph() { return []; }
 }
-export const container = /* @__PURE__ */ new (NeoContainer_fcd4238a38d9cf1ac42a6cfc.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_fcd4238a38d9cf1ac42a6cfc))(undefined);
+export const container = /* @__PURE__ */ new (NeoContainer_4e797c8cc8cae215f9e9fe64.__neoInstalled ??= __neoSharedInstallAsyncDispose(NeoContainer_4e797c8cc8cae215f9e9fe64))(undefined);
 container.resolve(LoggerToken).log('shared token');
+container.resolve(MailerToken).send('shared mail');

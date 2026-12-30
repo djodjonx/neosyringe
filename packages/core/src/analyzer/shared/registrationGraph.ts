@@ -13,6 +13,7 @@ import { HashUtils } from './HashUtils';
 import { declarationOrigin } from './tokenDescriptor';
 import { parameterKindOf } from './parameterKind';
 import { readingLabelOf } from './tokenLabel';
+import { packageConstructorRefusal } from './tokensManifest';
 import { child, children, parent, textOfName } from './syntaxReads';
 import { isKind } from './nodeKinds';
 import type { TokenResolverService } from './TokenResolverService';
@@ -485,7 +486,7 @@ function pushSlot(reading: Reading, slot: ParameterSlot, walk: SlotWalk): void {
     if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') {
       diagnostics.push({
         code: 'NEO_TOKEN_BOUNDARY_UNSUPPORTED',
-        message: error.message,
+        message: packageConstructorRefusal(syntax, declaration, error.message),
         paramName: name,
         ...(error.boundaryReason === undefined ? {} : { reason: error.boundaryReason }),
       });
@@ -550,10 +551,23 @@ function takePropertyToken(tokens: TokenResolverService, slot: ParameterSlot, op
   const { name, index } = slot;
   const { origin, instanceType, knownTokenIds, edges } = walk;
   if (!knownTokenIds || !instanceType) return false;
-  const propertyTokenId = tokens.getPropertyTokenId(instanceType, name);
-  if (!knownTokenIds.has(propertyTokenId)) return false;
+  const propertyTokenId = propertyTokenIdOf(tokens, instanceType, name);
+  if (propertyTokenId === undefined || !knownTokenIds.has(propertyTokenId)) return false;
   edges.push({ tokenId: propertyTokenId, paramIndex: index, paramName: name, optional, multi: false, origin });
   return true;
+}
+
+/**
+ * `undefined` for a class of a package: it has no identity, so no `useProperty` names it, and a provider needs none.
+ * Only the types of its constructor parameters do.
+ */
+function propertyTokenIdOf(tokens: TokenResolverService, instanceType: TypeRef, name: string): TokenId | undefined {
+  try {
+    return tokens.getPropertyTokenId(instanceType, name);
+  } catch (error) {
+    if (error instanceof NeoTokenError && error.code === 'NEO_TOKEN_BOUNDARY_UNSUPPORTED') return undefined;
+    throw error;
+  }
 }
 
 /** Not a real token. Codegen prints `undefined`, so a default value applies. */
