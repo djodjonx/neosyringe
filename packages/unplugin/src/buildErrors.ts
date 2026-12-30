@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import * as path from 'node:path';
 import { formatDiagnostic, toActionableDiagnostic, type AnalysisError } from '@djodjonx/neosyringe-core/analyzer';
 import { canonicalPath } from './analysisCache';
+import { programFileName } from './moduleId';
 
 /** Where a build error starts: the file as the program names it, a 1-based line and a 0-based column (what bundlers read). */
 export interface BuildLocation {
@@ -73,6 +74,16 @@ export function buildErrorOf(errors: readonly AnalysisError[], root: string, id:
   // The frames of the plugin say nothing to the person who reads the build output: the message is the whole report.
   error.stack = `${error.name}: ${error.message}`;
   return error;
+}
+
+/**
+ * Rolldown writes the id of the module it transforms over `id`, and prints it before the line of `loc`. When the error of
+ * the module `id` starts in another file, `id` answers that file and ignores the write.
+ */
+export function keepFileOfLine(error: NeoBuildError, id: string): void {
+  const { file } = error.loc;
+  if (nameOnDisk(file) === nameOnDisk(programFileName(id))) return;
+  Object.defineProperty(error, 'id', { get: () => file, set: () => {}, enumerable: true, configurable: true });
 }
 
 /**
