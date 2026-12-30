@@ -102,7 +102,7 @@ Site du diagnostic pour un tuple tenu dans une variable (`const tuple = [bad] as
 
 ## A02-1 — depuis l'archive
 
-`--pack` sans valeur lance `pnpm pack` sur `packages/neosyringe`, vérifie que l'archive porte le build du disque, la décompresse et compile le consommateur contre le paquet décompressé (`scripts/ci/consumer-types-scale.mjs`). Avec une valeur, `--pack` accepte une archive `.tgz` ou un dossier déjà décompressé. Le script ne construit rien. L'étape CI vient après `pnpm build` dans le job `consumer-types` (`.github/workflows/ci.yml:124-128`).
+`--pack` sans valeur lance `pnpm pack` sur `packages/neosyringe`, vérifie que l'archive porte le build du disque, la décompresse et compile le consommateur contre le paquet décompressé (`scripts/ci/consumer-types-scale.mjs`). Avec une valeur, `--pack` accepte une archive `.tgz` ou un dossier déjà décompressé. Le script ne construit rien. L'étape CI vient après `pnpm build` dans le job `consumer-types` (`.github/workflows/ci.yml:149-165`).
 
 ```bash
 node scripts/ci/consumer-types-scale.mjs 1000 --pack <archive>.tgz
