@@ -283,7 +283,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
 const snapshots = new WeakMap<ProgramView, Map<string, ProjectSnapshot>>();
 
 /** Given to `rootOf`, which hands it back and asks the compiler nothing: only the closed check of the view runs. */
-const NO_FILE = {} as SourceFileRef;
+const NO_FILE: SourceFileRef = { fileName: '', pos: 0, end: 0 };
 
 /**
  * The snapshot of an immutable view. It is shared by every analyzer on that view with the same
