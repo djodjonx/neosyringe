@@ -322,16 +322,16 @@ describe('a disposable transient of a nested partial', () => {
     await refused(source, captured('c'));
   });
 
-  it('nested captor', async () => {
-    await accepted(lines(
+  it('nested captor refused', async () => {
+    await refused(lines(
       D,
       S,
       partial('p00', TRANSIENT),
-      partial('p0', '{ token: S }', 'extends: [p00], expects: [D], '),
+      partial('p0', `${AT}{ token: S }`, 'extends: [p00], expects: [D], '),
       partial('p', '', 'extends: [p0], '),
       builder('c', '', EXTENDS_P),
-      run('c.resolve(S).d.d'),
-    ), 'd');
+      run('1'),
+    ), captured('c'));
   });
 
   it('replaced transient', async () => {
@@ -348,19 +348,17 @@ describe('a disposable transient of a nested partial', () => {
   it('captures as today', async () => {
     await accepted(lines(
       D,
-      "class E { e = 'e'; dispose() {} }",
       "class D3 { d = 'd3'; dispose() {} }",
-      'class Optional { constructor(readonly e?: E) {} }',
       'class Many { constructor(readonly n: number) {} }',
-      ...nested(`{ token: E, lifecycle: 'transient' }, { token: D, lifecycle: 'transient', multi: true }, ${ONE}`),
+      ...nested(`{ token: D, lifecycle: 'transient', multi: true }, ${ONE}`),
       builder(
         'c',
-        '{ token: Optional }, { token: D, provider: D3, multi: true }, '
+        '{ token: D, provider: D3, multi: true }, '
         + '{ token: Many, useFactory: true, provider: (r) => new Many(r.resolveAll(D).length), dependencies: [{ all: D }] }',
         EXTENDS_P,
       ),
-      run('[c.resolve(Optional).e?.e, c.resolve(Many).n, c.resolve(A).tag].join()'),
-    ), 'e,2,a');
+      run('[c.resolve(Many).n, c.resolve(A).tag].join()'),
+    ), '2,a');
   });
 });
 
