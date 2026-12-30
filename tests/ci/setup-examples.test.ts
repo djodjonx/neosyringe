@@ -6,7 +6,7 @@ import { proseLines, proseWords } from '../../scripts/docs/prose-words.mjs';
 import { satisfies } from './helpers/ranges';
 import {
   BUILD_TIMEOUT, commandsOf, EXPECTED_BINDING, includeFile, includesOf, linkedToolchains, makeWorkspace, modules, namedFilesOf, NATIVE, nativeTypescript,
-  patchTypescript, removeWorkspaces, root, run, versionOf,
+  patchTypescript, removeWorkspaces, root, run, shownText, versionOf,
 } from './helpers/setup-workspace';
 
 // One setup page per toolchain (docs/guide/setup/), each backed by a project of examples/setup/<toolchain>/. The test
@@ -705,6 +705,37 @@ describe('setup examples', () => {
     const key = /LoggerToken = "(Logger_[0-9a-f]+)"/.exec(read('dist/index.js', project))?.[1];
     expect(key, 'the transformer wrote the key of the token').toBeDefined();
     expect(readOrEmpty('tokens.json', project), 'the manifest lists the same key').toContain(`"${key}"`);
+  }, 20 * BUILD_TIMEOUT);
+
+  // The job `TypeScript 7.1` skips tests/ci/shared-tokens-page.test.ts: the class of the package with a dependency runs here on 7.1.2.
+  // The package is built with its 7.1 command and placed in the node_modules of two applications, the tsc and the Vite examples,
+  // whose source is the application file of the Monorepos page.
+  it('each example: shared tokens class with a dependency on 7.1.2', () => {
+    const include = `@/../${BUILT_PACKAGE}/app/main.ts`;
+    expect(includesOf(read('docs/guide/monorepos.md')), 'the page includes the application file').toContain(include);
+    expect(shownText(include), 'the application registers a class of the package').toContain('{ token: useInterface<Mailer>(), provider: LogMailer }');
+
+    const workspace = makeWorkspace(nativeTypescript());
+    const tokens = path.join(workspace, 'projects/tokens');
+    for (const file of ['package.json', 'tsconfig.json', 'src']) cpSync(path.join(root, BUILT_PACKAGE, file), path.join(tokens, file), { recursive: true });
+    expect(versionOf(realpathSync(path.join(workspace, 'node_modules/typescript'))), 'the TypeScript of the build').toBe('7.1.2');
+    const built = run('npm', ['run', 'build:ts7'], tokens);
+    expect(built.status, `tokens: npm run build:ts7\n${built.stdout}\n${built.stderr}`).toBe(0);
+
+    for (const [name, script] of [['tsc', 'build:ts7'], ['vite', 'build']] as const) {
+      const app = path.join(workspace, 'projects', name);
+      cpSync(path.join(root, SETUP, name), app, { recursive: true });
+      rmSync(path.join(app, 'src'), { recursive: true });
+      write(path.join(app, 'src/main.ts'), shownText(include));
+      for (const file of ['package.json', 'tokens.json', 'dist']) {
+        cpSync(path.join(tokens, file), path.join(app, 'node_modules/@acme/tokens', file), { recursive: true });
+      }
+      const compiled = run('npm', ['run', script], app);
+      expect(compiled.status, `${name}: npm run ${script}\n${compiled.stdout}\n${compiled.stderr}`).toBe(0);
+      const started = run('npm', ['start'], app);
+      expect(started.status, `${name}: npm start\n${started.stdout}\n${started.stderr}`).toBe(0);
+      expect(started.stdout, `${name}: the class of the package got its dependency`).toContain('[LOG] shared mail');
+    }
   }, 20 * BUILD_TIMEOUT);
 
   // A real `npm install` with its scripts, on the example without its dependencies: `dir/node_modules` holds them.
