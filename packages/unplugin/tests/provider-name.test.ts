@@ -96,6 +96,7 @@ describe('a name with no value at run time in a build', { timeout: SLOW }, () =>
     const main = [
       HEAD.trimEnd(),
       "import * as shorty from 'shorty';",
+      "import * as stars from './star';",
       "import { Legacy } from './legacy.js';",
       "import { Again } from './barrel';",
       "import Def from './def';",
@@ -112,22 +113,23 @@ describe('a name with no value at run time in a build', { timeout: SLOW }, () =>
       '  { token: useInterface<Kept>(), useValue: Reell },',
       '] });',
       'const unused = () => [box.resolve(shorty.Thing), box.resolve(Legacy)];',
-      'export const answer = [box.resolve(useInterface<Base>()).run(), box.resolve(K).run(), box.resolve(ns.Reel).run(), box.resolve(Def).run(), box.resolve(useInterface<Old>()).run(), typeof unused];',
+      'export const answer = [box.resolve(useInterface<Base>()).run(), box.resolve(K).run(), box.resolve(ns.Reel).run(), box.resolve(Def).run(), box.resolve(useInterface<Old>()).run(), box.resolve(stars.sub.Reel).run(), typeof unused];',
       '',
     ].join('\n');
     const files = {
       'src/shorty.d.ts': "declare module 'shorty';\n",
+      'src/star.ts': "export * as sub from 'shorty';\n",
       'src/legacy.js': 'export class Legacy { run() { return 2; } }\n',
       'src/barrel.ts': "export { Reel as Again } from './r';\nexport * from './r';\n",
       'src/def.ts': 'export default class Def { run(): number { return 3; } }\n',
       'src/base.ts': 'export interface Base { run(): number }\n',
-      'node_modules/shorty/package.json': JSON.stringify({ name: 'shorty', version: '1.0.0', main: 'index.js' }),
-      'node_modules/shorty/index.js': 'export class Thing {}\n',
+      'node_modules/shorty/package.json': JSON.stringify({ name: 'shorty', version: '1.0.0', type: 'module', main: 'index.js' }),
+      'node_modules/shorty/index.js': "export class Thing {}\nexport { Reel } from '../../src/r.ts';\n",
     };
 
     expect(await refusal(project(resolving("import { Reell } from './r';", 'box.resolve(Reell)'), { 'src/container.ts': CONTAINER })))
       .toContain(`NEO_TOKEN_UNSUPPORTED: ${MISSING}2:10. ${NEAR}`);
-    expect(await answerOf(project(main, files), 'webpack')).toEqual([1, 1, 1, 3, 2, 'function']);
+    expect(await answerOf(project(main, files), 'webpack')).toEqual([1, 1, 1, 3, 2, 1, 'function']);
   });
 
   it('A7 alias', async () => {

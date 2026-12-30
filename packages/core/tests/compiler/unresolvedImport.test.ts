@@ -208,7 +208,13 @@ describe('an import of a tsconfig project that names no module', () => {
     expect(messagesOf(open('native', wrong), wrong)).toEqual([expect.stringMatching(/^NEO_CONFIG_UNSUPPORTED: unresolved-import "Missing" /)]);
 
     const analyzed = ['container.ts', 'main.ts'];
-    expect(addedRequests(20, calledClasses(20), analyzed)).toEqual(addedRequests(1, calledClasses(1), analyzed));
+    const one = calledClasses(1);
+    const twenty = calledClasses(20);
+    expect(addedRequests(20, twenty, analyzed)).toEqual(addedRequests(1, one, analyzed));
+    // The type of a provider is read with and without the imports, so the difference above cannot see its cost: the type reads
+    // are counted on their own. One entry more is one read more, the argument of its `resolve`, and none for its provider.
+    const typeReads = (root: string): number => requestsOf(root, true, analyzed).getTypeAtLocations ?? 0;
+    expect(typeReads(twenty) - typeReads(one)).toBe(19);
   }, TIMEOUT);
 
   it('missing import', () => {
