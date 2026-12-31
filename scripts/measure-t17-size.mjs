@@ -250,7 +250,7 @@ const MEMBER_CATEGORIES = [
   ['resolve', /^(resolve|resolveAll|resolveMany|_resolveInternal|_resolveAllInternal)$/],
   ['lifecycle', /^(initialize|_startInitialize|_neoEarlyJoin|_runInitialize|createScope|destroy|_runDestroy|_close|override|overrideMany|clearOverrides|_reconfigure)$/],
   ['events', /^(on|notifyResolve)$/],
-  ['runtime-helpers', /^(_touchClosed|_assertParents|_neoFail|_assertRoot|_guardPublic|formatToken|_mock|_neoDisposer|_neoDispose(Early|Late)\d+|_neoMiss|_neoTake|_neoBorrow|_neoPend|_neoLateEnd|_neoRefuse|__neoController|__neoIdle|__neoIdleSignal|_neoSignal|_neoAbort|_neoCheck|__neoRootSets|__neoReadRootSets|__neoRootSetsFill(Single|Multi)\d+)$/],
+  ['runtime-helpers', /^(_touchClosed|_assertParents|_neoFail|_assertRoot|_guardPublic|formatToken|_mock|_neoDisposer|_neoDispose(Early|Late)\d+|_neoMiss|_neoErr|_neoTake|_neoBorrow|_neoPend|_neoLateEnd|_neoRefuse|__neoController|__neoIdle|__neoIdleSignal|_neoSignal|_neoAbort|_neoCheck|__neoRootSets|__neoReadRootSets|__neoRootSetsFill(Single|Multi)\d+)$/],
   ['observation', /^(observe|stateSnapshot|_neoObs|_neoAdopt|_neoSettle|_neoRest|_neoRegistration|_obs|_scopeId|_scoped)$/],
   ['debug-metadata', /^(_graph|_dependencyGraph)$/],
 ];

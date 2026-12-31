@@ -452,9 +452,9 @@ class NeoContainer_3df7645fd11d8f70d12ba120 {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -925,9 +925,9 @@ class NeoContainer_398d7f5a77e62f9f0af03436 {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
