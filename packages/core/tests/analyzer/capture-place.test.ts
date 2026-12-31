@@ -96,4 +96,34 @@ export const c = defineBuilderConfig({ name: 'C', extends: [a, b, z] });
       at: covered(partials, origin),
     }))).toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', container: 'C', at: '{ token: S, scoped: true }' }]);
   }, 60_000);
+
+  /** The singletons the check refuses on `C`, which lists `extended` of the partials `imported` under these names. */
+  const capturedOfRenamed = (registrations: string, imported: string, extended: string): Array<string | undefined> => {
+    const partials = `${NEO}export class D { d = 1; dispose() {} }
+export class S { constructor(readonly d: D) {} }
+${registrations}
+`;
+    const container = `${NEO}import { ${imported} } from './partials.js';
+export const c = defineBuilderConfig({ name: 'C', extends: [${extended}] });
+`;
+    const root = writeProject({ 'src/partials.ts': partials, 'src/container.ts': container });
+    const binding = createClassicBinding(ts);
+    const view = binding.openView(binding.resolveProject({ cwd: root }));
+    opened.push(view);
+    return new Analyzer(view, { root, validation: 'strict' }).extractAllErrors()
+      .map(({ code, origin }) => origin && `${code} ${partials.slice(origin.start, origin.start + origin.length)}`);
+  };
+  const B = 'export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] });';
+
+  it('leaves a renamed listed captor that replaces nothing as before', () => {
+    const a = "export const a = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });";
+    expect(capturedOfRenamed(`${a}\n${B}`, 'a, b as z', 'a, z')).toEqual([]);
+  }, 60_000);
+
+  it('refuses a listed singleton D that a renamed listed partial replaces by a transient', () => {
+    const a = 'export const a = definePartialConfig({ injections: [{ token: D }] });';
+    const e = "export const e = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient', scoped: true }] });";
+    expect(capturedOfRenamed(`${a}\n${B}\n${e}`, 'a, b, e as z', 'a, b, z'))
+      .toEqual(['NEO_DISPOSABLE_TRANSIENT_CAPTURED { token: S }']);
+  }, 60_000);
 });
