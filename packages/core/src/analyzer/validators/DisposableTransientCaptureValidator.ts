@@ -141,10 +141,11 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const ends = config.type === 'builder' ? this.endsOf(config, context.allConfigs) : [];
     const standing = config.type === 'builder' ? this.registrationsOf(ends) : undefined;
     const replaced = new Set<TokenId>();
-    const read = this.readBy(config, context.allConfigs);
-    for (const level of [config, ...this.extended(config, context.allConfigs)]) {
+    // The partials a partial extends are judged on the container that reaches them.
+    const levels = config.type === 'builder' ? this.readBy(config, context.allConfigs) : [config];
+    for (const level of levels) {
       const views = this.viewsOf(level, false);
-      const kept = standing && read.has(level) ? this.standingViews(views, standing, replaced) : views;
+      const kept = standing ? this.standingViews(views, standing, replaced) : views;
       this.addViews(kept, registry, captors, false);
     }
     const known = new Map<ConfigGraph, Map<TokenId, View[]>>();
@@ -157,7 +158,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const nested = this.nestedOnly(config, context.allConfigs, { registry, given, own, replaced });
     this.collect(captors, { registry, nested }, found);
     // A singleton of a nested partial is judged on what the container ends up with: one `scoped: true` replaces is not there.
-    return this.collect(this.nestedCaptors(config, context.allConfigs, ends, replaced), { registry, nested: new Map(), given }, found);
+    return this.collect(this.nestedCaptors(config, context.allConfigs, ends), { registry, nested: new Map(), given }, found);
   }
 
   /**
@@ -177,21 +178,17 @@ export class DisposableTransientCaptureValidator implements IValidator {
     for (const parent of this.parentsOf(config, all)) {
       const within = () => this.givenTo(parent, all, known);
       const standing = this.registrationsOf(this.endsOf(parent, all));
-      const read = this.readBy(parent, all);
       const lost = new Set<TokenId>();
-      for (const level of [parent, ...this.extended(parent, all)]) {
+      for (const level of this.readBy(parent, all)) {
         const views = this.viewsOf(level, true).filter(({ tokenId }) => !own.has(tokenId) && !replaced.has(tokenId));
-        const kept = read.has(level) ? this.standingViews(views, standing, lost) : views;
+        const kept = this.standingViews(views, standing, lost);
         this.addViews(kept.map((view) => ({ ...view, within })), registry, [], true);
       }
       for (const tokenId of lost) replaced.add(tokenId);
     }
   }
 
-  /**
-   * A config and the partials it lists, by identity. `extended` looks a partial up by name and may find another of that
-   * name: what that one registers is not read from the end of the config, it is judged as before.
-   */
+  /** A config and the partials it lists, by identity: an import may change the name of one. */
   private readBy(config: ConfigGraph, all: Map<string, ConfigGraph>): Set<ConfigGraph> {
     return new Set([config, ...listedPartials(config, all).map(({ partial }) => partial)]);
   }
@@ -248,21 +245,15 @@ export class DisposableTransientCaptureValidator implements IValidator {
     return given;
   }
 
-  /**
-   * The registrations the container ends up with that the registry does not hold: those of a partial of one of its partials,
-   * and those that replace a registration from a listed partial the name lookup of `extended` misses.
-   */
+  /** The registrations the container ends up with that the registry does not hold: those of a partial of one of its partials. */
   private nestedCaptors(
     config: ConfigGraph,
     all: Map<string, ConfigGraph>,
     ends: ReturnType<EndRegistrations>,
-    replaced: ReadonlySet<TokenId>,
   ): View[] {
-    // By identity, as in `nestedOnly`: a listed partial an import renames that replaces nothing stays judged as before.
     const listed = this.readBy(config, all);
-    const byName = new Set([config, ...this.extended(config, all)]);
     return ends
-      .filter(({ config: from, info }) => !listed.has(from) || (!byName.has(from) && replaced.has(info.definition.tokenId)))
+      .filter(({ config: from }) => !listed.has(from))
       .map(({ info }) => this.viewFromService(info.definition, false));
   }
 
@@ -283,7 +274,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const nested = new Map([...given].filter(([tokenId]) => !registry.has(tokenId)));
     let above: Set<TokenId> | undefined;
     // An old container, a scope and a listed partial give their tokens too: they are not judged on a nested one. What the
-    // container registers in place of a parent's is, also from a listed partial the registry misses.
+    // container registers in place of a parent's is.
     for (const tokenId of [config, ...this.parentsOf(config, all)].flatMap((level) => this.givenBeside(level, all))) {
       if (replaced.has(tokenId)) continue;
       if (!own.has(tokenId) || !(above ??= this.givenAbove(config, all)).has(tokenId)) nested.delete(tokenId);
@@ -302,7 +293,6 @@ export class DisposableTransientCaptureValidator implements IValidator {
 
   /** What a config gives besides its own registrations: by its old container, its scope inputs and its listed partials. */
   private givenBeside(config: ConfigGraph, all: Map<string, ConfigGraph>): TokenId[] {
-    // By identity: the registry looks a partial up by its variable name, which an import may change.
     const partials = listedPartials(config, all).map(({ partial }) => partial);
     return [
       ...(config.legacyParentTokens ?? []),
@@ -381,35 +371,21 @@ export class DisposableTransientCaptureValidator implements IValidator {
     }
   }
 
-  private extended(config: ConfigGraph, all: Map<string, ConfigGraph>): ConfigGraph[] {
-    const out: ConfigGraph[] = [];
-    for (const name of config.extendsRefs) {
-      const partial = this.byName(all, name);
-      if (partial) out.push(partial);
-    }
-    return out;
-  }
-
+  /** The parents of a config, the nearest first, each once. */
   private parentsOf(config: ConfigGraph, all: Map<string, ConfigGraph>): ConfigGraph[] {
-    const out: ConfigGraph[] = [];
-    const seen = new Set<string>();
-    let cursor: ConfigGraph | undefined = config;
-    while (cursor?.useContainerRef) {
-      const name = cursor.useContainerRef;
-      if (seen.has(name)) break;
-      seen.add(name);
-      const parent = this.byName(all, name);
-      if (!parent) break;
-      out.push(parent);
-      cursor = parent;
-    }
-    return out;
+    const seen = new Set<ConfigGraph>([config]);
+    for (let parent = this.parentOf(config, all); parent && !seen.has(parent); parent = this.parentOf(parent, all)) seen.add(parent);
+    return [...seen].slice(1);
   }
 
-  private byName(all: Map<string, ConfigGraph>, name: string): ConfigGraph | undefined {
-    for (const config of all.values()) {
-      if (config.name === name) return config;
-    }
+  /**
+   * The parent `useContainer` names, by identity, as `TokenResolver` finds it: a `declared` one has no config. Only a
+   * config that carries no link falls back to the name.
+   */
+  private parentOf(config: ConfigGraph, all: Map<string, ConfigGraph>): ConfigGraph | undefined {
+    if (config.useContainerKind === 'config' && config.useContainerKey !== undefined) return all.get(config.useContainerKey);
+    if (config.useContainerKind === 'declared' || !config.useContainerRef) return undefined;
+    for (const other of all.values()) if (other.name === config.useContainerRef && other.type === 'builder') return other;
     return undefined;
   }
 

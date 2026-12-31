@@ -64,7 +64,7 @@ export const outer = definePartialConfig({ extends: [inner], injections: [] });
     ]);
   }, 60_000);
 
-  // The captors of a listed partial are found by the name it was written under, as before: an import that renames it is accepted.
+  // A listed partial is found by identity: the captor in one that an import renames is refused where the partial writes it.
   it('renamed listed partial', () => {
     const partials = `${NEO}export class D { d = 1; dispose() {} }
 export class S { s = 1; constructor(d: D) {} }
@@ -80,6 +80,10 @@ export const inner = definePartialConfig({ expects: [D], injections: [{ token: S
     const root = writeProject({ 'src/partials.ts': partials, 'src/one.ts': container });
     const ran = spawnSync(process.execPath, [cli, '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
 
-    expect((JSON.parse(ran.stdout) as { errors: unknown[] }).errors).toEqual([]);
+    const report = JSON.parse(ran.stdout) as { errors: Array<{ code?: string; file: string; line: number }> };
+
+    expect(report.errors.map(({ code, file, line }) => ({ code, file, line }))).toEqual([
+      { code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', file: 'src/partials.ts', line: 5 },
+    ]);
   }, 60_000);
 });

@@ -71,7 +71,7 @@ export const c = defineBuilderConfig({ name: 'C', extends: [a, b] });
       .toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', container: 'C' }]);
   }, 60_000);
 
-  // `extends` is looked up by name, which misses `z`: its captor must still be judged when it replaces a listed one.
+  // The import renames `e` to `z`: its captor must be judged when it replaces a listed one.
   it('judges the captor of a renamed listed partial that replaces a listed one', () => {
     const partials = `${NEO}export class D { d = 1; dispose() {} }
 export class S { constructor(readonly d: D) {} }
@@ -115,9 +115,9 @@ export const c = defineBuilderConfig({ name: 'C', extends: [${extended}] });
   };
   const B = 'export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] });';
 
-  it('leaves a renamed listed captor that replaces nothing as before', () => {
+  it('refuses a renamed listed captor that replaces nothing', () => {
     const a = "export const a = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });";
-    expect(capturedOfRenamed(`${a}\n${B}`, 'a, b as z', 'a, z')).toEqual([]);
+    expect(capturedOfRenamed(`${a}\n${B}`, 'a, b as z', 'a, z')).toEqual(['NEO_DISPOSABLE_TRANSIENT_CAPTURED { token: S }']);
   }, 60_000);
 
   it('refuses a listed singleton D that a renamed listed partial replaces by a transient', () => {

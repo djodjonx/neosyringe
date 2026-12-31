@@ -4,6 +4,17 @@ What changes in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
+## Unreleased
+
+```text
+# A listed partial and the parent of useContainer are found by identity, not by variable name.
+# A singleton that captures a disposable transient of a partial or a parent that an import renames
+# fails the build, NEO_DISPOSABLE_TRANSIENT_CAPTURED. It built, and destroy() left it open.
+# Another config of the same name is no longer judged in place of the listed one.
+# Register the captured transient of a renamed partial or parent as a singleton, or construct it
+# inside the singleton and close it from that service's own dispose.
+```
+
 ## 0.8 → 0.9
 
 ```sh
