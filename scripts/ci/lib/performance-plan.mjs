@@ -26,6 +26,8 @@ export function readPerformancePlan(file) {
   if (plan.schemaVersion !== 1 || !Number.isInteger(plan.processes) || plan.processes < 5 || !Number.isInteger(plan.samples) || plan.samples < 7) {
     throw new Error('performance plan requires schema 1, at least 5 processes and 7 samples');
   }
+  // `buildSamples`: the builds of a `build` group, at least `samples`. Absent: `samples`.
+  if ('buildSamples' in plan && !(Number.isInteger(plan.buildSamples) && plan.buildSamples >= plan.samples)) throw new Error('invalid performance buildSamples');
   if ('gating' in plan) assertGating(plan.gating);
   // `remeasure`: how many times a case with an inconclusive gating row is measured again. Absent: never.
   if ('remeasure' in plan && !(Number.isInteger(plan.remeasure) && plan.remeasure >= 1 && plan.remeasure <= 3)) throw new Error('invalid performance remeasure');
@@ -116,6 +118,7 @@ export function groupEnvironment(plan, group) {
     NEOSYRINGE_BENCH_PROCESSES: String(plan.processes),
     NEOSYRINGE_BENCH_BUILD_PROCESSES: String(plan.processes),
     NEOSYRINGE_BENCH_SAMPLES: String(plan.samples),
+    ...(plan.buildSamples === undefined ? {} : { NEOSYRINGE_BENCH_BUILD_SAMPLES: String(plan.buildSamples) }),
   };
 }
 
@@ -131,14 +134,16 @@ export function assertMeasuredGroup(report, plan, group, identity) {
   if (report.environment?.sha !== identity.sourceSha || report.environment?.dirty !== false
     || JSON.stringify(report.provenance?.compiler) !== JSON.stringify(identity)
     || !HEX.test(report.provenance?.harnessSha256 ?? '')) throw new Error('performance provenance mismatch');
+  const buildSamples = plan.buildSamples ?? plan.samples;
   if (report.params?.processes !== plan.processes || report.params?.samples !== plan.samples
-    || report.params?.buildGroups !== `${plan.processes}x${plan.samples}; all sizes`) throw new Error('performance sampling mismatch');
+    || report.params?.buildGroups !== `${plan.processes}x${buildSamples}; all sizes`) throw new Error('performance sampling mismatch');
   for (const item of cases) {
     if (item.error || !Number.isFinite(item.checksum) || !HEX.test(item.module?.sha256 ?? '')) throw new Error('invalid measured performance case');
     for (const name of metrics) {
+      const least = name === 'import' ? 1 : name === 'build' ? buildSamples : plan.samples;
       const rows = item.metrics?.[name]?.processes;
       if (!Array.isArray(rows) || rows.length !== plan.processes
-        || rows.some(row => !Array.isArray(row) || row.length < (name === 'import' ? 1 : plan.samples)
+        || rows.some(row => !Array.isArray(row) || row.length < least
           || row.some(value => !Number.isFinite(value) || value <= 0))) throw new Error(`invalid samples: ${name}`);
     }
   }

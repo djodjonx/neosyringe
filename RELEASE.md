@@ -113,6 +113,8 @@ Un push sur `main` avant la fusion efface le travail des étapes 3 et suivantes 
 
 Avant de fusionner, le mainteneur lance la barrière de performance à la main, sur la dernière révision de la pull request de release et sur une machine sans autre charge : `pnpm release:gate`. La commande refuse un arbre modifié, puis écrit `release-gate-report.md` et `release-gate-report.json` dans le dossier de `--out`. Le dernier mot qu'elle affiche est le chemin du rapport. Le rapport doit dire `verdict pass`. Postez son contenu en commentaire de la pull request de release : `gh pr comment <n> --body-file <rapport>`. L'arbre du rapport doit être celui de la révision publiée (`git rev-parse <sha publié>^{tree}`). Un autre arbre, ou un autre verdict, bloque la release. Le workflow `Release gate` reste, à titre d'information : il ne décide rien.
 
+Pour la métrique `build`, la barrière fait 14 compilations par groupe au lieu de 7, avec un `gc()` avant chacune. La durée suivante est calculée, pas mesurée : les compilations d'une étape prennent 216 s (79 s avant), soit 9 min de plus en tout. Comptez environ 45 min sans re-mesure, et 70 min avec autant de re-mesures que la dernière fois.
+
 Fusionner la pull request de release est une action de mainteneur.
 
 Dans la relecture de l'étape 11, chaque ligne de rupture des fichiers CHANGELOG.md doit porter son id `[MG-nn]`. S'il manque, corrigez-le selon la section 6 : pour des commits fusionnés un par un, la commande `scripts/ci/changelog-ids.mjs` l'écrit dans les notes.
