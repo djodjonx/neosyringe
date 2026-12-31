@@ -116,14 +116,14 @@ describe('nested partials in other files', () => {
   ];
   const holder = (imported: string, name: string): string =>
     file(imported, `export const c = defineBuilderConfig({ name: 'C', extends: [${name}], injections: [{ token: S }] });`);
-  // A listed partial is not a nested one, whatever name `extends` writes it under: its transients are taken as before.
-  const AS_LISTED: Array<[shape: string, files: Record<string, string>]> = [
-    ['renamed', { 'src/container.ts': holder("import { part as other, S } from './p.js';", 'other') }],
-    ['default import', { 'src/container.ts': holder("import other, { S } from './p.js';", 'other') }],
+  // A listed partial is found by identity, whatever name `extends` writes it under: the capture of its transient is refused.
+  const AS_LISTED: Array<[shape: string, files: Record<string, string>, line: number, column: number]> = [
+    ['renamed', { 'src/container.ts': holder("import { part as other, S } from './p.js';", 'other') }, 3, 82],
+    ['default import', { 'src/container.ts': holder("import other, { S } from './p.js';", 'other') }, 3, 82],
     ['same name in two files', {
       'src/a.ts': file('export const part = definePartialConfig({ injections: [] });'),
       'src/container.ts': holder("import { part as empty } from './a.js';\nimport { part as other, S } from './p.js';", 'empty, other'),
-    }],
+    }, 4, 89],
     ['listed by the parent', {
       'src/k.ts': file("import { part as other } from './p.js';", "export const k = defineBuilderConfig({ name: 'K', extends: [other], injections: [] });"),
       'src/container.ts': file(
@@ -131,13 +131,22 @@ describe('nested partials in other files', () => {
         "import { S } from './p.js';",
         "export const c = defineBuilderConfig({ name: 'C', useContainer: k, injections: [{ token: S }] });",
       ),
-    }],
+    }, 4, 81],
   ];
 
-  it.each(AS_LISTED)('listed partial, %s', (_, files) => {
+  it.each(AS_LISTED)('listed partial, %s', (_, files, line, column) => {
     const root = writeProject({ 'src/p.ts': file(...TRANSIENT), ...files });
+    const captured = {
+      code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED',
+      file: 'src/container.ts',
+      line,
+      column,
+      message: "NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'C' singleton 'S' captures disposable transient 'D'. A transient is "
+        + 'owned by the caller and is never closed by the container. Register it as a singleton, or construct it inside the '
+        + "singleton and close it from that service's own dispose.",
+    };
 
-    expect({ check: checked(root), build: built(root, 'src/container.ts') }).toEqual({ check: [], build: [] });
+    expect({ check: checked(root), build: built(root, 'src/container.ts') }).toEqual({ check: [captured], build: [captured] });
   }, 60_000);
 
   it('nested factory', () => {
