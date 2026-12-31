@@ -13,6 +13,13 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # Another config of the same name is no longer judged in place of the listed one.
 # Register the captured transient of a renamed partial or parent as a singleton, or construct it
 # inside the singleton and close it from that service's own dispose.
+
+# For a token a container does not register, the nearest level that ends up with it answers, whatever
+# the depth of its partials. A singleton that captures a disposable transient a parent has by a nested
+# partial fails the build, NEO_DISPOSABLE_TRANSIENT_CAPTURED. It built, and destroy() left it open.
+# A program that such a registration makes safe was refused: it is now accepted.
+# Register the captured transient of a nested partial of a parent as a singleton, or construct it
+# inside the singleton and close it from that service's own dispose.
 ```
 
 ## 0.8 → 0.9

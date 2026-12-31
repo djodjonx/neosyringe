@@ -162,8 +162,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
   }
 
   /**
-   * Adds what each parent ends up with, from it and the partials it lists. A token a parent replaced is not taken from a
-   * level above that parent: what the container is given answers for it.
+   * Adds what each parent ends up with, from it and the partials it lists. A token a parent replaced, or ends up with by a
+   * nested partial only, is not taken from a level above that parent: what the container is given answers for it.
    */
   private addParents(
     config: ConfigGraph,
@@ -177,12 +177,17 @@ export class DisposableTransientCaptureValidator implements IValidator {
   ): void {
     for (const parent of this.parentsOf(config, all)) {
       const within = () => this.givenTo(parent, all, known);
-      const standing = this.registrationsOf(this.endsOf(parent, all));
+      const ends = this.endsOf(parent, all);
+      const standing = this.registrationsOf(ends);
       const lost = new Set<TokenId>();
       for (const level of this.readBy(parent, all)) {
         const views = this.viewsOf(level, true).filter(({ tokenId }) => !own.has(tokenId) && !replaced.has(tokenId));
         const kept = this.standingViews(views, standing, lost);
         this.addViews(kept.map((view) => ({ ...view, within })), registry, [], true);
+      }
+      // What the registry still lacks, the parent has by a nested partial.
+      for (const { info } of ends) {
+        if (!own.has(info.definition.tokenId) && !registry.has(info.definition.tokenId)) lost.add(info.definition.tokenId);
       }
       for (const tokenId of lost) replaced.add(tokenId);
     }
