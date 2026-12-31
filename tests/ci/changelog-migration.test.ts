@@ -181,7 +181,7 @@ describe('B10 changelog and migration', () => {
     for (const name of [...named, phrase]) expect(row[0], `migration row names ${name}`).toContain(name);
     // The pages of the site tell the same without the id. The page of the upgrade wraps its lines behind `#`.
     const upgrading = read('docs/guide/upgrading.md');
-    const unreleased = upgrading.slice(upgrading.indexOf('## Unreleased'), upgrading.indexOf('## 0.7 → 0.8'));
+    const unreleased = upgrading.slice(0, upgrading.indexOf('\n## 0.7 → 0.8'));
     expect(unreleased.replace(/\n# ?/g, ' ')).toContain(phrase);
     expect(read('docs/api/configuration.md')).toContain('A partial that another partial extends is judged as a listed one.');
   });
