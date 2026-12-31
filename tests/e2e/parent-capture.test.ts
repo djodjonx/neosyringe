@@ -6,11 +6,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { executeFixture } from './helpers/execute-fixture';
 import { closeView, openProgramView, projectOf } from './helpers/program-view';
+import { bundleApp } from './helpers/t21-bundle';
 
 // The built analyzer, as the built plugin reads it.
 const { Analyzer } = await import('../../packages/core/dist/analyzer/index.mjs' as string) as typeof import('@djodjonx/neosyringe-core/analyzer');
 
 const FILE = path.join(process.cwd(), 'tests/e2e/fixtures/t00-program.ts');
+/** A second file of a program, beside `FILE`: it imports it as `./t00-shared`. */
+const SHARED = path.join(process.cwd(), 'tests/e2e/fixtures/t00-shared.ts');
 const TSCONFIG = path.join(process.cwd(), 'tests/e2e/fixtures/tsconfig.harness.json');
 
 /** Marks where the error must sit: it is written right before it. */
@@ -41,8 +44,8 @@ const MESSAGE = "NEO_DISPOSABLE_TRANSIENT_CAPTURED: container 'c' singleton 'S' 
   + 'owned by the caller and is never closed by the container. Register it as a singleton, or construct it inside the singleton '
   + "and close it from that service's own dispose.";
 
-function check(source: string) {
-  const view = openProgramView({ files: { [FILE]: source }, options: projectOf(TSCONFIG).options });
+function check(source: string, others: Record<string, string> = {}) {
+  const view = openProgramView({ files: { [FILE]: source, ...others }, options: projectOf(TSCONFIG).options });
   try {
     return new Analyzer(view, { root: process.cwd(), validation: 'strict' }).extractAllErrors().map((error) => ({
       line: error.line + 1,
@@ -63,10 +66,14 @@ function mark(source: string): { line: number; column: number } {
   return { line: line + 1, column: written[line]!.indexOf(AT) + AT.length + 1 };
 }
 
+/** The one error of a refused program: the capture of `D` at the mark, through `chain`. */
+const capture = (source: string, chain = ['S', 'T', 'D']) =>
+  [{ ...mark(source), code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', message: MESSAGE, chain }];
+
 /** The check gives one capture, `S -> T -> D` at the mark, and the build stops on it, at the same place with the same text. */
-async function refused(source: string): Promise<void> {
+async function refused(source: string, chain?: string[]): Promise<void> {
   const place = mark(source);
-  expect(check(source)).toEqual([{ ...place, code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', message: MESSAGE, chain: ['S', 'T', 'D'] }]);
+  expect(check(source)).toEqual(capture(source, chain));
   const built = await executeFixture(source);
   const diagnostic = built.phase === 'build' ? built.diagnostic : JSON.stringify(built);
   expect(diagnostic).toContain(`t00-program.ts:${place.line}:${place.column} error NEO_DISPOSABLE_TRANSIENT_CAPTURED`);
@@ -157,6 +164,71 @@ describe('a disposable transient a parent gives to its transient', () => {
       builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
       run,
     ));
+  });
+
+  // `extends` names the partial as the import renames it: its T is still the one the child builds.
+  it('own T in a listed partial an import renames is judged, the parent has its own T', async () => {
+    const shared = lines(
+      'class Mine { constructor(readonly d: D) {} }',
+      partial('low', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      'export { D, S, T, low };',
+    );
+    const source = [
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+      "import { D, S, T, low as other } from './t00-shared';",
+      builder('k', `${TRANSIENT_D}, ${TRANSIENT_T}`),
+      builder('c', CAPTOR, 'useContainer: k, extends: [other], '),
+      run,
+    ].join('\n');
+    expect(check(source, { [SHARED]: shared })).toEqual(capture(source));
+    await expect(bundleApp({ 'app.ts': source, 't00-shared.ts': shared })).rejects.toThrow(MESSAGE);
+  });
+
+  // The T of a nested partial replaces the one the parent has in place of its old container's.
+  it('own T in a nested partial that captures is refused, the parent takes T from an old container', async () => {
+    await refused(lines(
+      "import { declareContainerTokens } from '@djodjonx/neosyringe';",
+      'class Mine { constructor(readonly d: D) {} }',
+      'const old = { resolve: (): unknown => undefined };',
+      'const legacy = declareContainerTokens<{ T: T }>(old);',
+      partial('inner', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      partial('outer', '', 'extends: [inner], '),
+      builder('k', `${TRANSIENT_D}, { token: T, lifecycle: 'transient', scoped: true }`, 'useContainer: legacy, '),
+      builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
+      run,
+    ));
+  });
+
+  it('own T in a listed partial an import renames is judged, with no parent', async () => {
+    const shared = lines(
+      partial('low', `${TRANSIENT_D}, ${TRANSIENT_T}`),
+      'export { D, S, T, low };',
+    );
+    const source = [
+      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
+      "import { S, low as other } from './t00-shared';",
+      builder('c', CAPTOR, 'extends: [other], '),
+      run,
+    ].join('\n');
+    expect(check(source, { [SHARED]: shared })).toEqual(capture(source));
+    await expect(bundleApp({ 'app.ts': source, 't00-shared.ts': shared })).rejects.toThrow(MESSAGE);
+  });
+
+  // The T of a nested partial replaces the value the parent's scopes are given.
+  it('own T in a nested partial that captures is refused, the parent takes it as a scope input', async () => {
+    const program = lines(
+      "import { useInterface } from '@djodjonx/neosyringe';",
+      'interface Input { d?: D }',
+      'const input = useInterface<Input>();',
+      'class Mine { constructor(readonly d: D) {} }',
+      partial('inner', "{ token: input, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      partial('outer', '', 'extends: [inner], '),
+      builder('k', '', 'scopeInputs: [input], '),
+      builder('c', `${TRANSIENT_D}, ${CAPTOR}`, 'useContainer: k, extends: [outer], '),
+      run,
+    );
+    // Here `S` takes the input.
+    await refused(program.replace('class S { constructor(readonly t: T) {} }', 'class S { constructor(readonly t: Input) {} }'), ['S', 'Input', 'D']);
   });
 
   it('factory transient of the parent', async () => {
