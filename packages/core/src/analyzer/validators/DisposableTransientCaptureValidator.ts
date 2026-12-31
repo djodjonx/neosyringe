@@ -45,8 +45,6 @@ interface View {
   fromParent: boolean;
   /** For a registration of a parent: what that parent is given, what its transient is built on. */
   within?: () => ReadonlyMap<TokenId, View[]>;
-  /** For a parent's registration in the registry: what its transient finds in that parent and the registry lacks. */
-  beyond?: () => ReadonlyMap<TokenId, View[]>;
 }
 
 interface CaptureSite {
@@ -141,18 +139,22 @@ export class DisposableTransientCaptureValidator implements IValidator {
       this.addViews(this.viewsOf(partial, false), registry, captors, false);
     }
     const known = new Map<ConfigGraph, Map<TokenId, View[]>>();
+    const ends = config.type === 'builder' ? this.endsUpWith(config, context.allConfigs) : [];
+    // What the container registers by itself, a nested partial included, is not taken from a parent.
+    const own = new Set(ends.map(({ info }) => info.definition.tokenId));
     for (const parent of this.parentsOf(config, context.allConfigs)) {
-      const beyond = this.beyondRegistry(parent, context.allConfigs, registry, known);
+      const within = () => this.givenTo(parent, context.allConfigs, known);
       for (const level of [parent, ...this.extended(parent, context.allConfigs)]) {
-        this.addViews(this.viewsOf(level, true).map((view) => ({ ...view, beyond })), registry, captors, true);
+        const views = this.viewsOf(level, true).filter(({ tokenId }) => !own.has(tokenId));
+        this.addViews(views.map((view) => ({ ...view, within })), registry, captors, true);
       }
     }
     const found: Found = { errors: [], reported: new Set() };
     if (config.type !== 'builder') return this.collect(captors, { registry, nested: new Map() }, found);
     const given = this.givenTo(config, context.allConfigs, known);
-    this.collect(captors, { registry, nested: this.nestedOnly(config, context.allConfigs, registry, given) }, found);
+    this.collect(captors, { registry, nested: this.nestedOnly(config, context.allConfigs, registry, given, own) }, found);
     // A singleton of a nested partial is judged on what the container ends up with: one `scoped: true` replaces is not there.
-    return this.collect(this.nestedCaptors(config, context.allConfigs), { registry, nested: new Map(), given }, found);
+    return this.collect(this.nestedCaptors(config, context.allConfigs, ends), { registry, nested: new Map(), given }, found);
   }
 
   /**
@@ -188,43 +190,25 @@ export class DisposableTransientCaptureValidator implements IValidator {
     return given;
   }
 
-  /** The nested-only tokens of a parent, each walked on what that parent is given. Read once the registry is complete. */
-  private beyondRegistry(
-    parent: ConfigGraph,
-    all: Map<string, ConfigGraph>,
-    registry: ReadonlyMap<TokenId, View[]>,
-    known: Map<ConfigGraph, Map<TokenId, View[]>>,
-  ): () => ReadonlyMap<TokenId, View[]> {
-    let beyond: Map<TokenId, View[]> | undefined;
-    return () => {
-      if (beyond) return beyond;
-      const given = this.givenTo(parent, all, known);
-      const within = () => given;
-      beyond = new Map([...this.nestedOnly(parent, all, registry, given)].map(
-        ([tokenId, views]) => [tokenId, views.map((view) => ({ ...view, within: view.within ?? within }))],
-      ));
-      return beyond;
-    };
-  }
-
   /** The registrations the container ends up with from a partial it does not list: a partial of one of its partials. */
-  private nestedCaptors(config: ConfigGraph, all: Map<string, ConfigGraph>): View[] {
+  private nestedCaptors(config: ConfigGraph, all: Map<string, ConfigGraph>, ends: ReturnType<EndRegistrations>): View[] {
     // By identity, as in `nestedOnly`: a listed partial an import renames stays judged as before.
     const listed = new Set([config, ...listedPartials(config, all).map(({ partial }) => partial)]);
-    return this.endsUpWith(config, all)
+    return ends
       .filter((registration) => !listed.has(registration.config))
       .map(({ info }) => this.viewFromService(info.definition, false));
   }
 
   /**
-   * The tokens nothing provides but a nested partial, with what the container, or a parent, is given for each. A token the
-   * config, a listed partial or a parent registers is judged on those registrations.
+   * The tokens nothing provides but a nested partial, with what the container is given for each. A token the config or a
+   * listed partial registers is judged on those registrations, and so is one of a parent the container does not register.
    */
   private nestedOnly(
     config: ConfigGraph,
     all: Map<string, ConfigGraph>,
     outside: ReadonlyMap<TokenId, View[]>,
     given: ReadonlyMap<TokenId, View[]>,
+    own: ReadonlySet<TokenId>,
   ): Map<TokenId, View[]> {
     const nested = new Map([...given].filter(([tokenId]) => !outside.has(tokenId)));
     // An old container, a scope and a listed partial give their tokens too.
@@ -233,7 +217,9 @@ export class DisposableTransientCaptureValidator implements IValidator {
       for (const input of level.scopeInputs ?? []) nested.delete(input.tokenId);
       // By identity: `outside` looks a partial up by its variable name, which an import may change.
       for (const { partial } of listedPartials(level, all)) {
-        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) nested.delete(tokenId);
+        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) {
+          if (level === config || !own.has(tokenId)) nested.delete(tokenId);
+        }
       }
     }
     return nested;
@@ -395,18 +381,12 @@ export class DisposableTransientCaptureValidator implements IValidator {
       }
       const next = new Set(seen);
       next.add(target);
-      const inside = this.walkInside(walk, target);
+      // A parent builds its own transient: what that parent is given is looked for there.
+      const inside = target.within ? { ...walk, given: target.within() } : walk;
       for (const child of target.edges) {
         this.descend(inside, child, chain, next);
       }
     }
-  }
-
-  /** The walk of the edges of a transient. A parent builds its own: what that parent holds is looked for there. */
-  private walkInside(walk: CaptureWalk, { within, beyond }: View): CaptureWalk {
-    if (within) return { ...walk, given: within() };
-    // A listed captor keeps the registry first. The parent's own wins over a nested one of the child.
-    return beyond ? { ...walk, nested: new Map([...walk.nested, ...beyond()]) } : walk;
   }
 
   private report(
