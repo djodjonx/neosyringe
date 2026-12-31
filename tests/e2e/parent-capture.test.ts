@@ -146,6 +146,19 @@ describe('a disposable transient a parent gives to its transient', () => {
     ));
   });
 
+  // The T of a nested partial of the child is not dropped because the parent lists a partial that registers the same token.
+  it('own T in a nested partial that captures is refused, the parent has T in a listed partial', async () => {
+    await refused(lines(
+      'class Mine { constructor(readonly d: D) {} }',
+      partial('low', `${TRANSIENT_D}, ${TRANSIENT_T}`),
+      partial('inner', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      partial('outer', '', 'extends: [inner], '),
+      builder('k', '', 'extends: [low], '),
+      builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
+      run,
+    ));
+  });
+
   it('factory transient of the parent', async () => {
     await refused(lines(
       builder('k', `${TRANSIENT_D}, { token: T, useFactory: true, provider: (r) => new T(r.resolve(D)), dependencies: [D], lifecycle: 'transient' }`),
