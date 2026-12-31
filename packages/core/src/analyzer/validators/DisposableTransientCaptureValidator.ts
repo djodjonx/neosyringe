@@ -142,20 +142,17 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const ends = config.type === 'builder' ? this.endsUpWith(config, context.allConfigs) : [];
     // What the container registers by itself, a nested partial included, is not taken from a parent.
     const own = new Set(ends.map(({ info }) => info.definition.tokenId));
-    const registered = new Set<TokenId>();
     for (const parent of this.parentsOf(config, context.allConfigs)) {
       const within = () => this.givenTo(parent, context.allConfigs, known);
       for (const level of [parent, ...this.extended(parent, context.allConfigs)]) {
-        const views = this.viewsOf(level, true).map((view) => ({ ...view, within }));
-        for (const { tokenId } of views) registered.add(tokenId);
-        this.addViews(views.filter(({ tokenId }) => !own.has(tokenId)), registry, captors, true);
+        const views = this.viewsOf(level, true).filter(({ tokenId }) => !own.has(tokenId));
+        this.addViews(views.map((view) => ({ ...view, within })), registry, captors, true);
       }
     }
     const found: Found = { errors: [], reported: new Set() };
     if (config.type !== 'builder') return this.collect(captors, { registry, nested: new Map() }, found);
     const given = this.givenTo(config, context.allConfigs, known);
-    const nested = this.nestedOnly(config, context.allConfigs, registry, given, { own, registered });
-    this.collect(captors, { registry, nested }, found);
+    this.collect(captors, { registry, nested: this.nestedOnly(config, context.allConfigs, registry, given, own) }, found);
     // A singleton of a nested partial is judged on what the container ends up with: one `scoped: true` replaces is not there.
     return this.collect(this.nestedCaptors(config, context.allConfigs, ends), { registry, nested: new Map(), given }, found);
   }
@@ -204,24 +201,32 @@ export class DisposableTransientCaptureValidator implements IValidator {
 
   /**
    * The tokens the registry lacks, with what the container is given for each: those nothing provides but a nested partial,
-   * and those the container registers in place of what a parent gives. `registered`: what the parents register.
+   * and those the container registers in place of what a parent gives.
    */
   private nestedOnly(
     config: ConfigGraph,
     all: Map<string, ConfigGraph>,
     outside: ReadonlyMap<TokenId, View[]>,
     given: ReadonlyMap<TokenId, View[]>,
-    { own, registered }: { own: ReadonlySet<TokenId>; registered: ReadonlySet<TokenId> },
+    own: ReadonlySet<TokenId>,
   ): Map<TokenId, View[]> {
     const nested = new Map([...given].filter(([tokenId]) => !outside.has(tokenId)));
-    const parents = this.parentsOf(config, all);
-    const above = new Set([...registered, ...parents.flatMap((parent) => this.givenBeside(parent, all))]);
+    let above: Set<TokenId> | undefined;
     // An old container, a scope and a listed partial give their tokens too: they are not judged on a nested one. What the
     // container registers in place of a parent's is, also from a listed partial the registry misses.
-    for (const tokenId of [config, ...parents].flatMap((level) => this.givenBeside(level, all))) {
-      if (!own.has(tokenId) || !above.has(tokenId)) nested.delete(tokenId);
+    for (const tokenId of [config, ...this.parentsOf(config, all)].flatMap((level) => this.givenBeside(level, all))) {
+      if (!own.has(tokenId) || !(above ??= this.givenAbove(config, all)).has(tokenId)) nested.delete(tokenId);
     }
     return nested;
+  }
+
+  /** What the parents give a container, by any way and from any depth of their partials. Its old container is a parent too. */
+  private givenAbove(config: ConfigGraph, all: Map<string, ConfigGraph>): Set<TokenId> {
+    const theirs = this.parentsOf(config, all).flatMap((parent) => [
+      ...this.endsUpWith(parent, all).map(({ info }) => info.definition.tokenId),
+      ...this.givenBeside(parent, all),
+    ]);
+    return new Set([...(config.legacyParentTokens ?? []), ...theirs]);
   }
 
   /** What a config gives besides its own registrations: by its old container, its scope inputs and its listed partials. */
