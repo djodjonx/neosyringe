@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "processes": 5,
   "samples": 7,
+  "buildSamples": 14,
   "gating": ["build", "cold-resolve", "warm-resolve", "destroy"],
   "remeasure": 3,
   "groups": [

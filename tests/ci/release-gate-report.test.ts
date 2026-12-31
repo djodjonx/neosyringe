@@ -126,6 +126,7 @@ function gateOutput(remeasure: number, candidate: Candidate): Gate {
   const original = JSON.parse(readFileSync(planFile, 'utf8')) as PerformancePlan;
   const group: PerformanceGroup = { ...(original.groups[0] as PerformanceGroup), baselineSha: sha };
   const plan: PerformancePlan = { ...original, remeasure, groups: [group] };
+  const builds = (original as { readonly buildSamples?: number }).buildSamples ?? plan.samples;
   makeRepo(repo, 'candidate', { 'scripts/ci/release-gate-plan.json': `${JSON.stringify(plan, null, 2)}\n` });
   const kTable = Object.fromEntries(casesOf(group).map(cell => [cellKey(cell), Object.fromEntries(METRICS.map(name => [name, 3]))]));
   const measure = (step: MeasureStep): MeasureDone => {
@@ -143,13 +144,13 @@ function gateOutput(remeasure: number, candidate: Candidate): Gate {
         provenance: { compiler: identity, harnessSha256: 'c'.repeat(64) },
         params: {
           sizes: step.group.sizes, shapes: step.group.shapes, profiles: step.group.profiles, modes: step.group.modes,
-          processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${plan.samples}; all sizes`, k,
+          processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${builds}; all sizes`, k,
         },
         cases: casesOf(step.group).map(cell => ({
           ...cell,
           checksum: 1,
           module: { raw: 1, min: 1, gzip: 1, sha256: 'd'.repeat(64) },
-          metrics: Object.fromEntries(METRICS.map(name => [name, metricOf((side ? candidate(cellKey(cell), attemptOf(step.name)) : {})[name] ?? FLAT)])),
+          metrics: Object.fromEntries(METRICS.map(name => [name, metricOf((side ? candidate(cellKey(cell), attemptOf(step.name)) : {})[name] ?? FLAT, name === 'build' ? builds : plan.samples)])),
         })),
       };
     writeFileSync(step.report, JSON.stringify(report));

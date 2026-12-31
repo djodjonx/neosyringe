@@ -30,7 +30,8 @@ const FLAT = [100, 100, 100, 100, 100];
 const NOISY = [80, 90, 100, 110, 120];
 
 /** The plan as the runner reads it: `gating` is the plan-level list of the metrics that move the verdict. */
-type GatePlan = PerformancePlan & { readonly gating?: readonly string[]; readonly remeasure?: number };
+type GatePlan = PerformancePlan & { readonly gating?: readonly string[]; readonly remeasure?: number; readonly buildSamples?: number };
+const buildSamplesOf = (plan: GatePlan): number => plan.buildSamples ?? plan.samples;
 
 // No declaration file for these modules: they are loaded by a computed specifier and typed here.
 interface Provenance {
@@ -218,13 +219,13 @@ function measuredReport(
     provenance: { compiler: identity, harnessSha256: 'c'.repeat(64) },
     params: {
       sizes: group.sizes, shapes: group.shapes, profiles: group.profiles, modes: group.modes,
-      processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${plan.samples}; all sizes`, k,
+      processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${buildSamplesOf(plan)}; all sizes`, k,
     },
     cases: casesOf(group).map(cell => ({
       ...cell,
       checksum: 1,
       module: { raw: 1, min: 1, gzip: 1, sha256: 'd'.repeat(64) },
-      metrics: Object.fromEntries(METRICS.map(name => [name, metricOf(medians[name] ?? FLAT)])),
+      metrics: Object.fromEntries(METRICS.map(name => [name, metricOf(medians[name] ?? FLAT, name === 'build' ? buildSamplesOf(plan) : plan.samples)])),
     })),
   };
 }
@@ -506,13 +507,13 @@ function reportBy(fx: Fixture, group: PerformanceGroup, identity: BuildIdentity,
     provenance: { compiler: identity, harnessSha256: 'c'.repeat(64) },
     params: {
       sizes: group.sizes, shapes: group.shapes, profiles: group.profiles, modes: group.modes,
-      processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${plan.samples}; all sizes`, k,
+      processes: plan.processes, samples: plan.samples, buildGroups: `${plan.processes}x${buildSamplesOf(plan)}; all sizes`, k,
     },
     cases: casesOf(group).map(cell => ({
       ...cell,
       checksum: 1,
       module: { raw: 1, min: 1, gzip: 1, sha256: 'd'.repeat(64) },
-      metrics: Object.fromEntries(METRICS.map(name => [name, metricOf(mediansOf(cellKey(cell))[name] ?? FLAT)])),
+      metrics: Object.fromEntries(METRICS.map(name => [name, metricOf(mediansOf(cellKey(cell))[name] ?? FLAT, name === 'build' ? buildSamplesOf(plan) : plan.samples)])),
     })),
   };
 }

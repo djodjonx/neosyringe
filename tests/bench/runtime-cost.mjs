@@ -46,6 +46,14 @@ const processes = numberEnv('NEOSYRINGE_BENCH_PROCESSES', 5);
 const samples = numberEnv('NEOSYRINGE_BENCH_SAMPLES', 7);
 const buildProcesses = process.env.NEOSYRINGE_BENCH_BUILD_PROCESSES
   ? numberEnv('NEOSYRINGE_BENCH_BUILD_PROCESSES', processes) : undefined;
+// The builds of a `build` group. Unset: `samples`.
+const buildSamples = process.env.NEOSYRINGE_BENCH_BUILD_SAMPLES
+  ? numberEnv('NEOSYRINGE_BENCH_BUILD_SAMPLES', samples) : undefined;
+const buildsPerGroup = buildSamples ?? samples;
+const defaultBuilds = buildSamples ?? 7;
+const buildGroupsLabel = buildProcesses === undefined
+  ? `5x${defaultBuilds}; size>=1000 is 1x${defaultBuilds}`
+  : `${buildProcesses}x${buildsPerGroup}; all sizes`;
 const resolveCount = numberEnv('NEOSYRINGE_BENCH_RESOLVE_COUNT', 100_000);
 const resolveBatches = numberEnv('NEOSYRINGE_BENCH_RESOLVE_BATCHES', 7);
 const dispatchLinearMaxText = process.env.NEOSYRINGE_BENCH_DISPATCH_LINEAR_MAX || undefined;
@@ -845,13 +853,15 @@ function aggregate(perProcess) {
 }
 
 function buildRepeated(spec) {
-  // Sizes 1000 and 5000: one group of 7. A 5×7 rebuild of those graphs is too slow.
+  // Sizes 1000 and 5000: one group. A rebuild of those graphs in five groups is too slow.
   const groups = buildProcesses ?? (spec.size >= 1000 ? 1 : processes);
   const rows = [];
   let source = '';
   for (let group = 0; group < groups; group += 1) {
     const row = [];
-    for (let index = 0; index < samples; index += 1) {
+    for (let index = 0; index < buildsPerGroup; index += 1) {
+      // What earlier builds left is collected outside the clock. Without --expose-gc there is no gc.
+      globalThis.gc?.();
       const started = performance.now();
       source = buildModule(spec);
       row.push(performance.now() - started);
@@ -1049,7 +1059,7 @@ if (calibrateOnly) {
       sampleMinimumNs: minimumNs,
       k: batchK,
       multiResolveCount: 'max(256, floor(50000 / size))',
-      buildGroups: buildProcesses === undefined ? '5x7; size>=1000 is 1x7' : `${buildProcesses}x${samples}; all sizes`,
+      buildGroups: buildGroupsLabel,
       caseOrder: 'process-outer, reverse-odd',
     },
     ...(dispatchLinearMaxText === undefined ? {} : { config: { dispatchLinearMax: dispatchLinearMaxText } }),
@@ -1135,7 +1145,7 @@ const report = {
     sampleMinimumNs: minimumNs,
     k: batchK,
     multiResolveCount: 'max(256, floor(50000 / size))',
-    buildGroups: buildProcesses === undefined ? '5x7; size>=1000 is 1x7' : `${buildProcesses}x${samples}; all sizes`,
+    buildGroups: buildGroupsLabel,
     caseOrder: 'process-outer, reverse-odd',
   },
   // Not in `params`: scripts/ci/lib/performance-budget.mjs:34-38,58 refuses two reports whose `params` differ, and the threshold must not.
