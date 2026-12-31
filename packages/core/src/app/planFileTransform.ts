@@ -147,7 +147,8 @@ function snapshotFailure(plan: Plan, file: SourceFileRef): AnalysisError[] {
  * of a partial is missing from the container, and the module of the partial may never be transformed: nothing is generated for a
  * refused registration, so a bundler that drops unused imports does not load it. A dependency the partial misses is not one of them:
  * the container may provide it, and its own graph is checked. Neither is a duplicate that a container of that other file finds in
- * the partial: its `neededBy` is the `extends` element of that container, outside the partial.
+ * the partial: its `neededBy` is the `extends` element of that container, outside the partial. A captured transient is read at
+ * its `origin`: its `neededBy` only says where the editor draws it.
  */
 function errorsOfContainers(plan: Plan, file: SourceFileRef): AnalysisError[] {
   const { syntax } = plan.view;
@@ -166,7 +167,8 @@ function errorsOfContainers(plan: Plan, file: SourceFileRef): AnalysisError[] {
       const span = syntax.spanOf(partial.node);
       if (span.file === own) continue;
       const inside = ({ file: at, start }: SourceOrigin): boolean => at === span.file && start >= span.start && start < span.end;
-      found.push(...analyzer.extractForFile(span.file).errors.filter((error) => error.type !== 'missing' && inside(error.neededBy ?? error.origin)));
+      const placeOf = (error: AnalysisError): SourceOrigin => (error.code === 'NEO_DISPOSABLE_TRANSIENT_CAPTURED' ? error.origin : error.neededBy ?? error.origin);
+      found.push(...analyzer.extractForFile(span.file).errors.filter((error) => error.type !== 'missing' && inside(placeOf(error))));
     }
   }
   return blockingErrors(found);
