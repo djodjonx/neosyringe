@@ -762,8 +762,9 @@ export interface AnalysisError {
 
   /**
    * On `unresolved-import` in a tsconfig project: the first registration that needs the import. Also on a duplicate that
-   * comes from a partial of another file: the registration that brings it. The editor shows the error there when its cause is
-   * in another file.
+   * comes from a partial of another file: the registration that brings it. Also on a captured transient whose singleton a
+   * partial writes: the element of `extends` that brings it. The editor shows the error there when its cause is in another
+   * file.
    */
   neededBy?: SourceOrigin;
 }

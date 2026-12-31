@@ -14,6 +14,7 @@ import {
   type ValidationContext,
 } from './validators';
 import { endRegistrations, type EndRegistrations } from './validators/partialDuplicates';
+import { placeCaptures } from './validators/capturePlace';
 import { CycleError, ErrorFormatter } from './errors';
 import { UNSUPPORTED_SHAPE_MESSAGE } from './errors/registrationErrors';
 import { createOtherSpellings, type OtherSpellings, type RegistrationReads } from './collectors/otherSpellings';
@@ -234,7 +235,7 @@ export function createSnapshot(syntax: Syntax, view: ProgramView, context: Analy
         // valueErrors holds type-mismatch errors produced during collection
         // (useValue+primitive, async+transient, mixed multi/non-multi)
         if (config.valueErrors) errors.push(...config.valueErrors);
-        errors.push(...validator.validate(config, context));
+        errors.push(...placeCaptures(syntax, config, allConfigs, validator.validate(config, context)));
       }
       for (const entry of collection.rejected) {
         if (syntax.fileNameOf(syntax.sourceFileOf(entry.node)) !== fileName) continue;

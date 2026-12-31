@@ -39,6 +39,7 @@ function withStableCode(error: AnalysisError): string {
 /** What the place in the other file is. */
 function hereLineOf(error: AnalysisError): string {
   if (error.type === 'duplicate') return 'The duplicate registration is here.';
+  if (error.code === 'NEO_DISPOSABLE_TRANSIENT_CAPTURED') return 'The singleton is registered here.';
   return error.type === 'cycle' ? 'The cycle closes here.' : 'The import is here.';
 }
 
@@ -48,9 +49,10 @@ function hereLineOf(error: AnalysisError): string {
  * The stable NEO_ code travels in the message. Severity is never changed.
  * The dependency chain and the fix of the shared `ActionableDiagnostic` are the related information of the diagnostic,
  * as the same two lines the CLI prints.
- * `imported` is the file of an import that names no module, or of a registration of a partial that a duplicate or a cycle
- * sits on, when the diagnostic is asked for another file: the diagnostic is then drawn on `neededBy` (the registration that
- * needs the import, or the element of `extends` that brings the other one), and that place is its first related information.
+ * `imported` is the file of an import that names no module, or of a registration of a partial that a duplicate, a cycle or a
+ * captured transient sits on, when the diagnostic is asked for another file: the diagnostic is then drawn on `neededBy` (the
+ * registration that needs the import, or the element of `extends` that brings the other one), and that place is its first
+ * related information.
  */
 export function toTsDiagnostic(
   ts: typeof import('typescript'),
