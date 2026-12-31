@@ -10,7 +10,7 @@
     "@djodjonx/neosyringe": "^0.9.0"
   },
   "devDependencies": {
-    "@djodjonx/neosyringe-plugin": "^0.12.0",
+    "@djodjonx/neosyringe-plugin": "^0.13.0",
     "typescript": "^5.9.3",
     "vite": "8.4.6"
   }

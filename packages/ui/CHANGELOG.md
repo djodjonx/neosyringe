@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.5](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.4...neosyringe-ui-v0.4.5) (2026-12-31)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.6.0
+
 ## [0.4.4](https://github.com/djodjonx/neosyringe/compare/neosyringe-ui-v0.4.3...neosyringe-ui-v0.4.4) (2026-12-31)
 
 

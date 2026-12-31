@@ -1,6 +1,6 @@
 {
   "name": "@djodjonx/neosyringe-ui",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Graph visualization utilities for NeoSyringe",
   "type": "module",
   "license": "MIT",

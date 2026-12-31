@@ -1,5 +1,18 @@
 # @djodjonx/neosyringe-core
 
+## [4.6.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.5.0...neosyringe-core-v4.6.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-72] a parent's nested registration comes before the grandparent's
+* **core:** [MG-71] find partials and parents by identity in the capture check
+
+### Bug Fixes
+
+* **core:** [MG-71] find partials and parents by identity in the capture check ([647684c](https://github.com/djodjonx/neosyringe/commit/647684cb57290bfe9c440e8aad2765d011bb24f3))
+* **core:** [MG-72] a parent's nested registration comes before the grandparent's ([924f009](https://github.com/djodjonx/neosyringe/commit/924f0095ea0f0d1bcb8330e21ae3f81546fb88bb))
+
 ## [4.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.4.0...neosyringe-core-v4.5.0) (2026-12-31)
 
 

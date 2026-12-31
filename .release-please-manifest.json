@@ -1,9 +1,9 @@
 {
-  "packages/vscode-extension": "0.5.3",
-  "packages/ui": "0.4.4",
+  "packages/vscode-extension": "0.5.4",
+  "packages/ui": "0.4.5",
   "packages/neosyringe": "0.9.0",
-  "packages/core": "4.5.0",
-  "packages/lsp": "0.10.0",
-  "packages/cli": "0.10.0",
-  "packages/unplugin": "0.12.0"
+  "packages/core": "4.6.0",
+  "packages/lsp": "0.10.1",
+  "packages/cli": "0.11.0",
+  "packages/unplugin": "0.13.0"
 }

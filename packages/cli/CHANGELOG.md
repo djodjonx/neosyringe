@@ -1,5 +1,25 @@
 # @djodjonx/neosyringe-cli
 
+## [0.11.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.10.0...neosyringe-cli-v0.11.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-71] find partials and parents by identity in the capture check
+
+### Bug Fixes
+
+* **core:** [MG-71] find partials and parents by identity in the capture check ([647684c](https://github.com/djodjonx/neosyringe/commit/647684cb57290bfe9c440e8aad2765d011bb24f3))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.6.0
+    * @djodjonx/neosyringe-plugin bumped to 0.13.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.5
+
 ## [0.10.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.9.0...neosyringe-cli-v0.10.0) (2026-12-31)
 
 
