@@ -307,9 +307,9 @@ class NeoContainer_fa2385242009d16aeebc2adc {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -625,9 +625,9 @@ class NeoContainer_dee338afe261c10664f4fa4a {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -914,9 +914,9 @@ class NeoContainer_39ac5da72946e10558b9abe6 {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -1179,9 +1179,9 @@ class NeoContainer_8ff11dc1f2cc7e2d069fd5b7 {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -1538,9 +1538,9 @@ class NeoContainer_038b1f08b35bb7848c34c499 {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -1979,9 +1979,9 @@ class NeoContainer_a159bf755bf75a502656c3ea {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -2330,9 +2330,9 @@ class NeoContainer_f2b0852b098cf0edd9ea359c {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }
@@ -2735,9 +2735,9 @@ class NeoContainer_2e75c69ff3637a623945b9de {
         if (__neoInst === undefined && !this.instances.has(__neoKey))
             return __neoSeen;
         if (__neoInst != null) {
-            if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst))
+            const __neoN = __neoSeen.size;
+            if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN)
                 return __neoSeen;
-            __neoSeen.add(__neoInst);
         }
         return __neoInst;
     }

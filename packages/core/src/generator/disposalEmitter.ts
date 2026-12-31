@@ -33,7 +33,7 @@ interface DisposalSlot {
   isAsync: boolean;
   guarded: boolean;
   late: boolean;
-  /** A plain `dispose()` of a container of `COMPACT_FROM` slots: the skip object answers it too, so the slot has no test. */
+  /** A plain `dispose()` of a container of `COMPACT_FROM` slots: it is written `?.dispose()`, so the slot has no test. */
   compact?: boolean;
 }
 
@@ -41,30 +41,24 @@ interface DisposalSlot {
 const COMPACT_FROM = 16;
 
 /**
- * The static member of the container class that `_neoTake` answers when a slot has nothing to dispose, in a container with
- * compact slots: its `dispose` does nothing. It is not the seen set: a property added to a `Set` made `destroy()` slow (#636).
+ * True for a compact container: some slots are written without their test, and an observed container writes none so.
+ * In it `_neoTake` answers `undefined` when a slot has nothing to dispose. Elsewhere it answers `__neoSeen`, which no
+ * cache holds.
  */
-const SKIP_MEMBER = '__neoSkip';
-
-/** The local a slot with a test knows the skip object by. As long as `__neoSeen`, so a slot costs no byte. */
-const SKIP_LOCAL = '__neoNone';
-
-/** True when the slots are written with a skip object: some are compact, and an observed container writes none so. */
-function hasSkip(slots: DisposalSlot[], observation: boolean): boolean {
+function isCompact(slots: DisposalSlot[], observation: boolean): boolean {
   return !observation && slots.some((slot) => slot.compact);
 }
 
-/**
- * The declaration of the key a body that holds the slots `body` is disposing. It names the skip object too when one of
- * them tests for it: in one declaration, as the bytes per service of a chunked container are budgeted.
- */
-function keyDeclaration(body: DisposalSlot[], skipped: boolean, className: string): string {
-  const skip = skipped && body.some((slot) => !slot.compact) ? `, ${SKIP_LOCAL} = ${className}.${SKIP_MEMBER}` : '';
-  return `let __neoK: unknown${skip};`;
+/** The member that gathers a failure. The compact name is shorter: it pays the byte `?.` adds (size budget). */
+function gatherName(compact: boolean): string {
+  return compact ? '_neoErr' : '_neoMiss';
 }
 
-function slotLines(body: DisposalSlot[], immediateAwait: boolean, observation: boolean, skipped: boolean): string[] {
-  return body.map((slot) => disposeSlot(slot, immediateAwait, observation, skipped ? SKIP_LOCAL : '__neoSeen'));
+/** The declaration of the key that a body that holds slots is disposing. */
+const KEY_DECLARATION = 'let __neoK: unknown;';
+
+function slotLines(body: DisposalSlot[], immediateAwait: boolean, observation: boolean, compact: boolean): string[] {
+  return body.map((slot) => disposeSlot(slot, immediateAwait, observation, compact));
 }
 
 /**
@@ -276,11 +270,13 @@ function registrationOf(slot: DisposalSlot): string {
  * did (contributing/benchmarks/stage-f-compile-overhead.md, "Runtime cost"). The call of the disposer therefore stays at the slot,
  * and only what calls no user code is shared:
  * - `_neoTake` reads the instance of a key from the cache; a borrowed one, one already disposed through another key
- *   (`__neoSeen`) or a key that was never built is not the slot's to dispose and answers the skip object (`__neoSkip`,
- *   or `__neoSeen` itself in a container with no compact slot), which no cache holds; a live one is marked seen before its
- *   disposer runs. A built instance costs one lookup of the cache: it is asked for its key only when it answers
- *   `undefined` (#636). Whatever else it answers, `null` included, is called
- *   at the slot, so a missing method throws the same TypeError as before;
+ *   (`__neoSeen`) or a key that was never built is not the slot's to dispose: it answers `undefined` in a compact
+ *   container, whose compact slots call `?.dispose()`, and `__neoSeen` itself in any other, which no cache holds. A live
+ *   one is marked seen before its disposer runs, by one `add`: the set did not grow when it held it already. A built
+ *   instance costs one lookup of the cache: it is asked for its key only when it answers `undefined` (#636). Whatever
+ *   else it answers, `null` included, is called at the slot, so a missing method throws the same TypeError as before.
+ *   `?.` would hide a cached `null` or `undefined`, so in a compact container `_neoTake` asks it for `dispose()` itself,
+ *   inside the `try` of the slot, unless a guarded slot passed `1`;
  * - `_neoPend` is called by an early slot only for a truthy result (a falsy one is never a thenable, and a call per slot is
  *   what V8 stops inlining, #241); it wraps the promise a disposer returned with `Promise.resolve`, attaches a rejection handler when it
  *   collects it so a rejection is never unhandled, and stores the wrapped promise on `__neoPending`; the await loop
@@ -289,19 +285,21 @@ function registrationOf(slot: DisposalSlot): string {
  *   (a late slot, whose dependents must wait). It exists only when the graph has a late slot.
  * A member exists only when a slot of the graph reads it.
  */
-function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean, className: string): string {
-  const skipped = hasSkip(slots, observation);
-  const none = skipped ? `${className}.${SKIP_MEMBER}` : '__neoSeen';
+function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean): string {
+  const compact = isCompact(slots, observation);
+  const none = compact ? 'undefined' : '__neoSeen';
+  const gather = gatherName(compact);
+  const guard = compact ? ', __neoGuard?: 1' : '';
+  const nullish = compact ? ` else if (!__neoGuard) (__neoInst as ${DISPOSABLE} | undefined)!.dispose();` : '';
   const members = [
-    ...(skipped ? [`private static readonly ${SKIP_MEMBER} = { dispose: (): void => {} };`] : []),
-    `private _neoMiss(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
-  private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>): unknown {
+    `private ${gather}(__neoErrors: unknown[], __neoLost: unknown[], __neoError: unknown, __neoKey: unknown): void { __neoErrors.push(__neoError); __neoLost.push(__neoKey); }
+  private _neoTake(__neoKey: unknown, __neoSeen: Set<unknown>${guard}): unknown {
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst === undefined && !this.instances.has(__neoKey)) return ${none};
     if (__neoInst != null) {
-      if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return ${none};
-      __neoSeen.add(__neoInst);
-    }
+      const __neoN = __neoSeen.size;
+      if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN) return ${none};
+    }${nullish}
     return __neoInst;
   }`,
   ];
@@ -317,10 +315,10 @@ function disposeSlotMembers(slots: DisposalSlot[], awaitClose: boolean, observat
   if (slots.some((slot) => slot.late)) {
     members.push(`private _neoLateEnd(__neoResult: unknown, __neoErrors: unknown[], __neoLost: unknown[], __neoKey: unknown): Promise<unknown> | undefined {
     if (!(__neoResult && typeof (__neoResult as { then?: unknown }).then === 'function')) return undefined;
-    return ${realm('Promise')}.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); });
+    return ${realm('Promise')}.resolve(__neoResult).then(undefined, (__neoDisposeError: unknown) => { this.${gather}(__neoErrors, __neoLost, __neoDisposeError, __neoKey); });
   }`);
   }
-  members.push(...disposeChunkMembers(slots, awaitClose, observation, className));
+  members.push(...disposeChunkMembers(slots, awaitClose, observation));
   return members.join('\n\n  ');
 }
 
@@ -352,24 +350,24 @@ function lateChunkName(index: number): string {
 }
 
 /** The members that hold the slot lines of a container of more than `DISPOSAL_CHUNK_MAX` slots. None for a smaller one. */
-function disposeChunkMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean, className: string): string[] {
+function disposeChunkMembers(slots: DisposalSlot[], awaitClose: boolean, observation: boolean): string[] {
   const { early, late, chunks } = splitSlots(slots);
   if (!chunks) return [];
   const defer = awaitClose && early.length > 0;
   const collectors = `__neoSeen: Set<unknown>, __neoErrors: unknown[], __neoLost: unknown[]`;
-  const skipped = hasSkip(slots, observation);
+  const compact = isCompact(slots, observation);
   const members: string[] = [];
   chunked(early).forEach((chunk, index) => {
     const pending = defer ? ', __neoPending: unknown[]' : '';
     members.push(`private ${earlyChunkName(index)}(${collectors}${pending}): void {
-    ${keyDeclaration(chunk, skipped, className)}
-    ${slotLines(chunk, false, observation, skipped).join('\n    ')}
+    ${KEY_DECLARATION}
+    ${slotLines(chunk, false, observation, compact).join('\n    ')}
   }`);
   });
   chunked(late).forEach((chunk, index) => {
     members.push(`private async ${lateChunkName(index)}(${collectors}): Promise<void> {
-    ${keyDeclaration(chunk, skipped, className)}
-    ${slotLines(chunk, true, observation, skipped).join('\n    ')}
+    ${KEY_DECLARATION}
+    ${slotLines(chunk, true, observation, compact).join('\n    ')}
   }`);
   });
   return members;
@@ -385,7 +383,8 @@ function disposeChunkMembers(slots: DisposalSlot[], awaitClose: boolean, observa
  * - a failure of the call is gathered in `__neoErrors`; a promise it returns is either handed to `__neoPending` (an early
  *   slot) or awaited at once (a late slot, through `_neoLateEnd`).
  */
-function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: boolean, none: string): string {
+function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: boolean, compact: boolean): string {
+  const gather = gatherName(compact);
   const tail = (result: string): string => (immediateAwait ? `__neoLate = this._neoLateEnd(${result}, __neoErrors, __neoLost, __neoK);` : `this._neoPend(${result}, __neoPending, __neoK);`);
   // The plain call of `dispose()` is a statement of its own, so the slot reads as the call it has always been.
   const finish = (call: string, own: boolean): string => {
@@ -395,17 +394,19 @@ function disposeSlot(slot: DisposalSlot, immediateAwait: boolean, observation: b
     if (!observation) return own ? `const __neoResult = ${call}; ${tail('__neoResult')}` : tail(call);
     return `const __neoOp = this._neoObs().begin('dispose', this._scopeId, ${registrationOf(slot)}); try { ${tail(`this._neoRest(__neoOp, ${call})`)} } catch (__neoT) { __neoOp('error', __neoT); throw __neoT; }`;
   };
-  // The skip object has a `dispose` of its own, which does nothing: a compact slot calls what `_neoTake` answers.
+  // `_neoTake` answers `undefined` when there is nothing to dispose: a compact slot calls `?.dispose()` on its answer.
   if (slot.compact && !observation) {
-    const taken = `(this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen) as ${DISPOSABLE}).dispose()`;
+    const taken = `(this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen) as ${DISPOSABLE} | undefined)?.dispose()`;
     const call = immediateAwait ? tail(taken) : `const __neoR = ${taken}; if (__neoR) ${tail('__neoR')}`;
-    const plain = `try { ${call} } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
+    const plain = `try { ${call} } catch (__neoE) { this.${gather}(__neoErrors, __neoLost, __neoE, __neoK); }`;
     return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${plain} if (__neoLate) await __neoLate; }` : plain;
   }
   const run = slot.guarded
     ? `const __neoD = this._neoDisposer(__neoG); if (__neoD) { ${finish('__neoD()', false)} }`
     : `const __neoInst = __neoG as ${DISPOSABLE}; ${finish('__neoInst.dispose()', true)}`;
-  const body = `try { const __neoG = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen); if (__neoG !== ${none}) { ${run} } } catch (__neoE) { this._neoMiss(__neoErrors, __neoLost, __neoE, __neoK); }`;
+  // In a compact container the slots that test are the guarded ones: `1` keeps `_neoTake` from calling a nullish instance.
+  const [guard, none] = compact ? [', 1', 'undefined'] : ['', '__neoSeen'];
+  const body = `try { const __neoG = this._neoTake(__neoK = ${slot.tokenKey}, __neoSeen${guard}); if (__neoG !== ${none}) { ${run} } } catch (__neoE) { this.${gather}(__neoErrors, __neoLost, __neoE, __neoK); }`;
   return immediateAwait ? `{ let __neoLate: Promise<unknown> | undefined; ${body} if (__neoLate) await __neoLate; }` : body;
 }
 
@@ -426,26 +427,25 @@ function clearLines(slotted: boolean): string[] {
   return slotted ? ['this.instances.clear();', 'this._s = null;'] : ['this.instances.clear();'];
 }
 
-function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation: boolean, slotted: boolean, className: string): string[] {
+function sharedDisposalLines(slots: DisposalSlot[], awaitClose: boolean, observation: boolean, slotted: boolean): string[] {
   if (slots.length === 0) return clearLines(slotted);
-  const skipped = hasSkip(slots, observation);
+  const compact = isCompact(slots, observation);
   const { early, late, chunks } = splitSlots(slots);
-  const keys = keyDeclaration(chunks ? [] : slots, skipped, className);
-  const lines = [`const __neoSeen = new ${realm('Set')}();`, 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', keys];
+  const lines = [`const __neoSeen = new ${realm('Set')}();`, 'const __neoErrors: unknown[] = [];', 'const __neoLost: unknown[] = [];', KEY_DECLARATION];
   const defer = awaitClose && early.length > 0;
   if (defer) lines.push('const __neoPending: unknown[] = [];');
   if (chunks) {
     chunked(early).forEach((_, index) => lines.push(`this.${earlyChunkName(index)}(__neoSeen, __neoErrors, __neoLost${defer ? ', __neoPending' : ''});`));
   } else {
-    lines.push(...slotLines(early, false, observation, skipped));
+    lines.push(...slotLines(early, false, observation, compact));
   }
   if (defer) {
-    lines.push('for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this._neoMiss(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }');
+    lines.push(`for (const __neoPendingItem of __neoPending) { const [__neoHeld, __neoKey] = __neoPendingItem as [unknown, unknown]; try { await __neoHeld; } catch (__neoDisposeError) { this.${gatherName(compact)}(__neoErrors, __neoLost, __neoDisposeError, __neoKey); } }`);
   }
   if (chunks) {
     chunked(late).forEach((_, index) => lines.push(`await this.${lateChunkName(index)}(__neoSeen, __neoErrors, __neoLost);`));
   } else {
-    lines.push(...slotLines(late, true, observation, skipped));
+    lines.push(...slotLines(late, true, observation, compact));
   }
   lines.push(...clearLines(slotted));
   return lines;
@@ -455,7 +455,7 @@ function disposalLines(context: EmitContext, slots: DisposalSlot[], awaitClose: 
   const { minimal, observation } = context;
   const formatToken = context.refs.formatToken;
   return [
-    ...sharedDisposalLines(slots, awaitClose, observation, slotted, context.className),
+    ...sharedDisposalLines(slots, awaitClose, observation, slotted),
     ...(minimal ? [] : ['this.overrides.clear();', 'this.resolveListeners.clear();']),
     ...(slots.length === 0 ? [] : [`if (__neoErrors.length > 0) { const __neoDisposeFailure = ${disposalFailure(formatToken)}; throw __neoDisposeFailure; }`]),
   ];
@@ -512,7 +512,7 @@ function refusedOverrideMethods(names: ManyNames | undefined): string {
 function reconfigureMember(context: EmitContext, slotted: boolean): string {
   const { graph, sorted, getImport, hasAsync, minimal, observation } = context;
   const collected = combinedDisposals(graph, sorted, getImport);
-  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted, context.className).join('\n    ');
+  const disposalBody = sharedDisposalLines(collected.slots, collected.awaitClose, observation, slotted).join('\n    ');
   const onFailure = hasAsync
     ? `if (this._state === 'reconfiguring') { this._failure = __neoDisposeFailure; this._state = 'failed'; }`
     : `if (this._reconfiguring) { this._failure = __neoDisposeFailure; this._reconfiguring = false; }`;
@@ -637,7 +637,7 @@ export function generateDestroyMethod(context: EmitContext, slotted = false): st
   const { graph, sorted, getImport, observation } = context;
   const collected = combinedDisposals(graph, sorted, getImport);
   // The disposal of one slot is written once, and only for a graph that has a slot (`_reconfigure` calls it too).
-  const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots, collected.awaitClose, observation, context.className)}`;
+  const slotMember = collected.slots.length === 0 ? '' : `\n\n  ${disposeSlotMembers(collected.slots, collected.awaitClose, observation)}`;
   const members = `${destroyMembers(context, collected, slotted)}${slotMember}`;
   return hasScopeInputs(graph) ? `${inputDestroyMethod()}\n\n  ${members}` : members;
 }

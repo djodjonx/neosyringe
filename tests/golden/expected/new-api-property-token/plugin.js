@@ -277,8 +277,8 @@ class NeoContainer_a289110f4f1c69fcf74a79fe {
     const __neoInst = this.instances.get(__neoKey);
     if (__neoInst === undefined && !this.instances.has(__neoKey)) return __neoSeen;
     if (__neoInst != null) {
-      if (this._borrowed?.has(__neoInst) || __neoSeen.has(__neoInst)) return __neoSeen;
-      __neoSeen.add(__neoInst);
+      const __neoN = __neoSeen.size;
+      if (this._borrowed?.has(__neoInst) || __neoSeen.add(__neoInst).size === __neoN) return __neoSeen;
     }
     return __neoInst;
   }

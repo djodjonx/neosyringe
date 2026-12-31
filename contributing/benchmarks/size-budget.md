@@ -29,7 +29,8 @@ Measured with the second keys of a container (#574), 2026-12-27, esbuild 0.27.2.
 so its members have short names. A container answers the other spelling of each token from one list, read on a miss.
 It is paid for in the same output: a sync class singleton of a slotted table or of a large container reads and stores
 `instances` through one expression and a static of the class, the numbered rows of consecutive slots are filled by one
-loop, and a long list of `dispose()` calls has no test per slot (before: full 305.79, minimal 267.76):
+loop, and a long list of `dispose()` calls has no test per slot (before: full 305.79, minimal 267.76). Such a slot
+calls `?.dispose()`; the byte it adds is paid by the shorter member name `_neoErr` (#636): the measure did not move:
 
 | Profile | module.min at 100 | module.min at 1000 | bytes per service |
 |---|---|---|---|
