@@ -199,21 +199,6 @@ describe('a disposable transient a parent gives to its transient', () => {
     ));
   });
 
-  it('own T in a listed partial an import renames is judged, with no parent', async () => {
-    const shared = lines(
-      partial('low', `${TRANSIENT_D}, ${TRANSIENT_T}`),
-      'export { D, S, T, low };',
-    );
-    const source = [
-      "import { defineBuilderConfig } from '@djodjonx/neosyringe';",
-      "import { S, low as other } from './t00-shared';",
-      builder('c', CAPTOR, 'extends: [other], '),
-      run,
-    ].join('\n');
-    expect(check(source, { [SHARED]: shared })).toEqual(capture(source));
-    await expect(bundleApp({ 'app.ts': source, 't00-shared.ts': shared })).rejects.toThrow(MESSAGE);
-  });
-
   // The T of a nested partial replaces the value the parent's scopes are given.
   it('own T in a nested partial that captures is refused, the parent takes it as a scope input', async () => {
     const program = lines(

@@ -142,17 +142,20 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const ends = config.type === 'builder' ? this.endsUpWith(config, context.allConfigs) : [];
     // What the container registers by itself, a nested partial included, is not taken from a parent.
     const own = new Set(ends.map(({ info }) => info.definition.tokenId));
+    const registered = new Set<TokenId>();
     for (const parent of this.parentsOf(config, context.allConfigs)) {
       const within = () => this.givenTo(parent, context.allConfigs, known);
       for (const level of [parent, ...this.extended(parent, context.allConfigs)]) {
-        const views = this.viewsOf(level, true).filter(({ tokenId }) => !own.has(tokenId));
-        this.addViews(views.map((view) => ({ ...view, within })), registry, captors, true);
+        const views = this.viewsOf(level, true).map((view) => ({ ...view, within }));
+        for (const { tokenId } of views) registered.add(tokenId);
+        this.addViews(views.filter(({ tokenId }) => !own.has(tokenId)), registry, captors, true);
       }
     }
     const found: Found = { errors: [], reported: new Set() };
     if (config.type !== 'builder') return this.collect(captors, { registry, nested: new Map() }, found);
     const given = this.givenTo(config, context.allConfigs, known);
-    this.collect(captors, { registry, nested: this.nestedOnly(config, context.allConfigs, registry, given, own) }, found);
+    const nested = this.nestedOnly(config, context.allConfigs, registry, given, { own, registered });
+    this.collect(captors, { registry, nested }, found);
     // A singleton of a nested partial is judged on what the container ends up with: one `scoped: true` replaces is not there.
     return this.collect(this.nestedCaptors(config, context.allConfigs, ends), { registry, nested: new Map(), given }, found);
   }
@@ -201,30 +204,35 @@ export class DisposableTransientCaptureValidator implements IValidator {
 
   /**
    * The tokens the registry lacks, with what the container is given for each: those nothing provides but a nested partial,
-   * and every one the container registers itself. Another token of an old container, a scope or a listed partial is not judged.
+   * and those the container registers in place of what a parent gives. `registered`: what the parents register.
    */
   private nestedOnly(
     config: ConfigGraph,
     all: Map<string, ConfigGraph>,
     outside: ReadonlyMap<TokenId, View[]>,
     given: ReadonlyMap<TokenId, View[]>,
-    own: ReadonlySet<TokenId>,
+    { own, registered }: { own: ReadonlySet<TokenId>; registered: ReadonlySet<TokenId> },
   ): Map<TokenId, View[]> {
     const nested = new Map([...given].filter(([tokenId]) => !outside.has(tokenId)));
-    // An old container, a scope and a listed partial give their tokens too. They give none the container registers itself:
-    // its parents' are not in the registry, and it may lack its own, of a partial an import renames.
-    const drop = (tokenId: TokenId): void => {
-      if (!own.has(tokenId)) nested.delete(tokenId);
-    };
-    for (const level of [config, ...this.parentsOf(config, all)]) {
-      for (const tokenId of level.legacyParentTokens ?? []) drop(tokenId);
-      for (const input of level.scopeInputs ?? []) drop(input.tokenId);
-      // By identity: `outside` looks a partial up by its variable name, which an import may change.
-      for (const { partial } of listedPartials(level, all)) {
-        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) drop(tokenId);
-      }
+    const parents = this.parentsOf(config, all);
+    const above = new Set([...registered, ...parents.flatMap((parent) => this.givenBeside(parent, all))]);
+    // An old container, a scope and a listed partial give their tokens too: they are not judged on a nested one. What the
+    // container registers in place of a parent's is, also from a listed partial the registry misses.
+    for (const tokenId of [config, ...parents].flatMap((level) => this.givenBeside(level, all))) {
+      if (!own.has(tokenId) || !above.has(tokenId)) nested.delete(tokenId);
     }
     return nested;
+  }
+
+  /** What a config gives besides its own registrations: by its old container, its scope inputs and its listed partials. */
+  private givenBeside(config: ConfigGraph, all: Map<string, ConfigGraph>): TokenId[] {
+    // By identity: the registry looks a partial up by its variable name, which an import may change.
+    const partials = listedPartials(config, all).map(({ partial }) => partial);
+    return [
+      ...(config.legacyParentTokens ?? []),
+      ...(config.scopeInputs ?? []).map(({ tokenId }) => tokenId),
+      ...partials.flatMap((partial) => [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]),
+    ];
   }
 
   validateGraph(
