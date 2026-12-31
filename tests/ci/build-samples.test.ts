@@ -1,5 +1,5 @@
 // #636: the gate takes 14 builds a group, not 7, with a gc() before each. Only the `build` metric moves.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -55,8 +55,8 @@ function tempDir(): string {
 function runBench(env: Record<string, string>, nodeArgs: readonly string[] = []) {
   const report = path.join(tempDir(), 'report.json');
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('NEOSYRINGE_BENCH_')));
-  const run = spawnSync(process.execPath, [...nodeArgs, bench], {
-    encoding: 'utf8',
+  const child = spawn(process.execPath, [...nodeArgs, bench], {
+    stdio: ['ignore', 'ignore', 'pipe'],
     cwd: root,
     env: {
       ...inherited,
@@ -72,7 +72,13 @@ function runBench(env: Record<string, string>, nodeArgs: readonly string[] = [])
       ...env,
     },
   });
-  return { run, read: (): Report => JSON.parse(readFileSync(report, 'utf8')) as Report };
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+  const read = (): Report => JSON.parse(readFileSync(report, 'utf8')) as Report;
+  return new Promise<{ status: number | null; stderr: string; read: () => Report }>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stderr, read }));
+  });
 }
 
 const calibrate = { NEOSYRINGE_BENCH_CALIBRATE_ONLY: '1' };
@@ -105,9 +111,9 @@ function writePlan(extra: Record<string, unknown>): string {
 const readJson = (file: string): Record<string, unknown> => JSON.parse(readFileSync(path.join(root, file), 'utf8')) as Record<string, unknown>;
 
 describe('build samples of the bench (#636)', () => {
-  it('build count moves build only', () => {
-    const { run, read } = runBench({ NEOSYRINGE_BENCH_BUILD_SAMPLES: '3', NEOSYRINGE_BENCH_SKIP_HEAP: '1' });
-    expect(run.status, run.stderr).toBe(0);
+  it('build count moves build only', async () => {
+    const { status, stderr, read } = await runBench({ NEOSYRINGE_BENCH_BUILD_SAMPLES: '3', NEOSYRINGE_BENCH_SKIP_HEAP: '1' });
+    expect(status, stderr).toBe(0);
     const report = read();
     const metrics = report.cases?.[0]?.metrics ?? {};
     expect(metrics['build']?.processes.map((row) => row.length)).toEqual([3]);
@@ -118,19 +124,22 @@ describe('build samples of the bench (#636)', () => {
     expect(report.params.buildGroups).toBe('5x3; size>=1000 is 1x3');
   }, 180_000);
 
-  it('buildGroups carries the count', () => {
-    const groupsOf = (env: Record<string, string>): string => {
-      const { run, read } = runBench({ ...calibrate, ...env });
-      expect(run.status, run.stderr).toBe(0);
+  // The runs of one test go at the same time: one after the other they pass the default timeout on a loaded machine.
+  it('buildGroups carries the count', async () => {
+    const groupsOf = async (env: Record<string, string>): Promise<string> => {
+      const { status, stderr, read } = await runBench({ ...calibrate, ...env });
+      expect(status, stderr).toBe(0);
       expect(read().params.samples).toBe(1);
       return read().params.buildGroups;
     };
-    expect(groupsOf({ NEOSYRINGE_BENCH_BUILD_PROCESSES: '2', NEOSYRINGE_BENCH_BUILD_SAMPLES: '3' })).toBe('2x3; all sizes');
-    expect(groupsOf({ NEOSYRINGE_BENCH_BUILD_SAMPLES: '3' })).toBe('5x3; size>=1000 is 1x3');
-    expect(groupsOf({})).toBe('5x7; size>=1000 is 1x7');
+    await expect(Promise.all([
+      groupsOf({ NEOSYRINGE_BENCH_BUILD_PROCESSES: '1', NEOSYRINGE_BENCH_BUILD_SAMPLES: '2' }),
+      groupsOf({ NEOSYRINGE_BENCH_BUILD_SAMPLES: '2' }),
+      groupsOf({}),
+    ])).resolves.toEqual(['1x2; all sizes', '5x2; size>=1000 is 1x2', '5x7; size>=1000 is 1x7']);
   });
 
-  it('gc before the clock', () => {
+  it('gc before the clock', async () => {
     const dir = tempDir();
     const log = path.join(dir, 'events.log');
     const preload = path.join(dir, 'events.mjs');
@@ -149,17 +158,17 @@ if (process.argv[1]?.endsWith('runtime-cost.mjs')) {
   process.on('exit', () => writeFileSync(${JSON.stringify(log)}, events.join(' ')));
 }
 `);
-    const { run } = runBench({ ...calibrate, NEOSYRINGE_BENCH_BUILD_SAMPLES: '3' }, ['--expose-gc', '--import', pathToFileURL(preload).href]);
-    expect(run.status, run.stderr).toBe(0);
+    const { status, stderr } = await runBench({ ...calibrate, NEOSYRINGE_BENCH_BUILD_SAMPLES: '3' }, ['--expose-gc', '--import', pathToFileURL(preload).href]);
+    expect(status, stderr).toBe(0);
     expect(readFileSync(log, 'utf8')).toBe(Array.from({ length: 3 }, () => 'gc clock clock').join(' '));
   });
 
-  it('bad count refused', () => {
-    for (const bad of ['0', '1.5', 'text']) {
-      const { run } = runBench({ ...calibrate, NEOSYRINGE_BENCH_BUILD_SAMPLES: bad });
-      expect(run.stderr, bad).toContain('NEOSYRINGE_BENCH_BUILD_SAMPLES requires integers >= 1');
-      expect(run.status, bad).toBe(1);
-    }
+  it('bad count refused', async () => {
+    await Promise.all(['0', '1.5', 'text'].map(async (bad) => {
+      const { status, stderr } = await runBench({ ...calibrate, NEOSYRINGE_BENCH_BUILD_SAMPLES: bad });
+      expect(stderr, bad).toContain('NEOSYRINGE_BENCH_BUILD_SAMPLES requires integers >= 1');
+      expect(status, bad).toBe(1);
+    }));
   });
 
   it('plan buildSamples bounds', () => {
