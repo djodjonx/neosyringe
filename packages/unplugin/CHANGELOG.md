@@ -1,5 +1,28 @@
 # @djodjonx/neosyringe-plugin
 
+## [0.12.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.11.0...neosyringe-plugin-v0.12.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time
+
+### Bug Fixes
+
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time ([3c19420](https://github.com/djodjonx/neosyringe/commit/3c19420a9f79d33d2b953e6ceffa893fb6a0bf88))
+* **core:** name type-only arguments, accept shorthand members ([#637](https://github.com/djodjonx/neosyringe/issues/637)) ([095fc6a](https://github.com/djodjonx/neosyringe/commit/095fc6abf88d072ed48905b520332ba95564092e))
+* name a missing generic with its argument, and the file of a build error in its header ([#641](https://github.com/djodjonx/neosyringe/issues/641)) ([66f9d0e](https://github.com/djodjonx/neosyringe/commit/66f9d0e12e9e66e5c46b7eedd115210984534e07))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.5.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.4
+  * peerDependencies
+    * @djodjonx/neosyringe bumped to 0.9.0
+
 ## [0.11.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-plugin-v0.10.0...neosyringe-plugin-v0.11.0) (2026-12-29)
 
 
