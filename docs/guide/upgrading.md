@@ -1,10 +1,15 @@
 # Upgrading NeoSyringe
 
-What changes in your code in this release, and what you do.
+What changes in this release, and what you do.
 
 Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github.com/djodjonx/neosyringe/blob/main/packages/neosyringe/CHANGELOG.md), [core](https://github.com/djodjonx/neosyringe/blob/main/packages/core/CHANGELOG.md), [plugin](https://github.com/djodjonx/neosyringe/blob/main/packages/unplugin/CHANGELOG.md), [cli](https://github.com/djodjonx/neosyringe/blob/main/packages/cli/CHANGELOG.md), [lsp](https://github.com/djodjonx/neosyringe/blob/main/packages/lsp/CHANGELOG.md).
 
-## Unreleased
+## 0.8 → 0.9
+
+```sh
+# On Node 22.12+, leave out the packages you do not use. One by one, npm stops with ERESOLVE.
+npm install @djodjonx/neosyringe@latest @djodjonx/neosyringe-plugin@latest @djodjonx/neosyringe-cli@latest @djodjonx/neosyringe-lsp@latest
+```
 
 ```text
 # A provider imported under a name its module does not export fails the build:
@@ -29,8 +34,8 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 # Register the captured transient of the parent as a singleton, or construct it inside the singleton
 # and close it from that service's own dispose.
 
-# A registration that the container or a parent replaces is no longer judged: a listed disposable
-# transient replaced by a singleton, or a captor replaced by a safe one, is now accepted.
+# A registration that the container or a parent replaces is not judged: a listed disposable
+# transient replaced by a singleton, or a captor replaced by a safe one, is accepted.
 # A nested partial, a listed partial an import renames, or a partial of a parent, that replaces a
 # listed registration by a disposable transient, or by one built on it, fails the build,
 # NEO_DISPOSABLE_TRANSIENT_CAPTURED. It built, and destroy() left it open.

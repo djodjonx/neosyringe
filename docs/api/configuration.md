@@ -288,7 +288,7 @@ The analyzer validates that:
 
 ### extends
 
-- **Since:** unreleased
+- **Since:** `@djodjonx/neosyringe` 0.9.0
 
 Type: `PartialConfig[]`
 

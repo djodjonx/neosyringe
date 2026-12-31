@@ -405,7 +405,7 @@ describe('API reference', () => {
     expect(row(section('docs/api/functions.md', 'definePartialConfig'), 'config.extends'), 'functions.md').toContain('partials');
 
     const option = /^### extends\n([\s\S]*?)(?=^### |(?![\s\S]))/m.exec(section('docs/api/configuration.md', 'PartialConfig Options'))?.[1] ?? '';
-    expect(option.split('\n')).toEqual(expect.arrayContaining(['- **Since:** unreleased', 'Type: `PartialConfig[]`']));
+    expect(option.split('\n')).toEqual(expect.arrayContaining(['- **Since:** `@djodjonx/neosyringe` 0.9.0', 'Type: `PartialConfig[]`']));
 
     expect(read('docs/guide/partials.md')).toContain('A partial can list partials in `extends`');
   });
