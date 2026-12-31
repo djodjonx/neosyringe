@@ -1,5 +1,14 @@
 # @djodjonx/neosyringe-lsp
 
+## [0.10.1](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.10.0...neosyringe-lsp-v0.10.1) (2026-12-31)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.6.0
+
 ## [0.10.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-lsp-v0.9.0...neosyringe-lsp-v0.10.0) (2026-12-31)
 
 
