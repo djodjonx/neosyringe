@@ -70,4 +70,30 @@ export const c = defineBuilderConfig({ name: 'C', extends: [a, b] });
     expect(errors.map(({ code, message }) => ({ code, container: /container '(\w+)'/.exec(message)?.[1] })))
       .toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', container: 'C' }]);
   }, 60_000);
+
+  // `extends` is looked up by name, which misses `z`: its captor must still be judged when it replaces a listed one.
+  it('judges the captor of a renamed listed partial that replaces a listed one', () => {
+    const partials = `${NEO}export class D { d = 1; dispose() {} }
+export class S { constructor(readonly d: D) {} }
+export const a = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });
+export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] });
+export const e = definePartialConfig({ expects: [D], injections: [{ token: S, scoped: true }] });
+`;
+    const container = `${NEO}import { a, b, e as z } from './partials.js';
+export const c = defineBuilderConfig({ name: 'C', extends: [a, b, z] });
+`;
+    const root = writeProject({ 'src/partials.ts': partials, 'src/container.ts': container });
+    const binding = createClassicBinding(ts);
+    const view = binding.openView(binding.resolveProject({ cwd: root }));
+    opened.push(view);
+
+    const errors = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors();
+
+    const covered = (text: string, at: SourceOrigin | undefined) => at && text.slice(at.start, at.start + at.length);
+    expect(errors.map(({ code, message, origin }) => ({
+      code,
+      container: /container '(\w+)'/.exec(message)?.[1],
+      at: covered(partials, origin),
+    }))).toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', container: 'C', at: '{ token: S, scoped: true }' }]);
+  }, 60_000);
 });
