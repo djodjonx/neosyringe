@@ -157,7 +157,7 @@ export class DisposableTransientCaptureValidator implements IValidator {
     const nested = this.nestedOnly(config, context.allConfigs, { registry, given, own, replaced });
     this.collect(captors, { registry, nested }, found);
     // A singleton of a nested partial is judged on what the container ends up with: one `scoped: true` replaces is not there.
-    return this.collect(this.nestedCaptors(config, context.allConfigs, ends), { registry, nested: new Map(), given }, found);
+    return this.collect(this.nestedCaptors(config, context.allConfigs, ends, replaced), { registry, nested: new Map(), given }, found);
   }
 
   /**
@@ -248,12 +248,21 @@ export class DisposableTransientCaptureValidator implements IValidator {
     return given;
   }
 
-  /** The registrations the container ends up with from a partial it does not list: a partial of one of its partials. */
-  private nestedCaptors(config: ConfigGraph, all: Map<string, ConfigGraph>, ends: ReturnType<EndRegistrations>): View[] {
-    // By identity, as in `nestedOnly`: a listed partial an import renames stays judged as before.
+  /**
+   * The registrations the container ends up with that the registry does not hold: those of a partial of one of its partials,
+   * and those that replace a registration from a listed partial the name lookup of `extended` misses.
+   */
+  private nestedCaptors(
+    config: ConfigGraph,
+    all: Map<string, ConfigGraph>,
+    ends: ReturnType<EndRegistrations>,
+    replaced: ReadonlySet<TokenId>,
+  ): View[] {
+    // By identity, as in `nestedOnly`: a listed partial an import renames that replaces nothing stays judged as before.
     const listed = this.readBy(config, all);
+    const byName = new Set([config, ...this.extended(config, all)]);
     return ends
-      .filter((registration) => !listed.has(registration.config))
+      .filter(({ config: from, info }) => !listed.has(from) || (!byName.has(from) && replaced.has(info.definition.tokenId)))
       .map(({ info }) => this.viewFromService(info.definition, false));
   }
 

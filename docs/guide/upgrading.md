@@ -31,9 +31,9 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 
 # A registration that the container or a parent replaces is no longer judged: a listed disposable
 # transient replaced by a singleton, or a captor replaced by a safe one, is now accepted.
-# A nested partial, or a partial of a parent, that replaces a listed registration by a disposable
-# transient, or by one built on it, fails the build, NEO_DISPOSABLE_TRANSIENT_CAPTURED.
-# It built, and destroy() left it open.
+# A nested partial, a listed partial an import renames, or a partial of a parent, that replaces a
+# listed registration by a disposable transient, or by one built on it, fails the build,
+# NEO_DISPOSABLE_TRANSIENT_CAPTURED. It built, and destroy() left it open.
 # Register the transient that replaces a registration as a singleton, or construct it inside the
 # singleton and close it from that service's own dispose.
 ```
