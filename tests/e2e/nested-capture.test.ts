@@ -483,15 +483,15 @@ describe('a nested partial that captures no disposable transient', () => {
   });
 });
 
-// A10: a listed partial is judged as before.
+// A listed partial is judged as before, but for what the container replaces (#654).
 describe('a disposable transient captured by a listed partial', () => {
-  it('listed replaced transient stays refused', async () => {
-    await refused(lines(
+  it('listed replaced transient is accepted', async () => {
+    await accepted(lines(
       NEEDS_D,
       partial('a', TRANSIENT),
-      partial('b', CAPTOR, 'expects: [D], '),
+      partial('b', '{ token: S }', 'expects: [D], '),
       builder('c', '{ token: D, scoped: true }', 'extends: [a, b], '),
-      run('1'),
-    ));
+      runClosed('c.resolve(S).d.d'),
+    ), 'd');
   });
 });

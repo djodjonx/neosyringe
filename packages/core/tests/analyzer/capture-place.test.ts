@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe('the place of a captured transient', () => {
-  it('places a listed singleton that scoped true replaces', () => {
+  it('places the listed singleton that stays', () => {
     const partials = `${NEO}export class D { d = 1; dispose() {} }
 export class S { s = 1; constructor(d: D) {} }
 export class Safe { s = 2; }
@@ -24,6 +24,7 @@ export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] 
 `;
     const container = `${NEO}import { a, b, S, Safe } from './partials.js';
 export const one = defineBuilderConfig({ name: 'One', extends: [a, b], injections: [{ token: S, provider: Safe, scoped: true }] });
+export const two = defineBuilderConfig({ name: 'Two', extends: [a, b] });
 `;
     const root = writeProject({ 'src/partials.ts': partials, 'src/container.ts': container });
     const binding = createClassicBinding(ts);
@@ -33,7 +34,17 @@ export const one = defineBuilderConfig({ name: 'One', extends: [a, b], injection
     const errors = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors();
 
     const covered = (text: string, at: SourceOrigin | undefined) => at && text.slice(at.start, at.start + at.length);
-    expect(errors.map(({ code, origin, neededBy }) => ({ code, at: covered(partials, origin), neededBy: covered(container, neededBy) })))
-      .toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', at: '{ token: S }', neededBy: 'b' }]);
+    // `One` replaces `S`: only `Two` ends up with the singleton of `b`.
+    expect(errors.map(({ code, message, origin, neededBy }) => ({
+      code,
+      container: /container '(\w+)'/.exec(message)?.[1],
+      at: covered(partials, origin),
+      neededBy: neededBy?.start,
+    }))).toEqual([{
+      code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED',
+      container: 'Two',
+      at: '{ token: S }',
+      neededBy: container.lastIndexOf('[a, b]') + '[a, '.length,
+    }]);
   }, 60_000);
 });
