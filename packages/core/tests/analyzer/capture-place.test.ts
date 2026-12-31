@@ -47,4 +47,27 @@ export const two = defineBuilderConfig({ name: 'Two', extends: [a, b] });
       neededBy: container.lastIndexOf('[a, b]') + '[a, '.length,
     }]);
   }, 60_000);
+
+  // `extends` of the registry is looked up by name: the other `b`, which `C` does not list, must not be dropped from it.
+  it('keeps the capture when another file has a partial of the same name', () => {
+    const types = 'export class D { d = 1; dispose() {} }\nexport class S { constructor(readonly d: D) {} }\n';
+    const one = `${NEO}import { D, S } from './types.js';
+export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] });
+export const x = defineBuilderConfig({ name: 'X', extends: [b], injections: [{ token: D }] });
+`;
+    const two = `${NEO}import { D, S } from './types.js';
+export const a = definePartialConfig({ injections: [{ token: D, lifecycle: 'transient' }] });
+export const b = definePartialConfig({ expects: [D], injections: [{ token: S }] });
+export const c = defineBuilderConfig({ name: 'C', extends: [a, b] });
+`;
+    const root = writeProject({ 'src/types.ts': types, 'src/one.ts': one, 'src/two.ts': two });
+    const binding = createClassicBinding(ts);
+    const view = binding.openView(binding.resolveProject({ cwd: root }));
+    opened.push(view);
+
+    const errors = new Analyzer(view, { root, validation: 'strict' }).extractAllErrors();
+
+    expect(errors.map(({ code, message }) => ({ code, container: /container '(\w+)'/.exec(message)?.[1] })))
+      .toEqual([{ code: 'NEO_DISPOSABLE_TRANSIENT_CAPTURED', container: 'C' }]);
+  }, 60_000);
 });
