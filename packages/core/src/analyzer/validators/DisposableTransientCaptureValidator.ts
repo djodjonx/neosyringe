@@ -18,7 +18,7 @@ interface Edge {
 interface CaptureWalk {
   captor: View;
   registry: Map<TokenId, View[]>;
-  /** The tokens only a nested partial provides. */
+  /** The tokens the registry lacks, with what the container is given for each. */
   nested: ReadonlyMap<TokenId, View[]>;
   /** What a service of the container, or of a parent, is given: it replaces the two above. A captor of a nested partial starts with it. */
   given?: ReadonlyMap<TokenId, View[]>;
@@ -200,8 +200,8 @@ export class DisposableTransientCaptureValidator implements IValidator {
   }
 
   /**
-   * The tokens nothing provides but a nested partial, with what the container is given for each. A token the config or a
-   * listed partial registers is judged on those registrations, and so is one of a parent the container does not register.
+   * The tokens the registry lacks, with what the container is given for each: those nothing provides but a nested partial,
+   * and every one the container registers itself. Another token of an old container, a scope or a listed partial is not judged.
    */
   private nestedOnly(
     config: ConfigGraph,
@@ -211,15 +211,17 @@ export class DisposableTransientCaptureValidator implements IValidator {
     own: ReadonlySet<TokenId>,
   ): Map<TokenId, View[]> {
     const nested = new Map([...given].filter(([tokenId]) => !outside.has(tokenId)));
-    // An old container, a scope and a listed partial give their tokens too.
+    // An old container, a scope and a listed partial give their tokens too. They give none the container registers itself:
+    // its parents' are not in the registry, and it may lack its own, of a partial an import renames.
+    const drop = (tokenId: TokenId): void => {
+      if (!own.has(tokenId)) nested.delete(tokenId);
+    };
     for (const level of [config, ...this.parentsOf(config, all)]) {
-      for (const tokenId of level.legacyParentTokens ?? []) nested.delete(tokenId);
-      for (const input of level.scopeInputs ?? []) nested.delete(input.tokenId);
+      for (const tokenId of level.legacyParentTokens ?? []) drop(tokenId);
+      for (const input of level.scopeInputs ?? []) drop(input.tokenId);
       // By identity: `outside` looks a partial up by its variable name, which an import may change.
       for (const { partial } of listedPartials(level, all)) {
-        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) {
-          if (level === config || !own.has(tokenId)) nested.delete(tokenId);
-        }
+        for (const tokenId of [...partial.localInjections.keys(), ...(partial.multiInjections?.keys() ?? [])]) drop(tokenId);
       }
     }
     return nested;

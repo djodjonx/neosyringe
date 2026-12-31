@@ -23,8 +23,9 @@ Released versions: <ReleasedVersions />. Changelogs: [neosyringe](https://github
 
 # A transient of a parent is judged on what that parent is given. A singleton that takes it fails the
 # build, NEO_DISPOSABLE_TRANSIENT_CAPTURED, when the parent builds it on a disposable transient, even
-# if the container replaces that token. So does one whose token a nested partial of the container
-# replaces with a disposable transient. They built, and destroy() left it open.
+# if the container replaces that token. So does one that takes a disposable transient, or one built on
+# it, that the container registers in a nested partial or in a listed partial an import renames.
+# They built, and destroy() left it open.
 # Register the captured transient of the parent as a singleton, or construct it inside the singleton
 # and close it from that service's own dispose.
 ```
