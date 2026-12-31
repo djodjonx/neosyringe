@@ -1,5 +1,45 @@
 # @djodjonx/neosyringe-core
 
+## [4.5.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.4.0...neosyringe-core-v4.5.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-70] judge the captor a renamed listed partial puts in place of a listed one
+* **core:** [MG-70] do not judge a registration the container or a parent replaces
+* **core:** [MG-69] judge a token a parent gives from any depth of its partials
+* **core:** [MG-69] judge a token the registry lacks only when a parent gives it too
+* **core:** [MG-69] judge a token the container registers when the registry lacks it
+* **core:** [MG-69] judge a transient of a parent on what that parent is given
+* **core:** [MG-68] refuse a disposable transient captured through a nested partial
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time
+
+### Bug Fixes
+
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time ([3c19420](https://github.com/djodjonx/neosyringe/commit/3c19420a9f79d33d2b953e6ceffa893fb6a0bf88))
+* **core:** [MG-68] refuse a disposable transient captured through a nested partial ([12b1abd](https://github.com/djodjonx/neosyringe/commit/12b1abdfec9813120aeb3d6963732680bbe4770f))
+* **core:** [MG-69] judge a token a parent gives from any depth of its partials ([0a53785](https://github.com/djodjonx/neosyringe/commit/0a537853ced0395679cd2c3a823081c95c868635))
+* **core:** [MG-69] judge a token the container registers when the registry lacks it ([e311e98](https://github.com/djodjonx/neosyringe/commit/e311e98b4ad3faea85c807792d54c7c3dcea954a))
+* **core:** [MG-69] judge a token the registry lacks only when a parent gives it too ([432cb95](https://github.com/djodjonx/neosyringe/commit/432cb95da2c3cc53ef292e551b3c8769aab9a288))
+* **core:** [MG-69] judge a transient of a parent on what that parent is given ([e6de125](https://github.com/djodjonx/neosyringe/commit/e6de1255bcaf418e875fb6ae2817c6375d1b7ff4))
+* **core:** [MG-70] do not judge a registration the container or a parent replaces ([c573349](https://github.com/djodjonx/neosyringe/commit/c573349f88f150c008493e18e444f1b2bbd3cc5a))
+* **core:** [MG-70] judge the captor a renamed listed partial puts in place of a listed one ([aed65f6](https://github.com/djodjonx/neosyringe/commit/aed65f6947d175f66442932e4d1d6b9e67b0fee5))
+* **core:** a listed captor finds the nested transient its parent keeps ([#638](https://github.com/djodjonx/neosyringe/issues/638)) ([2c1f27a](https://github.com/djodjonx/neosyringe/commit/2c1f27a815879bcb3e1e64e7dad5e5f0b789c49a))
+* **core:** keep the seen set of destroy() a plain Set ([#636](https://github.com/djodjonx/neosyringe/issues/636)) ([d68c141](https://github.com/djodjonx/neosyringe/commit/d68c14194389e41917386980e7020e62e0c64b42))
+* **core:** let a class of a built package be a provider ([#639](https://github.com/djodjonx/neosyringe/issues/639)) ([5d82afe](https://github.com/djodjonx/neosyringe/commit/5d82afe2899c9490bec4af03a439e26f5d4ffabb))
+* **core:** name the registered class in the refusal of a package constructor ([#639](https://github.com/djodjonx/neosyringe/issues/639)) ([2220544](https://github.com/djodjonx/neosyringe/commit/22205446aa0f1534989688695efcb394da62fa82))
+* **core:** name type-only arguments, accept shorthand members ([#637](https://github.com/djodjonx/neosyringe/issues/637)) ([095fc6a](https://github.com/djodjonx/neosyringe/commit/095fc6abf88d072ed48905b520332ba95564092e))
+* **core:** read the cache once for a built instance in destroy() ([#636](https://github.com/djodjonx/neosyringe/issues/636)) ([834462e](https://github.com/djodjonx/neosyringe/commit/834462e9729294ee0882cc57bdb72b685b1b53b3))
+* **core:** walk a parent transient of a nested partial on that parent ([#638](https://github.com/djodjonx/neosyringe/issues/638)) ([8de0d43](https://github.com/djodjonx/neosyringe/commit/8de0d4343cfd04afb346e974e8f01ac52af4c6b1))
+* **lsp:** draw a captured transient on the extends element that brings the singleton ([#655](https://github.com/djodjonx/neosyringe/issues/655)) ([c875ece](https://github.com/djodjonx/neosyringe/commit/c875ecec8ba2ca0b5d634ef903827c315c5b1497))
+* name a missing generic with its argument, and the file of a build error in its header ([#641](https://github.com/djodjonx/neosyringe/issues/641)) ([66f9d0e](https://github.com/djodjonx/neosyringe/commit/66f9d0e12e9e66e5c46b7eedd115210984534e07))
+
+
+### Performance Improvements
+
+* **core:** an analysis with no session does not compute the view revision ([#636](https://github.com/djodjonx/neosyringe/issues/636)) ([c167be1](https://github.com/djodjonx/neosyringe/commit/c167be10e08f4d6215a492c515b969e85b9f64e4))
+* **core:** destroy of 16 slots or more calls ?.dispose() and asks the seen set once ([#636](https://github.com/djodjonx/neosyringe/issues/636)) ([467b770](https://github.com/djodjonx/neosyringe/commit/467b770b52c5541b957f7009750de2bdbc25fa12))
+
 ## [4.4.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-core-v4.3.0...neosyringe-core-v4.4.0) (2026-12-29)
 
 

@@ -1,5 +1,12 @@
 # @djodjonx/neosyringe
 
+## [0.9.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.8.0...neosyringe-v0.9.0) (2026-12-31)
+
+
+### Features
+
+* **core:** a partial accepts extends in its type ([#638](https://github.com/djodjonx/neosyringe/issues/638)) ([fadb580](https://github.com/djodjonx/neosyringe/commit/fadb58064fc2b1548218ad07a12be06ec4b690f1))
+
 ## [0.8.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-v0.7.0...neosyringe-v0.8.0) (2026-12-29)
 
 

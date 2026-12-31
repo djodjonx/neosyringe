@@ -1,5 +1,28 @@
 # @djodjonx/neosyringe-cli
 
+## [0.10.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.9.0...neosyringe-cli-v0.10.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** [MG-68] refuse a disposable transient captured through a nested partial
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time
+
+### Bug Fixes
+
+* **core:** [MG-67] refuse a provider or resolve argument with no value at run time ([3c19420](https://github.com/djodjonx/neosyringe/commit/3c19420a9f79d33d2b953e6ceffa893fb6a0bf88))
+* **core:** [MG-68] refuse a disposable transient captured through a nested partial ([12b1abd](https://github.com/djodjonx/neosyringe/commit/12b1abdfec9813120aeb3d6963732680bbe4770f))
+* **core:** name type-only arguments, accept shorthand members ([#637](https://github.com/djodjonx/neosyringe/issues/637)) ([095fc6a](https://github.com/djodjonx/neosyringe/commit/095fc6abf88d072ed48905b520332ba95564092e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @djodjonx/neosyringe-core bumped to 4.5.0
+    * @djodjonx/neosyringe-plugin bumped to 0.12.0
+    * @djodjonx/neosyringe-ui bumped to 0.4.4
+
 ## [0.9.0](https://github.com/djodjonx/neosyringe/compare/neosyringe-cli-v0.8.0...neosyringe-cli-v0.9.0) (2026-12-29)
 
 
