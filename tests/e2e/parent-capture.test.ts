@@ -184,6 +184,25 @@ describe('a disposable transient a parent gives to its transient', () => {
     await expect(bundleApp({ 'app.ts': source, 't00-shared.ts': shared })).rejects.toThrow(MESSAGE);
   });
 
+  it('own T in a listed partial an import renames is judged, the parent has its T in a nested partial', async () => {
+    const shared = lines(
+      'class Mine { constructor(readonly d: D) {} }',
+      partial('low', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      'export { D, S, T, low };',
+    );
+    const source = [
+      "import { defineBuilderConfig, definePartialConfig } from '@djodjonx/neosyringe';",
+      "import { D, S, T, low as other } from './t00-shared';",
+      partial('pin', TRANSIENT_T, 'expects: [D], '),
+      partial('pout', '', 'extends: [pin], '),
+      builder('k', TRANSIENT_D, 'extends: [pout], '),
+      builder('c', CAPTOR, 'useContainer: k, extends: [other], '),
+      run,
+    ].join('\n');
+    expect(check(source, { [SHARED]: shared })).toEqual(capture(source));
+    await expect(bundleApp({ 'app.ts': source, 't00-shared.ts': shared })).rejects.toThrow(MESSAGE);
+  });
+
   // The T of a nested partial replaces the one the parent has in place of its old container's.
   it('own T in a nested partial that captures is refused, the parent takes T from an old container', async () => {
     await refused(lines(
@@ -195,6 +214,19 @@ describe('a disposable transient a parent gives to its transient', () => {
       partial('outer', '', 'extends: [inner], '),
       builder('k', `${TRANSIENT_D}, { token: T, lifecycle: 'transient', scoped: true }`, 'useContainer: legacy, '),
       builder('c', CAPTOR, 'useContainer: k, extends: [outer], '),
+      run,
+    ));
+  });
+
+  it('own T in a nested partial that captures is refused, the container takes T from its old container', async () => {
+    await refused(lines(
+      "import { declareContainerTokens } from '@djodjonx/neosyringe';",
+      'class Mine { constructor(readonly d: D) {} }',
+      'const old = { resolve: (): unknown => undefined };',
+      'const legacy = declareContainerTokens<{ T: T }>(old);',
+      partial('inner', "{ token: T, provider: Mine, lifecycle: 'transient', scoped: true }", 'expects: [D], '),
+      partial('outer', '', 'extends: [inner], '),
+      builder('c', `${TRANSIENT_D}, ${CAPTOR}`, 'useContainer: legacy, extends: [outer], '),
       run,
     ));
   });
